@@ -1,10 +1,10 @@
-coverage==7.17.4
+coverage==7.17.5
 cryptography==50.0.2
 pillow==13.0.0
 pre-commit==4.7.0
-pypdf==6.21.4
+pypdf==7.2.0
 pypdfium2==5.15.2
 pytest==9.2.0
 pytest-cov==7.1.0
 ruff==0.17.6
-zizmor==1.33.0
+zizmor==1.33.1
