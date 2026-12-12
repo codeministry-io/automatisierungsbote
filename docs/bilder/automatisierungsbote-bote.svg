@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 520" width="480" height="520" role="img" aria-label="Automatisierungsbote">
+  <defs>
+    <linearGradient id="suit-automatisierungsbote" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#35917A"/>
+      <stop offset="1" stop-color="#1F5C4D"/>
+    </linearGradient>
+    <linearGradient id="cape-automatisierungsbote" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#184739"/>
+      <stop offset="1" stop-color="#0D2B23"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="244" cy="490" rx="120" ry="13" fill="#000000" fill-opacity="0.12"/>
+  <path d="M200 198 C150 214 84 250 30 344 C62 336 86 348 96 378 C122 356 152 362 168 392 C192 372 220 378 236 404 L296 300 L296 198 Z" fill="url(#cape-automatisierungsbote)"/>
+  <path d="M200 198 C168 232 150 300 168 392 C192 372 220 378 236 404 L296 300 L296 198 Z" fill="#000000" fill-opacity="0.14"/>
+  <path d="M204 344 h34 l-18 100 h-34 Z" fill="#132A24"/>
+  <path d="M250 344 h34 l18 100 h-34 Z" fill="#132A24"/>
+  <path d="M176 440 h46 v30 a6 6 0 0 1 -6 6 h-50 a6 6 0 0 1 -6 -6 a24 24 0 0 1 16 -30 Z" fill="url(#suit-automatisierungsbote)"/>
+  <path d="M312 440 h-46 v30 a6 6 0 0 0 6 6 h50 a6 6 0 0 0 6 -6 a24 24 0 0 0 -16 -30 Z" fill="url(#suit-automatisierungsbote)"/>
+  <path d="M182 222 L140 276 L190 318" fill="none" stroke="url(#suit-automatisierungsbote)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M306 222 L334 286 L378 272" fill="none" stroke="url(#suit-automatisierungsbote)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M170 214 Q244 186 318 214 L296 332 Q244 350 192 332 Z" fill="url(#suit-automatisierungsbote)"/>
+  <path d="M192 332 Q244 350 296 332 L288 360 Q244 372 200 360 Z" fill="#194B3E"/>
+  <path d="M189 314 Q244 332 299 314 L296 334 Q244 352 192 334 Z" fill="#132A24"/>
+  <rect x="226" y="322" width="36" height="24" rx="7" fill="#FFCC00"/>
+  <rect x="236" y="329" width="16" height="10" rx="3" fill="#132A24" fill-opacity="0.35"/>
+  <g transform="translate(363.0 201.0) scale(1.0) rotate(-10 49.0 35.0)">
+    <rect x="0" y="0" width="98" height="70" rx="9" fill="#FFFFFF" stroke="#8FD6BF" stroke-width="3"/>
+    <g fill="none" stroke="#1F5C4D" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M27 35h12c9 0 10-17 22-17M39 35c9 0 10 17 22 17"/>
+      <circle cx="20" cy="35" r="7" fill="#8FD6BF"/>
+      <circle cx="70" cy="18" r="7" fill="#FFFFFF"/>
+      <circle cx="70" cy="52" r="7" fill="#1F5C4D"/>
+    </g>
+    <path d="M66.5 52 l2.6 2.6 4.6 -5.2" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <circle cx="190" cy="318" r="18" fill="#FFFFFF"/>
+  <circle cx="378" cy="272" r="18" fill="#FFFFFF"/>
+  <circle cx="244" cy="258" r="32" fill="#FFFFFF"/>
+  <g transform="translate(215 229) scale(1.45)" fill="none" stroke="#1F5C4D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 20h4c3 0 3.5-9 8-9M17.5 20c3 0 3.5 9 8 9"/>
+    <circle cx="10" cy="20" r="3.5" fill="#8FD6BF"/>
+    <circle cx="29" cy="11" r="3.5" fill="#FFFFFF"/>
+    <circle cx="29" cy="29" r="3.5" fill="#FFFFFF"/>
+  </g>
+  <path d="M196 204 Q244 232 292 204 L288 194 H200 Z" fill="#0D2B23"/>
+  <g transform="rotate(0 244 200)">
+    <rect x="176" y="70" width="136" height="130" rx="60" fill="#F0FAF6"/>
+    <path d="M176 142 v-12 a68 62 0 0 1 136 0 v12 q-10 -10 -24 -10 h-88 q-14 0 -24 10 Z" fill="url(#suit-automatisierungsbote)"/>
+    <path d="M236 70 h16 v62 h-16 Z" fill="#FFFFFF" fill-opacity="0.85"/>
+    <rect x="190" y="132" width="108" height="40" rx="20" fill="#132A24"/>
+    <rect x="207" y="146" width="24" height="13" rx="6.5" fill="#FFFFFF" transform="rotate(12 219 152)"/>
+    <rect x="257" y="146" width="24" height="13" rx="6.5" fill="#FFFFFF" transform="rotate(-12 269 152)"/>
+    <path d="M232.0 182 q12 7 24 -2" fill="none" stroke="#132A24" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

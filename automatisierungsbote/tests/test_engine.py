@@ -755,7 +755,7 @@ class PermissionTest(EngineTestCase):
 		for method in (engine.reevaluate, engine.run_sweep):
 			with self.subTest(method=method.__name__):
 				self.assertIn(method, frappe.whitelisted)
-				self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[method], ["POST"])
+				self.assertEqual(tuple(frappe.allowed_http_methods_for_whitelisted_func[method]), ("POST",))
 		self.assertIn(engine.health, frappe.whitelisted)
 		self.assertIn(engine.evaluated_again, frappe.whitelisted)
 		for method in (

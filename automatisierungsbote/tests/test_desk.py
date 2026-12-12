@@ -1,8 +1,10 @@
 """What the desk shows of the app on a site: the workspace with its block Über Automatisierungsbote, the sidebar and
 the entry on the rail of ERPNext, in English and in German."""
 
+import csv
 import json
 from contextlib import contextmanager
+from pathlib import Path
 
 import frappe
 from frappe import _
@@ -19,6 +21,7 @@ setUpModule, tearDownModule = site_guard()
 
 MODULE = "Automatisierungsbote"
 READER = "automatisierungsbote-reader@example.com"
+TRANSLATIONS = Path(__file__).resolve().parents[1] / "translations" / "de.csv"
 
 
 def make_user(email: str, roles: list[str]) -> str:
@@ -33,6 +36,12 @@ def make_user(email: str, roles: list[str]) -> str:
 			}
 		).insert(ignore_permissions=True)
 	return email
+
+
+def german_rows() -> dict[str, str]:
+	"""The rows of the German translation without a context."""
+	with TRANSLATIONS.open(encoding="utf-8", newline="") as file:
+		return {row[0]: row[1] for row in csv.reader(file) if len(row) == 2}
 
 
 @contextmanager
@@ -151,7 +160,10 @@ class AboutBlockTest(IntegrationTestCase):
 	def test_every_text_of_the_block_reads_in_german_on_the_site(self):
 		with in_german():
 			translated = {text: _(text) for text in about.TEXTS}
-		self.assertEqual([text for text, german in translated.items() if german == text], [])
+		self.assertEqual(translated, {text: german_rows()[text] for text in about.TEXTS})
+		self.assertEqual(
+			[text for text, german in translated.items() if german == text], ["Community (Matrix)"]
+		)
 		self.assertEqual(translated[about.TITLE], about.BLOCK)
 
 	def test_the_block_is_installed_and_open_to_every_user_of_the_desk(self):

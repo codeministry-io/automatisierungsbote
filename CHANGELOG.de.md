@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a0bb7e20e6e210bfb3656a8e3a1fcbf999553a5220a93c3839cf1219d5d9d172 -->
+<!-- translated from CHANGELOG.md sha256 be674384e1446ba208f3672af0b8108b8a22b4b32b6d6d9061e2c198e229eaef -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,20 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+## [0.11.3] - 2026-12-11
+
+### Hinzugefügt
+
+- Der Kasten Über Automatisierungsbote verlinkt den Community-Chat auf Matrix, zwischen Fehler melden und Haftungsausschluss.
+
+### Geändert
+
+- Das README beginnt mit der Botenfigur der App, einer Zeile zur App, der Zeile, dass sie Bestandteil von ERP-Germany ist, Badges und Bildern und sagt deutlich, wo die App ein großes Sprachmodell (LLM) fragt und was die Antwort in Schach hält; seine Absätze zum Stand stehen in einem eigenen Abschnitt, Stand, mit einem kurzen Hinweis oben, und der Abschnitt Mitwirken nennt den Matrix-Raum und verweist auf die Liste der Nutzer bei ERP-Germany.
+
+### Behoben
+
+- Die Tests der App laufen wieder auf Frappe 16.65 und neuer, das die HTTP-Methoden, die eine freigegebene Funktion erlaubt, als Tupel statt als Liste hält; der Test, dass die Aktionen des Desks, die etwas ändern, nur POST annehmen, vergleicht die Methoden unabhängig vom Behälter und verlangt weiterhin POST allein.
 
 ## [0.11.2] - 2026-12-03
 

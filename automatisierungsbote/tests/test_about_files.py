@@ -1,5 +1,6 @@
 """Über Automatisierungsbote, read from the files without a bench: the block at the bottom of the workspace that
-says who makes the app, which version is installed and where its source, documentation and issues are."""
+says who makes the app, which version is installed and where its source, documentation, issues and community chat
+are."""
 
 import csv
 import json
@@ -29,6 +30,7 @@ TRANSLATIONS = APP / "translations" / "de.csv"
 METHOD = "automatisierungsbote.about_block.render"
 REPOSITORY = "https://github.com/encircle360-oss/automatisierungsbote"
 SERVICES = ("encircle360.com", "https://encircle360.com/?ref=automatisierungsbote")
+COMMUNITY = ("Community (Matrix)", "https://matrix.to/#/#oss:encircle360.com")
 # What the block shows in German, word for word, and where its links lead.
 GERMAN = {
 	"title": f"Automatisierungsbote {__version__}",
@@ -40,6 +42,7 @@ GERMAN_LINKS = [
 	("Quelltext", REPOSITORY),
 	("Dokumentation", f"{REPOSITORY}/blob/main/docs/de/index.md"),
 	("Fehler melden", f"{REPOSITORY}/issues"),
+	COMMUNITY,
 	("Haftungsausschluss", f"{REPOSITORY}/blob/main/README.de.md#haftungsausschluss"),
 	SERVICES,
 ]
@@ -47,6 +50,7 @@ ENGLISH_LINKS = [
 	("Source Code", REPOSITORY),
 	("Documentation", f"{REPOSITORY}/blob/main/docs/en/index.md"),
 	("Report a Problem", f"{REPOSITORY}/issues"),
+	COMMUNITY,
 	("Disclaimer", f"{REPOSITORY}/blob/main/README.md#disclaimer"),
 	SERVICES,
 ]

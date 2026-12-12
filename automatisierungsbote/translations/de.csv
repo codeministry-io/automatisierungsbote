@@ -5,6 +5,7 @@ No warranty. Whoever runs it stays responsible for every entry it proposes or ma
 Source Code,Quelltext
 Documentation,Dokumentation
 Report a Problem,Fehler melden
+Community (Matrix),Community (Matrix)
 Disclaimer,Haftungsausschluss
 "A JSON object for the action, such as {""account"": ""4970""}; numbers are read exactly.","Ein JSON-Objekt für die Aktion, etwa {""account"": ""4970""}; Zahlen werden exakt gelesen."
 A decision is kept while its document or the document it created exists.,"Eine Entscheidung bleibt erhalten, solange ihr Dokument oder das von ihr erzeugte Dokument existiert."

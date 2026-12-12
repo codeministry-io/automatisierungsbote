@@ -1,6 +1,7 @@
 """Über Automatisierungsbote: who makes the app, which version is installed and where its source, documentation,
-issues and disclaimer are, the block at the bottom of the workspace (about_block.py serves it to the desk). The
-block loads nothing from another site; its links open in a new tab and tell their target nothing of the site."""
+issues, community chat and disclaimer are, the block at the bottom of the workspace (about_block.py serves it to
+the desk). The block loads nothing from another site; its links open in a new tab and tell their target nothing of
+the site."""
 
 from collections.abc import Callable
 from html import escape
@@ -13,6 +14,7 @@ BLOCK = "Über Automatisierungsbote"
 REPOSITORY = "https://github.com/encircle360-oss/automatisierungsbote"
 LOGO = "/assets/automatisierungsbote/images/automatisierungsbote-logo.svg"
 SERVICES = "https://encircle360.com/?ref=automatisierungsbote"
+COMMUNITY = "https://matrix.to/#/#oss:encircle360.com"
 # The languages of the documentation; any other language of the desk gets the English pages.
 LANGUAGES = ("en", "de")
 README = {"en": "README.md#disclaimer", "de": "README.de.md#haftungsausschluss"}
@@ -20,7 +22,7 @@ TITLE = "About Automatisierungsbote"
 LICENCE = "Automatisierungsbote is free software (AGPL-3.0) by encircle360 GmbH and all contributors."
 DISCLAIMER = "No warranty. Whoever runs it stays responsible for every entry it proposes or makes."
 SERVICES_TEXT = "Introduction, Operation and Support: {0}"
-LABELS = ("Source Code", "Documentation", "Report a Problem", "Disclaimer")
+LABELS = ("Source Code", "Documentation", "Report a Problem", "Community (Matrix)", "Disclaimer")
 TEXTS = (TITLE, LICENCE, DISCLAIMER, SERVICES_TEXT, *LABELS)
 
 
@@ -39,6 +41,7 @@ def links(language: str = "en") -> tuple[tuple[str, str], ...]:
 				REPOSITORY,
 				f"{REPOSITORY}/blob/main/docs/{docs}/index.md",
 				f"{REPOSITORY}/issues",
+				COMMUNITY,
 				f"{REPOSITORY}/blob/main/{README[docs]}",
 			),
 			strict=True,
