@@ -113,7 +113,9 @@ class DeclarationsTest(TestCase):
 		target, file_fact, file_field, path, fields = action.parameters
 		self.assertEqual(target.document_type, "Automation Delivery Target")
 		self.assertEqual(file_fact.fact_document_type, "File")
-		self.assertEqual([item.trigger_facts for item in action.parameters], [False, False, False, True, True])
+		self.assertEqual(
+			[item.trigger_facts for item in action.parameters], [False, False, False, True, True]
+		)
 		self.assertIsNone(file_field.fact_document_type)
 		self.assertEqual((path.placeholders, fields.placeholders), ((), ()))
 
@@ -124,7 +126,9 @@ class BuildTest(TestCase):
 		self.assertEqual(freeze(build(FACTS, PARAMETERS)), freeze(PREVIEW))
 
 	def test_the_field_of_the_file_and_a_path_and_fields_that_are_not_given(self):
-		preview = build(FACTS, {"target": TARGET, "file_fact": "statement_file", "file_field": "document", "rule": RULE})
+		preview = build(
+			FACTS, {"target": TARGET, "file_fact": "statement_file", "file_field": "document", "rule": RULE}
+		)
 		self.assertEqual((preview["file_field"], preview["path"], preview["fields"]), ("document", "", []))
 		self.assertEqual(preview["blockers"], [])
 
@@ -136,7 +140,10 @@ class BuildTest(TestCase):
 			preview["fields"],
 			[["a", "12.5"], ["b", "3"], ["c", "true"], ["d", "2026-11-30T08:15:00"], ["e", "x:3"]],
 		)
-		self.assertEqual(build(FACTS | {"closed": False}, PARAMETERS | {"fields": "c: {closed}"})["fields"], [["c", "false"]])
+		self.assertEqual(
+			build(FACTS | {"closed": False}, PARAMETERS | {"fields": "c: {closed}"})["fields"],
+			[["c", "false"]],
+		)
 
 	def test_what_is_missing_keeps_it_from_being_certain(self):
 		self.assertEqual(blockers(target=None), [{"code": "target_missing", "detail": ""}])
@@ -152,14 +159,14 @@ class BuildTest(TestCase):
 			blockers(path="api/{unknown}/{empty}/{listed}/{unknown}"),
 			[{"code": "fact_missing", "detail": "unknown, empty, listed"}],
 		)
-		self.assertEqual(
-			blockers(fields="title: {unknown}"), [{"code": "fact_missing", "detail": "unknown"}]
-		)
+		self.assertEqual(blockers(fields="title: {unknown}"), [{"code": "fact_missing", "detail": "unknown"}])
 		self.assertEqual(build(FACTS, PARAMETERS | {"path": "{unknown}"})["path"], "")
 
 	def test_a_path_or_field_that_cannot_be_sent_keeps_it_from_being_certain(self):
 		self.assertEqual(blockers(path="../admin"), [{"code": "path_invalid", "detail": "../admin"}])
-		self.assertEqual(blockers(path="{account_name}"), [{"code": "path_invalid", "detail": "Example Giro"}])
+		self.assertEqual(
+			blockers(path="{account_name}"), [{"code": "path_invalid", "detail": "Example Giro"}]
+		)
 		self.assertEqual(blockers(path="a{b"), [{"code": "brace_invalid", "detail": "a{b"}])
 		self.assertEqual(
 			blockers(fields="title Statement\n: x\nfine: yes\nbad name: x\nb: }"),
@@ -170,7 +177,9 @@ class BuildTest(TestCase):
 				{"code": "brace_invalid", "detail": "}"},
 			],
 		)
-		self.assertEqual(blockers(file_field="my file"), [{"code": "file_field_invalid", "detail": "my file"}])
+		self.assertEqual(
+			blockers(file_field="my file"), [{"code": "file_field_invalid", "detail": "my file"}]
+		)
 		self.assertEqual(
 			blockers(path=5, fields=["a: b"], file_field=7),
 			[
@@ -205,7 +214,9 @@ class RenderTest(TestCase):
 		self.assertEqual(render_text("{}", FACTS), (None, ("fact_missing", "")))
 
 	def test_form_fields_are_lines_of_a_name_and_a_value(self):
-		self.assertEqual(form_fields(" tags : 7 \n\n x.y[0]: {count}", FACTS), ([["tags", "7"], ["x.y[0]", "3"]], []))
+		self.assertEqual(
+			form_fields(" tags : 7 \n\n x.y[0]: {count}", FACTS), ([["tags", "7"], ["x.y[0]", "3"]], [])
+		)
 		self.assertEqual(form_fields("", FACTS), ([], []))
 
 
@@ -334,7 +345,8 @@ class DeliverTest(TestCase):
 		with self.assertRaises(SendFailed) as failed:
 			self.deliver(target)
 		self.assertEqual(
-			(failed.exception.code, failed.exception.detail, failed.exception.tries), ("not_reached", "ConnectTimeout", 4)
+			(failed.exception.code, failed.exception.detail, failed.exception.tries),
+			("not_reached", "ConnectTimeout", 4),
 		)
 		self.assertEqual(self.slept, [2, 5, 10])
 		with self.assertRaises(SendFailed) as busy:
@@ -371,7 +383,9 @@ class FailureTest(TestCase):
 class NoteTest(TestCase):
 	def test_the_note_names_the_status_and_the_id_the_target_returns(self):
 		self.assertEqual(note(Answer(201, b'"task-1"'), None), (sending.NOTE_ID, (201, "task-1")))
-		self.assertEqual(note(Answer(200, b'{"id": 42, "x": 1}'), "Token example-0001"), (sending.NOTE_ID, (200, "42")))
+		self.assertEqual(
+			note(Answer(200, b'{"id": 42, "x": 1}'), "Token example-0001"), (sending.NOTE_ID, (200, "42"))
+		)
 		self.assertEqual(note(Answer(201, b'{"id": " a-1 "}'), None), (sending.NOTE_ID, (201, "a-1")))
 
 	def test_without_an_id_that_can_be_shown_the_note_names_the_status_only(self):
@@ -391,7 +405,7 @@ class NoteTest(TestCase):
 				self.assertEqual(note(Answer(201, body), None), (sending.NOTE, (201,)))
 
 	def test_an_id_that_holds_the_secret_or_is_part_of_it_is_never_shown(self):
-		secret = "Token example-secret-0001"
+		secret = "Token example-secret-0001"  # noqa: S105  invented data, not secrets
 		for body in (b'"Token example-secret-0001"', b'"example-secret"', b'"x Token example-secret-0001 y"'):
 			with self.subTest(body=body):
 				self.assertEqual(note(Answer(201, body), secret), (sending.NOTE, (201,)))
@@ -409,7 +423,12 @@ class CheckTest(TestCase):
 		self.assertEqual((result.reason.code, result.reason.detail), ("target_missing", ""))
 
 	def test_a_preview_that_does_not_read_fails(self):
-		for preview in ({}, PREVIEW | {"blockers": None}, PREVIEW | {"blockers": ["x"]}, PREVIEW | {"file": None}):
+		for preview in (
+			{},
+			PREVIEW | {"blockers": None},
+			PREVIEW | {"blockers": ["x"]},
+			PREVIEW | {"file": None},
+		):
 			with self.subTest(preview=preview):
 				result = complete({}, preview)
 				self.assertEqual((result.passed, result.reason.code), (False, "delivery_incomplete"))
@@ -470,7 +489,12 @@ class ViewTest(TestCase):
 
 	def test_what_does_not_read_is_left_out(self):
 		view = describe(
-			{"fields": [["a"], "b", ["c", "d"]], "blockers": ["x", {"code": "made_up"}], "path": 5, "file_field": 1}
+			{
+				"fields": [["a"], "b", ["c", "d"]],
+				"blockers": ["x", {"code": "made_up"}],
+				"path": 5,
+				"file_field": 1,
+			}
 		)
 		self.assertEqual(
 			[render(item, FORMATTER) for item in view.why],

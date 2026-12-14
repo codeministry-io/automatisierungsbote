@@ -124,9 +124,13 @@ FAILURES = {
 INCOMPLETE = "Nothing was sent: the proposal does not say completely what is sent where."
 TARGET_UNUSABLE = "Nothing was sent: the delivery target {0} does not exist or is disabled."
 OUTSIDE_TARGET = "Nothing was sent: the path does not stay below the base URL of the delivery target."
-SENT_BEFORE = "Nothing was sent: the rule has sent the file {0} already, and a file is sent only once per rule."
-SECRET_MISSING = "Nothing was sent: the delivery target names a header but holds no secret for it."
-UNDO_REFUSED = "A delivery cannot be taken back here: remove the file at the target. The decision stays executed."
+SENT_BEFORE = (
+	"Nothing was sent: the rule has sent the file {0} already, and a file is sent only once per rule."
+)
+SECRET_MISSING = "Nothing was sent: the delivery target names a header but holds no secret for it."  # noqa: S105  a message, not a secret
+UNDO_REFUSED = (
+	"A delivery cannot be taken back here: remove the file at the target. The decision stays executed."
+)
 
 TEXTS = (
 	TITLE,
@@ -180,7 +184,9 @@ def render_text(template: str, facts: Mapping[str, object]) -> tuple[str | None,
 	rest = PLACEHOLDER.sub("", template)
 	if "{" in rest or "}" in rest:
 		return None, ("brace_invalid", template)
-	missing = [name for name in dict.fromkeys(PLACEHOLDER.findall(template)) if _value(facts.get(name)) is None]
+	missing = [
+		name for name in dict.fromkeys(PLACEHOLDER.findall(template)) if _value(facts.get(name)) is None
+	]
 	if missing:
 		return None, ("fact_missing", ", ".join(missing))
 	return PLACEHOLDER.sub(lambda match: _value(facts[match[1]]) or "", template), None
