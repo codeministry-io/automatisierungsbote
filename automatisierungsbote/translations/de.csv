@@ -1827,3 +1827,58 @@ The document names no recipient. Confirm that it belongs to the company.,"Der Be
 The document prints its number.,Der Beleg weist seine Nummer aus.
 "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.","Der Beleg weist keine Nummer aus, was eine Kleinbetragsrechnung nicht muss; die Rechnung hat keine Rechnungsnummer des Lieferanten. Bestätigen Sie, dass er nicht schon gebucht ist."
 "No invoice, but it asks for a payment: book it by hand","Keine Rechnung, aber sie fordert eine Zahlung: Buchen Sie sie von Hand"
+A delivery cannot be taken back here: remove the file at the target. The decision stays executed.,Eine Lieferung lässt sich hier nicht zurücknehmen: Entfernen Sie die Datei beim Ziel. Die Entscheidung bleibt ausgeführt.
+"Appended to the path of the base URL, such as api/documents/; it may use the facts of the trigger as {fact}.","Wird an den Pfad der Basis-URL angehängt, etwa api/documents/; er darf die Fakten des Auslösers als {fact} verwenden."
+Delivery sent,Gesendete Lieferung
+"Delivery sent, decision taken back","Gesendete Lieferung, Entscheidung zurückgenommen"
+Delivery target,Lieferziel
+Delivery that would be sent,"Lieferung, die gesendet würde"
+Fact of the file,Fakt der Datei
+Facts the path or the form fields use are not known: {detail}.,"Fakten, die der Pfad oder die Formularfelder verwenden, sind nicht bekannt: {detail}."
+Form field of the file,Formularfeld der Datei
+Form fields,Formularfelder
+Form fields: {fields}.,Formularfelder: {fields}.
+No delivery target is chosen.,Es ist kein Lieferziel gewählt.
+No other form fields are sent.,Weitere Formularfelder werden nicht gesendet.
+Nothing was sent: the delivery target names a header but holds no secret for it.,"Nichts wurde gesendet: Das Lieferziel nennt einen Header, hat dafür aber kein Geheimnis."
+Nothing was sent: the delivery target {0} does not exist or is disabled.,"Nichts wurde gesendet: Das Lieferziel {0} gibt es nicht, oder es ist deaktiviert."
+Nothing was sent: the path does not stay below the base URL of the delivery target.,Nichts wurde gesendet: Der Pfad bleibt nicht unterhalb der Basis-URL des Lieferziels.
+Nothing was sent: the proposal does not say completely what is sent where.,"Nichts wurde gesendet: Der Vorschlag sagt nicht vollständig, was wohin gesendet wird."
+"Nothing was sent: the rule has sent the file {0} already, and a file is sent only once per rule.","Nichts wurde gesendet: Die Regel hat die Datei {0} schon gesendet, und eine Datei wird je Regel nur einmal gesendet."
+One field per line as name: value; a value may use the facts of the trigger as {fact}.,Ein Feld je Zeile als Name: Wert; ein Wert darf die Fakten des Auslösers als {fact} verwenden.
+Path,Pfad
+Proposed delivery,Vorgeschlagene Lieferung
+Send File via HTTP,Datei per HTTP senden
+Sending failed while the answer of the target was awaited ({1}). The file may have arrived; check at the target before you confirm again.,"Das Senden ist beim Warten auf die Antwort des Ziels gescheitert ({1}). Die Datei ist vielleicht angekommen; prüfen Sie beim Ziel, bevor Sie erneut bestätigen."
+"Sending failed, so a person decides; the file may have arrived at the target ({detail}).","Das Senden ist gescheitert, deshalb entscheidet ein Mensch; die Datei ist vielleicht beim Ziel angekommen ({detail})."
+Sending failed: the target answered HTTP {1} in {0} tries. The file may have arrived all the same; check at the target before you confirm again.,"Das Senden ist gescheitert: Das Ziel antwortete in {0} Versuchen mit HTTP {1}. Die Datei ist vielleicht trotzdem angekommen; prüfen Sie beim Ziel, bevor Sie erneut bestätigen."
+Sending failed: the target answered HTTP {1}. The file may have arrived all the same; check at the target before you confirm again.,"Das Senden ist gescheitert: Das Ziel antwortete mit HTTP {1}. Die Datei ist vielleicht trotzdem angekommen; prüfen Sie beim Ziel, bevor Sie erneut bestätigen."
+Sending failed: the target could not be reached in {0} tries ({1}). The file may have arrived all the same; check at the target before you confirm again.,"Das Senden ist gescheitert: Das Ziel war in {0} Versuchen nicht erreichbar ({1}). Die Datei ist vielleicht trotzdem angekommen; prüfen Sie beim Ziel, bevor Sie erneut bestätigen."
+Sends a file of the case as a form to a delivery target over HTTP and posts nothing.,Sendet eine Datei des Falls als Formular per HTTP an ein Lieferziel und bucht nichts.
+Sent with own values in place of the proposal: {what},Gesendet mit eigenen Werten statt des Vorschlags: {what}
+"Sent, and the decision taken back: {what}","Gesendet, und die Entscheidung zurückgenommen: {what}"
+Sent: the target answered HTTP {0} with the id {1}.,Gesendet: Das Ziel antwortete mit HTTP {0} und der ID {1}.
+Sent: the target answered HTTP {0}.,Gesendet: Das Ziel antwortete mit HTTP {0}.
+Sent: {what},Gesendet: {what}
+Shadow: nothing was sent.,Schatten: Es wurde nichts gesendet.
+The fact of the trigger that names the File to send.,"Der Fakt des Auslösers, der die zu sendende Datei nennt."
+The fact {detail} names no file for this document.,Der Fakt {detail} nennt für dieses Dokument keine Datei.
+The file goes in the form field {field} to the base URL of the target.,Die Datei geht im Formularfeld {field} an die Basis-URL des Ziels.
+The file goes in the form field {field} to {path} below the base URL of the target.,Die Datei geht im Formularfeld {field} an {path} unterhalb der Basis-URL des Ziels.
+"The file, the target and the form fields are known.","Die Datei, das Ziel und die Formularfelder sind bekannt."
+The line {detail} is no form field of a name and a value.,Die Zeile {detail} ist kein Formularfeld aus Name und Wert.
+The name of the form field that carries the file; file if empty.,"Der Name des Formularfelds, das die Datei trägt; file, wenn leer."
+The path {detail} does not stay below the base URL of the target.,Der Pfad {detail} bleibt nicht unterhalb der Basis-URL des Ziels.
+The proposal does not say completely what is sent where.,"Der Vorschlag sagt nicht vollständig, was wohin gesendet wird."
+The rule names no fact that holds the file.,"Die Regel nennt keinen Fakt, der die Datei enthält."
+"The rule runs in the mode Shadow: nothing is sent, and nothing is compared.","Die Regel läuft im Modus Schatten: Es wird nichts gesendet, und nichts wird verglichen."
+The rule this was built for is not known.,"Die Regel, für die das erstellt wurde, ist nicht bekannt."
+What is sent where is known,"Bekannt ist, was wohin gesendet wird"
+Where the file is sent: the base URL with the header and the secret of the target.,Wohin die Datei gesendet wird: die Basis-URL mit dem Header und dem Geheimnis des Ziels.
+Would be sent: {what},Würde gesendet: {what}
+no target,kein Ziel
+the file {file} to {target},die Datei {file} an {target}
+{0}: the fact {1} does not name a {2}.,{0}: Der Fakt {1} nennt kein Dokument vom Typ {2}.
+{0}: {1} is not a fact of the trigger of the rule.,{0}: {1} ist kein Fakt des Auslösers der Regel.
+{detail} has a brace that is not part of a placeholder.,"{detail} hat eine Klammer, die nicht zu einem Platzhalter gehört."
+{detail} is no name of a form field.,{detail} ist kein Name eines Formularfelds.

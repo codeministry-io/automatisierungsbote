@@ -86,6 +86,8 @@ The parameters of a rule are a JSON object that its action reads; numbers are re
 | `link` | a link field that offers the documents of the parameter's document type that its filters allow | the name of the document, a string |
 | `links` | a list to pick several such documents from | a list of their names, each once |
 
+A text may instead use the facts of the trigger of its rule as placeholders (`trigger_facts`), or name one such fact whose values are documents of a type (`fact_document_type`), such as the File of a case. The facts are known only with the rule, so saving the rule checks them against the facts its trigger declares and refuses a placeholder that is no such fact, a fact the trigger lacks or one declared with another document type.
+
 ### Link parameters
 
 A link parameter names a document, such as an account, a supplier or an employee; `links` names several. It declares the document type and filters, each a field of the document type, a comparison (`=`, `!=`, `in`, `not in`), the value compared with, and in words what the parameter takes, such as "accounts that are no group". The value may be the company of the rule (`RULE_COMPANY`), so that a parameter takes only the accounts or employees of that company. A document whose type has the field Disabled fits only while it is enabled.
@@ -167,4 +169,4 @@ The gate decides whether a rule version may go from shadow to automatic. It read
 
 The parameters can be given as arguments. The verdict names a reason for each condition that is not met, with the counts it rests on.
 
-An action that posts nothing in the books (`Action.posts=False`), such as one that hands a file to another system, is never compared: there is no posting a person's work could agree with, so a rule with it could never pass the gate. Its change from shadow to automatic therefore does not ask the gate; the manager still makes it, with a reason, and the rule acts automatically only while the company allows it (Allow Automatic Execution), as any rule. Change Mode says so below the choice. An action posts unless it says otherwise; no action of the app's packs posts nothing.
+An action that posts nothing in the books (`Action.posts=False`), such as one that hands a file to another system, is never compared: there is no posting a person's work could agree with, so a rule with it could never pass the gate. Its change from shadow to automatic therefore does not ask the gate; the manager still makes it, with a reason, and the rule acts automatically only while the company allows it (Allow Automatic Execution), as any rule. Change Mode says so below the choice. An action posts unless it says otherwise; of the app's packs only the action of the [delivery pack](delivery.md) posts nothing.

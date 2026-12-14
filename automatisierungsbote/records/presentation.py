@@ -151,6 +151,20 @@ STATES = {
 }
 """The second sentence of the headline and the title of the voucher by whether the voucher was proposed, posted,
 posted and taken back, posted with a person's own values, or would be posted in the mode Shadow."""
+SENT_STATES = {
+	PROPOSED: ("Proposed: {what}", "Proposed delivery"),
+	POSTED: ("Sent: {what}", "Delivery sent"),
+	UNDONE_STATE: ("Sent, and the decision taken back: {what}", "Delivery sent, decision taken back"),
+	CHANGED: ("Sent with own values in place of the proposal: {what}", "Proposed delivery"),
+	SHADOW: ("Would be sent: {what}", "Delivery that would be sent"),
+}
+"""The same for an action that posts nothing but sends (`Action.posts=False`): what it does is sent, never posted."""
+SENT_REASONS: Mapping[str, str] = {
+	"shadow": "The rule runs in the mode Shadow: nothing is sent, and nothing is compared.",
+	"execution_failed": "Sending failed, so a person decides; the file may have arrived at the target ({detail}).",
+}
+"""The sentences of the core reasons that speak of posting, for an action that sends."""
+SHADOW_NOT_SENT = "Shadow: nothing was sent."
 
 GENERIC_HEADLINE = "{doctype} {name}"
 GENERIC_PROPOSAL = "Proposed: {action}"
@@ -270,6 +284,16 @@ def _labelled_key(key: object) -> bool:
 	return isinstance(key, str) and bool(key.strip())
 
 
+def _sends(registry: Registry, name: object) -> bool:
+	"""Whether the action of a decision posts nothing but sends, so that the decision reads in the words of sending."""
+	if not isinstance(name, str):
+		return False
+	try:
+		return registry.action(name).posts is False
+	except RegistryError:
+		return False
+
+
 def _attempt[T](call: Callable[[], object], kind: type[T]) -> T | None:
 	"""What a pack's description gives, or None when it fails or gives something other than `kind`."""
 	try:
@@ -304,6 +328,8 @@ class _Decision:
 		self.reasons = _reasons(_stored(fields.get("reasons")))
 		self.triggers: tuple[Trigger, ...] = registry.triggers_of(self.subject_type)
 		self.action_name = circumstances.action or (self.preview or {}).get("action")
+		self.sends = _sends(registry, self.action_name)
+		self.states = SENT_STATES if self.sends else STATES
 		self.labels = {fact.key: fact.label for fact in registry.facts()}
 		self.by_hand = fields.get("origin") == PERSON_ORIGIN
 		self.document = self._document()
@@ -400,7 +426,8 @@ class _Decision:
 			value = self.rule_names(detail)
 		else:
 			value = detail
-		return render(Sentence(CORE_REASONS[code], {"detail": value}), self.formatter)
+		sentence = SENT_REASONS[code] if self.sends and code in SENT_REASONS else CORE_REASONS[code]
+		return render(Sentence(sentence, {"detail": value}), self.formatter)
 
 	def declined_reason(self, code: str, detail: str) -> str | None:
 		"""A reason a fallback action gave for declining, in the words of the first action that explains it."""
@@ -502,7 +529,7 @@ def _headline(decision: _Decision) -> list[str]:
 		return [document, render(sentence, decision.formatter)]
 	proposal = decision.proposal
 	if proposal is not None and proposal.what is not None:
-		sentence = Sentence(STATES[_state(decision)][0], {"what": proposal.what})
+		sentence = Sentence(decision.states[_state(decision)][0], {"what": proposal.what})
 		return [document, render(sentence, decision.formatter)]
 	if proposal is not None:
 		return [document, render(proposal.headline, decision.formatter)]
@@ -632,7 +659,7 @@ def _proposal(decision: _Decision) -> dict[str, object]:
 			"why_states": ["info"] * len(lines),
 		}
 	view = decision.proposal
-	title = decision.translated(STATES[_state(decision)][1])
+	title = decision.translated(decision.states[_state(decision)][1])
 	if view is None:
 		return {
 			"title": title,
@@ -744,6 +771,8 @@ def _comparison(decision: _Decision) -> dict[str, object] | None:
 	fields = decision.fields
 	if fields.get("mode") != "Shadow":
 		return None
+	if decision.sends:
+		return _item(decision.translated(SHADOW_NOT_SENT))
 	basis = _basis(decision)
 	agreement = fields.get("shadow_agreement")
 	formatter = decision.formatter
@@ -1144,6 +1173,9 @@ TEXTS = tuple(
 			*(label for label, _color in STATUS_SHADOW.values()),
 			*STATUS_OUTCOMES.values(),
 			*(text for pair in STATES.values() for text in pair),
+			*(text for pair in SENT_STATES.values() for text in pair),
+			*SENT_REASONS.values(),
+			SHADOW_NOT_SENT,
 			GENERIC_HEADLINE,
 			GENERIC_PROPOSAL,
 			GENERIC_VOUCHER,

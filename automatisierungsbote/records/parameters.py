@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from automatisierungsbote.core.canonical import CanonicalError, decimal_text, plain, written_json
 from automatisierungsbote.core.display import Formatter, text
-from automatisierungsbote.core.registry import LINK_TYPES, Parameter, ParameterType
+from automatisierungsbote.core.registry import LINK_TYPES, Fact, Parameter, ParameterType
 from automatisierungsbote.records.values import StoredValueError, parse_object
 
 NUMBER = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)?")
@@ -164,7 +164,16 @@ def _names(value: object) -> list[str] | None:
 	return names or None
 
 
+def _stray_brace(text: str) -> bool:
+	rest = PLACEHOLDER.sub("", text)
+	return "{" in rest or "}" in rest
+
+
 def _text_problems(parameter: Parameter, text: str) -> list[ParameterProblem]:
+	if parameter.fact_document_type is not None and not _one_line(text):
+		return [ParameterProblem(parameter.key, "text_invalid", text)]
+	if parameter.trigger_facts and _stray_brace(text):
+		return [ParameterProblem(parameter.key, "brace_invalid", text)]
 	if not parameter.placeholders:
 		return []
 	found = [
@@ -172,8 +181,7 @@ def _text_problems(parameter: Parameter, text: str) -> list[ParameterProblem]:
 		for name in PLACEHOLDER.findall(text)
 		if name not in parameter.placeholders
 	]
-	rest = PLACEHOLDER.sub("", text)
-	if not found and ("{" in rest or "}" in rest):
+	if not found and _stray_brace(text):
 		found.append(ParameterProblem(parameter.key, "brace_invalid", text))
 	return found
 
@@ -319,3 +327,37 @@ def linked_text(parameter: Parameter, value: object, formatter: Formatter) -> st
 	return "; ".join(
 		text(parameter.reference(name), formatter) for name in linked_names(parameter, value) or ()
 	)
+
+
+def fact_problems(
+	declared: Iterable[Parameter], parameters: Mapping[str, object], facts: Iterable[Fact]
+) -> tuple[ParameterProblem, ...]:
+	"""What is wrong with the facts of the trigger of a rule that its parameters use: a fact a text names that the
+	trigger does not declare, or declares without the document type the parameter takes, and a placeholder of a text
+	that uses the facts of the trigger that is none of them; a value that is no text or has a brace of its own. A
+	parameter that is not set has no problem."""
+	by_key = {fact.key: fact for fact in facts}
+	found: list[ParameterProblem] = []
+	for parameter in declared:
+		if not (parameter.trigger_facts or parameter.fact_document_type) or parameter.key not in parameters:
+			continue
+		value = parameters[parameter.key]
+		if not isinstance(value, str):
+			found.append(ParameterProblem(parameter.key, "text_invalid", str(value)))
+		elif parameter.fact_document_type is not None:
+			fact = by_key.get(value)
+			if fact is None:
+				found.append(ParameterProblem(parameter.key, "fact_unknown", value))
+			elif fact.document_type != parameter.fact_document_type:
+				found.append(
+					ParameterProblem(parameter.key, "fact_not_of_type", value, parameter.fact_document_type)
+				)
+		elif _stray_brace(value):
+			found.append(ParameterProblem(parameter.key, "brace_invalid", value))
+		else:
+			found += [
+				ParameterProblem(parameter.key, "placeholder_not_a_fact", name)
+				for name in dict.fromkeys(PLACEHOLDER.findall(value))
+				if name not in by_key
+			]
+	return tuple(found)

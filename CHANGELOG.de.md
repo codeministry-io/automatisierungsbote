@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 26032e4813ea78e7d4feeb5d28790e59e5c725354125633d27dc5f90c756009c -->
+<!-- translated from CHANGELOG.md sha256 90db603913e1d843aa0c11ffab9f51748736d40d8943593e93d56e84d769d235 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,7 +9,11 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Hinzugefügt
 
-- Eine Aktion kann erklären, dass sie nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt: Sie wird nicht verglichen, und eine Regel mit ihr geht ohne die Trefferquoten-Schwelle, die sie nie bestehen könnte, von Schatten nach Automatisch. Der Verwalter ändert den Modus weiter mit Grund, die Regel handelt nur automatisch, solange das Unternehmen die automatische Ausführung erlaubt, und Modus ändern sagt das unter der Auswahl ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle)). Noch bucht keine Aktion der Pakete der App nichts.
+- Eine Aktion kann erklären, dass sie nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt: Sie wird nicht verglichen, und eine Regel mit ihr geht ohne die Trefferquoten-Schwelle, die sie nie bestehen könnte, von Schatten nach Automatisch. Der Verwalter ändert den Modus weiter mit Grund, die Regel handelt nur automatisch, solange das Unternehmen die automatische Ausführung erlaubt, und Modus ändern sagt das unter der Auswahl ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle)).
+- Das Paket Lieferung mit der Aktion Datei per HTTP senden (`delivery.send_file`): Sie sendet eine Datei, die ein Fakt des Falls nennt, als Formular an ein Lieferziel, mit einem Pfad und Formularfeldern, die die Fakten des Auslösers verwenden dürfen, dem Header und Geheimnis des Ziels, einem `Idempotency-Key` aus der Regel und dem Inhalt der Datei, TLS und Zeitgrenzen, ohne einer Weiterleitung zu folgen, und einer kurzen Wiederholung nur, solange nichts beim Ziel ankam. Sie bucht nichts, sendet eine Datei je Regel höchstens einmal, hält die Antwort des Ziels als Kommentar an der Entscheidung fest, sagt bei einer gescheiterten Lieferung, dass die Datei vielleicht angekommen ist, und lässt sich hier nicht rückgängig machen ([Paket Lieferung](docs/de/delivery.md)).
+- Ein Textparameter kann die Fakten des Auslösers seiner Regel als Platzhalter verwenden (`Parameter.trigger_facts`) oder einen Fakt nennen, dessen Werte Dokumente eines Typs sind (`Parameter.fact_document_type`); das Speichern einer Regel prüft beides gegen die Fakten ihres Auslösers ([Regelmodell](docs/de/rules.md#parameter)).
+- Der Verweis, den eine Aktion liefert, kann eine `note` tragen, die die Entscheidung beim Ausführen als Kommentar festhält, durch die Engine wie durch einen Menschen.
+- Eine Entscheidung einer Aktion, die nichts bucht, liest sich in den Worten des Sendens: Gesendet, Würde gesendet, Es wurde nichts gesendet, und ein gescheitertes Senden ist vielleicht angekommen.
 - Lieferziele (Automation Delivery Target): eine Liste von Adressen, jede mit Titel, Basis-URL, Header-Name, einem als Passwortfeld verschlüsselt gespeicherten Geheimnis und dem Schalter Deaktiviert, gültig für die ganze Site. Beim Speichern werden Adresse und Header geprüft; der Manager pflegt die Ziele, der Prüfer, der System Manager und die Rolle Automatisierungsbote lesen sie, und niemand löscht sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup auf Bankbuchungen ([Betrieb](docs/de/operation.md#lieferziele)).
 
 ## [0.11.3] - 2026-12-11

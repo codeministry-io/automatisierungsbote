@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 f7c3b6a073c2219be4c79422bf21e6f67c16148c1b2e49b491bc6ea9dc64623a -->
+<!-- translated from docs/en/operation.md sha256 73fbe97c832aab316ffc4c4e0fa6ecd2b170e294ca2b35599b96573558dc4283 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -26,7 +26,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
 ## Lieferziele
 
-Ein Lieferziel (Automation Delivery Target) ist eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden. Es ist für eine Aktion einer Regel gedacht, die Dateien per HTTP sendet; eine solche Aktion hat die App noch nicht. Ein Manager legt je Ziel ein Dokument an:
+Ein Lieferziel (Automation Delivery Target) ist eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden. Es wird von der Aktion Datei per HTTP senden des [Pakets Lieferung](delivery.md) verwendet, die eine Datei dorthin sendet. Ein Manager legt je Ziel ein Dokument an:
 
 | Feld | Bedeutung |
 |---|---|

@@ -25,7 +25,7 @@ A manager makes one Automation Company Settings document per company:
 
 ## Delivery targets
 
-A delivery target (Automation Delivery Target, German Lieferziel) is an address with the header and the secret that are sent there. It is made for an action of a rule that sends files over HTTP; the app has no such action yet. A manager makes one document per target:
+A delivery target (Automation Delivery Target, German Lieferziel) is an address with the header and the secret that are sent there. It is used by the action Send File via HTTP of the [delivery pack](delivery.md), which sends a file to it. A manager makes one document per target:
 
 | Field | Meaning |
 |---|---|

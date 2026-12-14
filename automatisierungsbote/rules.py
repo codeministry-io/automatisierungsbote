@@ -76,6 +76,7 @@ from automatisierungsbote.records.parameters import (
 	InvalidParameters,
 	build_parameters,
 	editor_values,
+	fact_problems,
 	linked_text,
 	parameters_text,
 )
@@ -159,7 +160,11 @@ def core_rule(doc) -> Rule:
 				for problem in error.problems
 			)
 		)
-	parameter_links.refuse(_declared(doc.action), rule.parameters, doc.company)
+	declared = _declared(doc.action)
+	parameter_links.refuse(declared, rule.parameters, doc.company)
+	found = fact_problems(declared, rule.parameters, registry.facts(doc.rule_trigger))
+	if found:
+		frappe.throw("<br>".join(escape_html(parameter_links.problem_text(declared, item)) for item in found))
 	return rule
 
 

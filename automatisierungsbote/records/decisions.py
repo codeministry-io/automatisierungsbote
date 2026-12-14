@@ -122,6 +122,19 @@ def check_rows(decision: Decision) -> list[dict[str, object]]:
 	]
 
 
+MAX_NOTE = 1000
+"""The longest note of an execution a decision keeps."""
+
+
+def execution_note(reference: object) -> str | None:
+	"""The note an action may give with the reference of what it created, `{"doctype", "name", "note"}`, such as the
+	answer of the system it sent a file to, which the decision keeps as a comment; None without one."""
+	note = reference.get("note") if isinstance(reference, Mapping) else None
+	if not isinstance(note, str) or not note.strip():
+		return None
+	return note.strip()[:MAX_NOTE]
+
+
 def document_reference(value: object) -> tuple[str, str]:
 	"""The document type and name of what an action created, from the mapping {"doctype", "name"} or a pair that
 	`execute` returns; raises ValueError for anything else."""

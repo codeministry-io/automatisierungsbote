@@ -89,6 +89,7 @@ from automatisierungsbote.records.decisions import (
 	draft_of,
 	draft_rejection,
 	draft_submission,
+	execution_note,
 	latest_after,
 	next_generation,
 	recorded_by_hand,
@@ -261,6 +262,16 @@ def record_execution(decision: str, reference: object) -> None:
 	reference that names no document."""
 	result_type, result_document = document_reference(reference)
 	_write(frappe.get_doc(DECISION, decision), result_type=result_type, result_document=result_document)
+	note_execution(decision, reference)
+
+
+def note_execution(decision: str, reference: object) -> None:
+	"""The note an action gave with what it created, such as the answer of the system it sent a file to, as a comment
+	on the decision; nothing without one. A comment is a document of its own, so the record of the decision and its
+	digest stay as they are."""
+	note = execution_note(reference)
+	if note:
+		frappe.get_doc(DECISION, decision).add_comment("Info", escape_html(note))
 
 
 def open_drafts(subject_type: str, subject: str) -> list:
@@ -793,6 +804,7 @@ def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None =
 			review_reason=confirmation_record([record for _check, record in despite], remedied),
 			**review,
 		)
+		note_execution(doc.name, reference)
 	except Exception:
 		rollback_to(SAVEPOINT)
 		raise

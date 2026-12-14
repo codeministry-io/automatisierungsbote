@@ -480,7 +480,12 @@ class Parameter:
 	interface translates, for a text the names of the placeholders `{name}` it may use with an English sentence of what
 	each stands for (`placeholder_help`), and for a link or links the
 	document type of the documents it names and the filters (`LinkFilter`) they must meet. A document that is
-	disabled never fits a link; the site knows which document types can be disabled."""
+	disabled never fits a link; the site knows which document types can be disabled.
+
+	A text may instead take its placeholders from the facts of the trigger of its rule (`trigger_facts`), which are
+	known only with the rule, or name one such fact whose values are names of documents of a type
+	(`fact_document_type`), such as the File a case holds; saving a rule checks both against the facts its trigger
+	declares (`records.parameters.fact_problems`)."""
 
 	key: str
 	type: ParameterType
@@ -490,6 +495,8 @@ class Parameter:
 	document_type: str | None = None
 	filters: tuple[LinkFilter, ...] = ()
 	placeholder_help: tuple[tuple[str, str], ...] = ()
+	trigger_facts: bool = False
+	fact_document_type: str | None = None
 
 	def __post_init__(self) -> None:
 		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
@@ -521,6 +528,17 @@ class Parameter:
 				raise InvalidEntry(f"{owner} is no link and so has no document type and no filters")
 		elif not _is_text(self.document_type) or ":" in self.document_type:  # type: ignore[operator]
 			raise InvalidEntry(f"{owner} names no valid document type")
+		if not isinstance(self.trigger_facts, bool):
+			raise InvalidEntry(f"{owner} says with True or False whether it uses the facts of the trigger")
+		named = self.fact_document_type is not None
+		if named and (not _is_text(self.fact_document_type) or ":" in self.fact_document_type):  # type: ignore[operator]
+			raise InvalidEntry(f"{owner} names no valid document type of a fact")
+		if (self.trigger_facts or named) and self.type is not ParameterType.TEXT:
+			raise InvalidEntry(f"{owner} is no text and so uses no fact of the trigger")
+		if (self.trigger_facts or named) and self.placeholders:
+			raise InvalidEntry(f"{owner} uses the facts of the trigger and so declares no placeholders")
+		if self.trigger_facts and named:
+			raise InvalidEntry(f"{owner} either names a fact or uses the facts as placeholders")
 
 	def reference(self, name: str) -> Reference:
 		"""A document this link parameter names, as a view shows it: with its title, and linked to it."""

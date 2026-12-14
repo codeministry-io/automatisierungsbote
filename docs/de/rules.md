@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 a58966a4f745060b6a12e9bd214ad2b40465de66daf1ea73162b3703ef2cce89 -->
+<!-- translated from docs/en/rules.md sha256 cbd5fa6517db1442b66e7ff608e591c3db66ec1e9b3faecdb78a472a59eb17af -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -87,6 +87,8 @@ Die Parameter einer Regel sind ein JSON-Objekt, das ihre Aktion liest; Zahlen we
 | `link` | ein Verknüpfungsfeld, das die Dokumente des Dokumenttyps des Parameters anbietet, die seine Filter zulassen | der Name des Dokuments, eine Zeichenkette |
 | `links` | eine Liste, aus der mehrere solche Dokumente gewählt werden | eine Liste ihrer Namen, jeder einmal |
 
+Ein Text kann stattdessen die Fakten des Auslösers seiner Regel als Platzhalter verwenden (`trigger_facts`) oder einen solchen Fakt nennen, dessen Werte Dokumente eines Typs sind (`fact_document_type`), etwa die Datei (File) eines Falls. Die Fakten sind erst mit der Regel bekannt; das Speichern der Regel prüft sie deshalb gegen die Fakten, die ihr Auslöser erklärt, und lehnt einen Platzhalter ab, der kein solcher Fakt ist, einen Fakt, den der Auslöser nicht hat, und einen, der mit einem anderen Dokumenttyp erklärt ist.
+
 ### Verweis-Parameter
 
 Ein Verweis-Parameter nennt ein Dokument, etwa ein Konto, einen Lieferanten oder einen Mitarbeiter; `links` nennt mehrere. Er erklärt den Dokumenttyp und Filter, jeden mit einem Feld des Dokumenttyps, einem Vergleich (`=`, `!=`, `in`, `not in`), dem Wert, mit dem verglichen wird, und in Worten, was der Parameter nimmt, etwa „Konten, die keine Gruppe sind“. Der Wert darf das Unternehmen der Regel sein (`RULE_COMPANY`), sodass ein Parameter nur die Konten oder Mitarbeiter dieses Unternehmens nimmt. Ein Dokument, dessen Typ das Feld Deaktiviert hat, passt nur, solange es aktiviert ist.
@@ -168,4 +170,4 @@ Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatische
 
 Die Parameter können als Argumente übergeben werden. Das Urteil nennt für jede nicht erfüllte Bedingung einen Grund, mit den Zahlen, auf denen es beruht.
 
-Eine Aktion, die nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt, wird nie verglichen: Es gibt keine Buchung, mit der die Arbeit eines Menschen übereinstimmen könnte, also könnte eine Regel mit ihr die Schwelle nie bestehen. Ihr Wechsel vom Schatten- in den automatischen Modus fragt die Schwelle deshalb nicht; der Verwalter nimmt ihn weiter vor, mit Grund, und die Regel handelt nur automatisch, solange das Unternehmen es erlaubt (Automatische Ausführung erlauben), wie jede Regel. Modus ändern sagt das unter der Auswahl. Eine Aktion bucht, solange sie nichts anderes sagt; keine Aktion der Pakete der App bucht nichts.
+Eine Aktion, die nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt, wird nie verglichen: Es gibt keine Buchung, mit der die Arbeit eines Menschen übereinstimmen könnte, also könnte eine Regel mit ihr die Schwelle nie bestehen. Ihr Wechsel vom Schatten- in den automatischen Modus fragt die Schwelle deshalb nicht; der Verwalter nimmt ihn weiter vor, mit Grund, und die Regel handelt nur automatisch, solange das Unternehmen es erlaubt (Automatische Ausführung erlauben), wie jede Regel. Modus ändern sagt das unter der Auswahl. Eine Aktion bucht, solange sie nichts anderes sagt; von den Paketen der App bucht nur die Aktion des [Pakets Lieferung](delivery.md) nichts.
