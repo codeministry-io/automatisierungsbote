@@ -612,7 +612,13 @@ class Action:
 	company with these conditions (each a mapping with `fact`, `operator` and `value`, as the form holds them): a
 	mapping of the key of a parameter to its `ParameterSuggestion`s, the strongest first. It reads the site as the
 	person who edits the rule and writes nothing; the form of the rule shows the suggestions for the person to
-	confirm (`offered_suggestions`)."""
+	confirm (`offered_suggestions`).
+
+	`posts=False` declares that the action posts nothing in the books, such as one that hands a file to another
+	system. What it does is no booking that a person's work could agree with, so it is not compared either
+	(`compared=False`), and a rule with it may go from shadow to automatic without the hit-rate gate, which it could
+	never pass (`lifecycle.mode_transition`); every other condition of that change holds as for any rule. An action
+	posts unless it says otherwise."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -628,6 +634,7 @@ class Action:
 	explain_decline: Callable[[str, str], Any] | None = None
 	suggest_parameters: Callable[[str, list[Mapping[str, object]]], Mapping[str, Any]] | None = None
 	draft: Draft | None = None
+	posts: bool = True
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -637,6 +644,8 @@ class Action:
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is compared")
 		if not isinstance(self.fallback, bool):
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is a fallback")
+		if not isinstance(self.posts, bool):
+			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it posts")
 		owner = f"the action {self.name!r}"
 		if isinstance(self.parameters, str) or not isinstance(self.parameters, Iterable):
 			raise InvalidEntry(f"the parameters of {owner} are not a list of parameters")
@@ -657,6 +666,8 @@ class Action:
 			raise InvalidEntry(f"the draft of {owner} is not a draft")
 		if self.draft is not None and not self.compared:
 			raise InvalidEntry(f"{owner} works on a draft and so must be compared")
+		if not self.posts and self.compared:
+			raise InvalidEntry(f"{owner} posts nothing and so is not compared")
 		if self.summary is not None and (not isinstance(self.summary, str) or not self.summary.strip()):
 			raise InvalidEntry(f"the summary of {owner} is not a text")
 		if self.title is not None and not _is_text(self.title):

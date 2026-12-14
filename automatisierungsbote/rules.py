@@ -226,6 +226,15 @@ def is_fallback(action: str) -> bool:
 		return False
 
 
+def action_posts(action: str) -> bool:
+	"""Whether an action of the registry posts; an action no pack declares does, so that a rule on it never goes
+	automatic without the gate."""
+	try:
+		return site_registry.registry().action(action).posts
+	except RegistryError:
+		return True
+
+
 def retire_previous(doc) -> None:
 	"""After the submit of a version: every other released or suspended version of the key retires, in the same
 	transaction as the release."""
@@ -298,7 +307,8 @@ def change_state(rule: str, change: str, reason: str = "") -> str:
 
 @frappe.whitelist(methods=["POST"])
 def change_mode(rule: str, mode: str, reason: str = "") -> str:
-	"""Change the mode of a version with a reason; to automatic only from shadow when the gate passes."""
+	"""Change the mode of a version with a reason; to automatic only from shadow when the gate passes, or without the
+	gate when its action posts nothing."""
 	doc = _locked(rule)
 	_only_acting_roles()
 	try:
@@ -315,6 +325,7 @@ def change_mode(rule: str, mode: str, reason: str = "") -> str:
 			reason=reason,
 			gate_passed=passed,
 			fallback=is_fallback(doc.action),
+			posts=action_posts(doc.action),
 		)
 	except TransitionRefused as refused:
 		_refuse(refused)
@@ -441,6 +452,8 @@ def _actions() -> list[dict]:
 		}
 		if action.fallback:
 			entry["fallback"] = True
+		if not action.posts:
+			entry["posts"] = False
 		found.append(entry)
 	return found
 
@@ -490,7 +503,8 @@ def rule_options(
 ) -> dict:
 	"""What the form of a rule offers: the triggers in words, the actions, checks and prompt templates the packs
 	declare by their translated titles, each action with what it produces and, for a fallback, the mark `fallback`, which
-	Change Mode never offers Automatic for, and each template with its version,
+	Change Mode never offers Automatic for, for an action that posts nothing the mark `posts` (False), for which Change
+	Mode says that Automatic needs no hit rate, and each template with its version,
 	whether the company allows model steps, the facts of the trigger with their translated labels, the values each
 	offers or the document type of its values, and those the answer of the model step adds, the comparisons each type
 	of fact allows, and which values each comparison takes."""

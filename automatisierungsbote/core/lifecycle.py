@@ -10,7 +10,9 @@ these functions only say whether a change is allowed for a role, and refuse with
   needs a reason. A version reaches `automatic` only from `shadow` and only when the hit-rate gate (`gate.py`) has
   passed for it; a draft never starts in `automatic`.
 - A version whose action is a fallback (`registry.Action.fallback`) is never `automatic`, neither when it is
-  released nor by a change of mode (`mode_allowed`)."""
+  released nor by a change of mode (`mode_allowed`).
+- A version whose action posts nothing (`registry.Action.posts`) reaches `automatic` from `shadow` without the
+  gate: its shadow decisions are never compared, so the gate could never pass for it. Everything else holds."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -149,11 +151,13 @@ def mode_transition(
 	reason: str,
 	gate_passed: bool = False,
 	fallback: bool = False,
+	posts: bool = True,
 ) -> ModeTransition:
 	"""The change of a rule's mode for a role; raises `TransitionRefused` when the state does not allow a mode
 	change, when the change is not in the table, when the role may not make it, when no reason is given, when the
 	target is `automatic` and the rule's action is a fallback, or when it needs the hit-rate gate and the gate has
-	not passed. A draft never becomes `automatic`."""
+	not passed. The gate is not needed when the rule's action posts nothing (`posts` is False and nothing else).
+	A draft never becomes `automatic`."""
 	state, source, target = RuleState(state), Mode(source), Mode(target)
 	if state not in MODE_STATES:
 		raise TransitionRefused("state_not_allowed", f"the mode of a {state} rule cannot change")
@@ -165,7 +169,7 @@ def mode_transition(
 	if not _reason_given(reason):
 		raise TransitionRefused("reason_missing", "a change of mode needs a reason")
 	mode_allowed(target, fallback=fallback)
-	if found.needs_gate and (state == RuleState.DRAFT or gate_passed is not True):
+	if found.needs_gate and (state == RuleState.DRAFT or (gate_passed is not True and posts is not False)):
 		raise TransitionRefused(
 			"gate_not_passed", "a rule becomes automatic only after its shadow decisions pass"
 		)

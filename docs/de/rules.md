@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 44ac3685db3e646f825f487b19d8e393d5e6e627da615926b22b4c49b1f81a53 -->
+<!-- translated from docs/en/rules.md sha256 a58966a4f745060b6a12e9bd214ad2b40465de66daf1ea73162b3703ef2cce89 -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -124,7 +124,7 @@ Eine Regelversion hat einen Zustand und einen Modus. Der Zustand sagt, ob sie ü
 
 Eine stillgelegte Version kommt nie zurück. Die Engine darf nur aussetzen, nach einem Rückgängigmachen, das die Regel als falsch benennt.
 
-Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf. Eine Version, deren Aktion ein Rückfall ist (siehe [Ergebnisse](#ergebnisse)), erreicht automatisch nie: Die Änderung wird abgelehnt, ebenso die Freigabe einer solchen Version im Modus automatisch, mit einem Satz, der Vorschlag und Schatten als ihre Modi nennt, und Modus ändern bietet für sie Automatisch nicht an, sagt aber unter der Auswahl, warum.
+Die Modi, vom geringsten zum stärksten, sind aus, Schatten, Vorschlag und automatisch. Der Verwalter darf den Modus einer Version im Entwurf, freigegeben oder ausgesetzt ändern, immer mit Grund, von jedem Modus in jeden anderen mit einer Ausnahme: Automatisch erreicht eine Version nur aus dem Schattenmodus, nur wenn die Trefferquoten-Schwelle für sie bestanden ist, und nie als Entwurf. Eine Version, deren Aktion ein Rückfall ist (siehe [Ergebnisse](#ergebnisse)), erreicht automatisch nie: Die Änderung wird abgelehnt, ebenso die Freigabe einer solchen Version im Modus automatisch, mit einem Satz, der Vorschlag und Schatten als ihre Modi nennt, und Modus ändern bietet für sie Automatisch nicht an, sagt aber unter der Auswahl, warum. Eine Version, deren Aktion nichts bucht, erreicht automatisch aus dem Schattenmodus ohne die Schwelle ([Trefferquoten-Schwelle](#trefferquoten-schwelle)).
 
 Der Modus gehört nicht zum Inhalt, aber er entscheidet, was die Entscheidungen auf der Version sind. Ein Wechsel des Modus einer freigegebenen Version lässt darum ihre Entscheidungen, die noch warten, also nicht ausgeführt und von keiner Person bearbeitet sind, zu Dokumenten, die innerhalb der letzten 60 Tage zum ersten Mal ausgewertet wurden, im neuen Modus im Hintergrund erneut auswerten; ausgeführte Entscheidungen werden nie angerührt ([Engine](engine.md#nach-einem-wechsel-des-modus)).
 
@@ -167,3 +167,5 @@ Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatische
 | keine Abweichung unter den letzten | – | 50 |
 
 Die Parameter können als Argumente übergeben werden. Das Urteil nennt für jede nicht erfüllte Bedingung einen Grund, mit den Zahlen, auf denen es beruht.
+
+Eine Aktion, die nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt, wird nie verglichen: Es gibt keine Buchung, mit der die Arbeit eines Menschen übereinstimmen könnte, also könnte eine Regel mit ihr die Schwelle nie bestehen. Ihr Wechsel vom Schatten- in den automatischen Modus fragt die Schwelle deshalb nicht; der Verwalter nimmt ihn weiter vor, mit Grund, und die Regel handelt nur automatisch, solange das Unternehmen es erlaubt (Automatische Ausführung erlauben), wie jede Regel. Modus ändern sagt das unter der Auswahl. Eine Aktion bucht, solange sie nichts anderes sagt; keine Aktion der Pakete der App bucht nichts.

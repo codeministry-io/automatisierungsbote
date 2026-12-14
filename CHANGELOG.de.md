@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 be674384e1446ba208f3672af0b8108b8a22b4b32b6d6d9061e2c198e229eaef -->
+<!-- translated from CHANGELOG.md sha256 a01ba9ea60515caafa8d73de841b9ad7ffb27f506aab5a9ee0c03f341e12a857 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Eine Aktion kann erklären, dass sie nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt: Sie wird nicht verglichen, und eine Regel mit ihr geht ohne die Trefferquoten-Schwelle, die sie nie bestehen könnte, von Schatten nach Automatisch. Der Verwalter ändert den Modus weiter mit Grund, die Regel handelt nur automatisch, solange das Unternehmen die automatische Ausführung erlaubt, und Modus ändern sagt das unter der Auswahl ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle)). Noch bucht keine Aktion der Pakete der App nichts.
 
 ## [0.11.3] - 2026-12-11
 

@@ -123,7 +123,7 @@ A rule version has a state and a mode. The state says whether it takes part at a
 
 A retired version never comes back. The engine may only suspend, after an undo that names the rule wrong.
 
-The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft. A version whose action is a fallback (see [Outcomes](#outcomes)) never reaches automatic: the change is refused, as is the release of such a version in automatic, with a sentence that names Proposal and Shadow as its modes, and Change Mode does not offer Automatic for it but says why below the choice.
+The modes, from least to most, are off, shadow, proposal and automatic. The manager may change the mode of a draft, released or suspended version, always with a reason, from any mode to any other with one exception: a version reaches automatic only from shadow, only when the hit-rate gate has passed for it, and never as a draft. A version whose action is a fallback (see [Outcomes](#outcomes)) never reaches automatic: the change is refused, as is the release of such a version in automatic, with a sentence that names Proposal and Shadow as its modes, and Change Mode does not offer Automatic for it but says why below the choice. A version whose action posts nothing reaches automatic from shadow without the gate ([Hit-rate gate](#hit-rate-gate)).
 
 The mode is not part of the content, but it decides what the decisions on the version are. So a change of the mode of a released version has its decisions that still wait, those not executed and not handled by a person, of documents first evaluated within the last 60 days, evaluated again in the new mode, in the background; executed decisions are never touched ([Engine](engine.md#after-a-change-of-mode)).
 
@@ -166,3 +166,5 @@ The gate decides whether a rule version may go from shadow to automatic. It read
 | no disagreement among the last | – | 50 |
 
 The parameters can be given as arguments. The verdict names a reason for each condition that is not met, with the counts it rests on.
+
+An action that posts nothing in the books (`Action.posts=False`), such as one that hands a file to another system, is never compared: there is no posting a person's work could agree with, so a rule with it could never pass the gate. Its change from shadow to automatic therefore does not ask the gate; the manager still makes it, with a reason, and the rule acts automatically only while the company allows it (Allow Automatic Execution), as any rule. Change Mode says so below the choice. An action posts unless it says otherwise; no action of the app's packs posts nothing.

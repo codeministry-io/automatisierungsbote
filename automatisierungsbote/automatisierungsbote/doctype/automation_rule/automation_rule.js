@@ -586,6 +586,7 @@ function change_state(frm, change, title) {
 function change_mode(frm) {
 	const action = ((frm.rule_options && frm.rule_options.actions) || []).find((item) => item.value === frm.doc.action);
 	const fallback = Boolean(action && action.fallback);
+	const posts_nothing = Boolean(action && action.posts === false);
 	const modes = ["Off", "Shadow", "Proposal", "Automatic"].filter(
 		(mode) => mode !== frm.doc.mode && !(fallback && mode === "Automatic")
 	);
@@ -598,7 +599,9 @@ function change_mode(frm) {
 				options: modes.map((mode) => ({ value: mode, label: __(mode) })),
 				description: fallback
 					? __("The action of this rule is a fallback, which is only ever proposed, so Automatic is not offered.")
-					: "",
+					: posts_nothing
+						? __("The action of this rule posts nothing, so it goes from Shadow to Automatic without the hit-rate gate.")
+						: "",
 				reqd: 1,
 			},
 			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },

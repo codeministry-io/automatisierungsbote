@@ -119,6 +119,7 @@ Other Parameters,Weitere Parameter
 Placeholders: {0},Platzhalter: {0}
 "The action of the rule is a fallback, which is only ever proposed, so a person confirms.","Die Aktion der Regel ist ein Rückfall, der nur vorgeschlagen wird, daher bestätigt ein Mensch."
 "The action of this rule is a fallback, which is only ever proposed, so Automatic is not offered.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher wird Automatisch nicht angeboten."
+"The action of this rule posts nothing, so it goes from Shadow to Automatic without the hit-rate gate.","Die Aktion dieser Regel bucht nichts, daher geht sie ohne Trefferquoten-Schwelle aus dem Schattenbetrieb in Automatisch."
 "The action of this rule is a fallback, which is only ever proposed, so the rule never runs in the mode Automatic. Choose Proposal or Shadow.","Die Aktion dieser Regel ist ein Rückfall, der nur vorgeschlagen wird, daher läuft die Regel nie im Modus Automatisch. Wählen Sie Vorschlag oder Schatten."
 The rule {detail} is a fallback and yields to a rule that applies or could apply.,"Die Regel {detail} ist ein Rückfall und weicht einer Regel, die zutrifft oder zutreffen könnte."
 The rule {detail} is a fallback and found nothing to propose:,Die Regel {detail} ist ein Rückfall und fand nichts vorzuschlagen:
