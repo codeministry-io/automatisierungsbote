@@ -2,7 +2,7 @@
 
 [Deutsch](../de/operation.md)
 
-This page describes how the app is set up and used on a site: its roles, the settings of a company, the work with rules, and what a person does with a decision. What the DocTypes hold is described in [Data model](data-model.md). How the engine evaluates documents is described in [Engine](engine.md).
+This page describes how the app is set up and used on a site: its roles, the settings of a company, the delivery targets, the work with rules, and what a person does with a decision. What the DocTypes hold is described in [Data model](data-model.md). How the engine evaluates documents is described in [Engine](engine.md).
 
 ## Roles
 
@@ -22,6 +22,20 @@ A manager makes one Automation Company Settings document per company:
 2. Set the acting user and the day from which documents are evaluated, and turn on Evaluate Documents.
 3. Leave Allow Automatic Execution off until rules have proven themselves in shadow. While it is off, every rule of the company goes at most as far as a proposal.
 4. Allow model steps only with a Flow Model of Frappe's Flow module. A site without the Flow module offers no model, and model steps stay off. Which model is used, and with it where the facts a template sends go, is the operator's choice. A second model, optional, makes an answer count only when both models agree; the hit-rate gate then counts per set of models ([Model steps](model-steps.md#readings-and-a-second-model)).
+
+## Delivery targets
+
+A delivery target (Automation Delivery Target, German Lieferziel) is an address with the header and the secret that are sent there. It is made for an action of a rule that sends files over HTTP; the app has no such action yet. A manager makes one document per target:
+
+| Field | Meaning |
+|---|---|
+| Title | the name rules show for the target |
+| Base URL | an http or https address with a host, and optionally a port and a path, such as `https://archive.example.com`; without a user name or password, a query or a fragment |
+| Disabled | takes the target out of use; a target is disabled rather than deleted, which nobody may |
+| Header Name | the header that carries the secret, such as `Authorization` |
+| Secret | the value of the header; Frappe keeps it encrypted, shows it masked and never sends it to the browser; a new value replaces it, a field left as it is keeps it |
+
+Saving refuses a base URL that is not such an address, a header name that is not the name of an HTTP header, a secret without a header name and a header name without a secret; the message does not repeat what was entered. Unlike the settings of a company, a delivery target holds for the whole site and has no company. The list shows the title, the base URL and the header name, never the secret, and filters by Disabled; the history of a target shows a changed secret only as asterisks. Automatisierungsbote Manager creates and edits the targets; Automatisierungsbote Reviewer, the System Manager and the role Automatisierungsbote of the acting user read them; nobody deletes or exports them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup of the workspace. Removing the app removes the targets with their secrets.
 
 ## Rules
 

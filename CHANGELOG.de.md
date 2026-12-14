@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a01ba9ea60515caafa8d73de841b9ad7ffb27f506aab5a9ee0c03f341e12a857 -->
+<!-- translated from CHANGELOG.md sha256 26032e4813ea78e7d4feeb5d28790e59e5c725354125633d27dc5f90c756009c -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Hinzugefügt
 
 - Eine Aktion kann erklären, dass sie nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt: Sie wird nicht verglichen, und eine Regel mit ihr geht ohne die Trefferquoten-Schwelle, die sie nie bestehen könnte, von Schatten nach Automatisch. Der Verwalter ändert den Modus weiter mit Grund, die Regel handelt nur automatisch, solange das Unternehmen die automatische Ausführung erlaubt, und Modus ändern sagt das unter der Auswahl ([Regelmodell](docs/de/rules.md#trefferquoten-schwelle)). Noch bucht keine Aktion der Pakete der App nichts.
+- Lieferziele (Automation Delivery Target): eine Liste von Adressen, jede mit Titel, Basis-URL, Header-Name, einem als Passwortfeld verschlüsselt gespeicherten Geheimnis und dem Schalter Deaktiviert, gültig für die ganze Site. Beim Speichern werden Adresse und Header geprüft; der Manager pflegt die Ziele, der Prüfer, der System Manager und die Rolle Automatisierungsbote lesen sie, und niemand löscht sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup auf Bankbuchungen ([Betrieb](docs/de/operation.md#lieferziele)).
 
 ## [0.11.3] - 2026-12-11
 

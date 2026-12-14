@@ -9,6 +9,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Added
 
 - An action may declare that it posts nothing in the books (`Action.posts=False`), such as one that hands a file to another system: it is not compared, and a rule with it goes from Shadow to Automatic without the hit-rate gate, which it could never pass. The manager still changes the mode with a reason, the rule acts automatically only while the company allows automatic execution, and Change Mode says so below the choice ([Rule model](docs/en/rules.md#hit-rate-gate)). No action of the app's packs posts nothing yet.
+- Delivery targets (Automation Delivery Target, German Lieferziel): a list of addresses, each with a title, a base URL, a header name, a secret kept encrypted as a password field and a switch Disabled, valid for the whole site. Saving checks the address and the header; the manager keeps the targets, the reviewer, the System Manager and the role Automatisierungsbote read them, and nobody deletes them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup ([Operation](docs/en/operation.md#delivery-targets)).
 
 ## [0.11.3] - 2026-12-11
 

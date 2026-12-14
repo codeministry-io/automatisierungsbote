@@ -86,11 +86,27 @@ class WorkspaceTest(IntegrationTestCase):
 				("DocType", "Automation Rule"),
 				("DocType", "Automation Company Settings"),
 				("DocType", "Bank Posting Settings"),
+				("DocType", "Automation Delivery Target"),
 				("DocType", None),
 				("Report", "Automatic Postings by Month"),
 				("Report", "Open Money in Transit"),
 				("Report", "Shadow Comparison"),
 				("Report", "Rule Register"),
+			],
+		)
+
+	def test_the_card_setup_leads_to_the_settings_and_the_delivery_targets(self):
+		links = frappe.get_doc("Workspace", MODULE).links
+		start = next(
+			index for index, link in enumerate(links) if link.type == "Card Break" and link.label == "Setup"
+		)
+		self.assertEqual(links[start].link_count, 3)
+		self.assertEqual(
+			[(link.type, link.link_type, link.link_to) for link in links[start + 1 : start + 4]],
+			[
+				("Link", "DocType", "Automation Company Settings"),
+				("Link", "DocType", "Bank Posting Settings"),
+				("Link", "DocType", "Automation Delivery Target"),
 			],
 		)
 
@@ -105,6 +121,7 @@ class WorkspaceTest(IntegrationTestCase):
 				"Automation Company Settings",
 				"Automation Decision",
 				"Automation Decision Check",
+				"Automation Delivery Target",
 				"Automation Rule",
 				"Automation Rule Condition",
 				"Bank Posting Settings",
@@ -134,6 +151,7 @@ class WorkspaceTest(IntegrationTestCase):
 				"Automation Decision",
 				"Automation Company Settings",
 				"Bank Posting Settings",
+				"Automation Delivery Target",
 			):
 				with self.subTest(doctype=doctype):
 					self.assertNotEqual(_(doctype), doctype)

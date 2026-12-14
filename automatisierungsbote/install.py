@@ -13,7 +13,7 @@ lies in them.
 Removing the app takes away what it made: Frappe drops the tables of its DocTypes, decisions included, without
 asking their controllers, and removes the module with its workspace and sidebar; this module removes the rail entry,
 the block, the custom fields and the indexes of the accounting pack, the roles with every assignment and rule of them, the history
-and timeline entries of the app's DocTypes, the scheduled job of the engine's sweep with its log, and the engine's
+and timeline entries of the app's DocTypes, the encrypted secrets of the delivery targets, the scheduled job of the engine's sweep with its log, and the engine's
 entries in the Error Log."""
 
 import frappe
@@ -36,6 +36,7 @@ DOCTYPES = (
 	"Automation Decision",
 	"Automation Decision Check",
 	"Automation Company Settings",
+	"Automation Delivery Target",
 	"Bank Posting Settings",
 	"Bank Posting Stop Counterparty",
 )
@@ -81,6 +82,8 @@ def after_uninstall():
 	for doctype in DOCTYPES:
 		frappe.db.delete("Version", {"ref_doctype": doctype})
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
+		# Frappe keeps the values of password fields in __Auth and drops only the table of the DocType.
+		frappe.db.delete("__Auth", {"doctype": doctype})
 	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
 		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)

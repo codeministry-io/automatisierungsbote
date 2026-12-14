@@ -16,6 +16,7 @@ DOCTYPES = (
 	"Automation Decision",
 	"Automation Decision Check",
 	"Automation Company Settings",
+	"Automation Delivery Target",
 	"Bank Posting Settings",
 	"Bank Posting Stop Counterparty",
 )
@@ -40,7 +41,16 @@ REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Registe
 PRINT_FORMAT = "Rule Sheet"
 # The note the step before the removal makes a decision about; the step after it deletes the note.
 NOTE = "Automatisierungsbote CI note"
+# The delivery target the step before the removal makes with a secret, which Frappe keeps outside the table of the
+# DocType and which the removal has to take away with it.
+TARGET = "Automation Delivery Target"
+TARGET_TITLE = "Automatisierungsbote CI target"
 SWEEP = "automatisierungsbote.engine.sweep"
+
+
+def secrets_of(doctype: str) -> int:
+	"""How many encrypted values of password fields of the DocType the site keeps."""
+	return frappe.db.sql("select count(*) from `__Auth` where doctype = %s", doctype)[0][0]
 
 
 def check_the_site_with_the_app():
@@ -79,8 +89,8 @@ def check_the_site_with_the_app():
 
 
 def leave_a_decision_on_the_site():
-	"""Before the removal: a decision about a note, which nobody may delete while the note exists, and a user with
-	the role of the engine, so that the removal has to take both away."""
+	"""Before the removal: a decision about a note, which nobody may delete while the note exists, a user with the role
+	of the engine and a delivery target with a secret, so that the removal has to take them away."""
 	from automatisierungsbote import decisions
 	from automatisierungsbote.core.decision import Decision, Subject
 	from automatisierungsbote.core.outcome import derive_outcome
@@ -95,11 +105,22 @@ def leave_a_decision_on_the_site():
 			Subject("Note", note), 1, derive_outcome([], automatic_allowed=False), facts={}
 		)
 		decisions.record(decision, company=helpers.COMPANY)
+	if not frappe.db.exists(TARGET, {"title": TARGET_TITLE}):
+		frappe.get_doc(
+			{
+				"doctype": TARGET,
+				"title": TARGET_TITLE,
+				"base_url": "https://archive.example.com",
+				"header_name": "Authorization",
+				"secret": "Token example-ci-0001",
+			}
+		).insert(ignore_permissions=True)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own between two bench commands
 	assert frappe.db.exists("Automation Decision", {"subject": note})
 	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote"})
 	assert frappe.db.exists("Has Role", {"role": "Automatisierungsbote Reviewer"})
 	assert frappe.db.exists("Scheduled Job Type", {"method": SWEEP})
+	assert secrets_of(TARGET) == 1
 
 
 def check_the_site_without_the_app():
@@ -149,6 +170,7 @@ def check_the_site_without_the_app():
 		assert not frappe.db.exists("Custom DocPerm", {"role": role}), role
 	assert not frappe.db.exists("Scheduled Job Type", {"method": ["like", "automatisierungsbote.%"]})
 	assert not frappe.db.exists("Error Log", {"method": "Automatisierungsbote evaluation"})
+	assert secrets_of(TARGET) == 0
 
 	# The note the decision was about is an ordinary note again, which its owner may delete.
 	note = frappe.db.get_value("Note", {"title": NOTE})

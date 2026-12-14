@@ -225,6 +225,7 @@ class HooksTest(TestCase):
 				"automation_company_settings",
 				"automation_decision",
 				"automation_decision_check",
+				"automation_delivery_target",
 				"automation_rule",
 				"automation_rule_condition",
 				"bank_posting_settings",
