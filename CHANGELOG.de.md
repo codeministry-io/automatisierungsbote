@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 be674384e1446ba208f3672af0b8108b8a22b4b32b6d6d9061e2c198e229eaef -->
+<!-- translated from CHANGELOG.md sha256 a5e339bb70741282cac823ad99a1c8bfa83ffa870afcbc8593086000d99f6ca5 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Lieferziele (Automation Delivery Target): eine Liste von Adressen, jede mit Titel, Basis-URL, Header-Name, einem als Passwortfeld verschlüsselt gespeicherten Geheimnis und dem Schalter Deaktiviert, gültig für die ganze Site. Beim Speichern werden Adresse und Header geprüft; der Manager pflegt die Ziele, der Prüfer, der System Manager und die Rolle Automatisierungsbote lesen sie, und niemand löscht sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup auf Bankbuchungen ([Betrieb](docs/de/operation.md#lieferziele)).
 
 ## [0.11.3] - 2026-12-11
 

@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- Delivery targets (Automation Delivery Target, German Lieferziel): a list of addresses, each with a title, a base URL, a header name, a secret kept encrypted as a password field and a switch Disabled, valid for the whole site. Saving checks the address and the header; the manager keeps the targets, the reviewer, the System Manager and the role Automatisierungsbote read them, and nobody deletes them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup ([Operation](docs/en/operation.md#delivery-targets)).
+
 ## [0.11.3] - 2026-12-11
 
 ### Added

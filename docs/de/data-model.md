@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 ed802485c78e57711332f4df1c909e2b1ca8ef1618bfa5767714c38e9771f0f8 -->
+<!-- translated from docs/en/data-model.md sha256 c2743ed7869e3f79b026173ff22dadd7f37c389f090ded0d9ebe404de1c9f198 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -14,6 +14,7 @@ Diese Seite beschreibt die DocTypes des Kerns: wofür jeder da ist, wer was mit 
 | Automation Decision | Entscheidung | nur von der App geschrieben, Änderungen protokolliert | Das Protokoll einer Auswertung eines Dokuments. |
 | Automation Decision Check | Prüfung | Untertabelle von Automation Decision | Das Ergebnis einer Prüfung einer Entscheidung. |
 | Automation Company Settings | Automatisierungs-Einstellungen | eine je Unternehmen, Änderungen protokolliert | Ob und wie die Dokumente eines Unternehmens ausgewertet werden und in wessen Namen die App handelt. |
+| Automation Delivery Target | Lieferziel | für die ganze Site, per Hash benannt, Änderungen protokolliert | Eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden ([Betrieb](operation.md#lieferziele)). |
 
 Die DocTypes gehören zum Modul Automatisierungsbote und sind in seiner Seitenleiste und seinem Arbeitsbereich verlinkt. Die App fügt keinem DocType von Frappe oder ERPNext ein Feld hinzu.
 
@@ -167,4 +168,4 @@ Das Modell und das zweite Modell sind je ein Flow Model des Flow-Moduls von Frap
 | Auditor | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | – |
 | System Manager | lesen, Bericht, Export, Druck | lesen, Bericht, Export, Druck | lesen |
 
-Der Prüfer liest die Einstellungen für Bankbuchungen wie Accounts User und ändert dort nichts; der Manager pflegt sie. Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie. Eine Entscheidung von Hand wird für jeden festgehalten, der die Banktransaktion lesen und schreiben und den Beleg lesen darf, ohne Rolle von Automatisierungsbote; der Anbieter für Bankbote prüft diese Rechte und hält sie über den eigenen Code der App fest ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)).
+Die Lieferziele haben die Rechte von Automation Company Settings, ohne Löschen für irgendwen. Der Prüfer liest die Einstellungen für Bankbuchungen wie Accounts User und ändert dort nichts; der Manager pflegt sie. Niemand storniert oder berichtigt eine Regel über die eigenen Schaltflächen von Frappe, importiert Regeln oder Entscheidungen oder legt eine Entscheidung an, schreibt oder löscht sie. Eine Entscheidung von Hand wird für jeden festgehalten, der die Banktransaktion lesen und schreiben und den Beleg lesen darf, ohne Rolle von Automatisierungsbote; der Anbieter für Bankbote prüft diese Rechte und hält sie über den eigenen Code der App fest ([Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md)).

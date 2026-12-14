@@ -34,6 +34,28 @@ Automation Decision Check,Prüfung
 Automation Rule,Regel
 Automation Rule Condition,Bedingung
 Automation Company Settings,Automatisierungs-Einstellungen
+Automation Delivery Target,Lieferziel
+"A place the action Send File via HTTP may send to, with the header and secret it sends.","Ein Ort, an den die Aktion „Datei per HTTP senden“ senden darf, mit dem Header und dem Geheimnis, die sie mitsendet."
+Delivery Targets,Lieferziele
+Base URL,Basis-URL
+Header,Header
+Header Name,Header-Name
+Secret,Geheimnis
+Disabled,Deaktiviert
+The name rules show for this target.,"Der Name, unter dem Regeln dieses Ziel zeigen."
+"The address files are sent to, with scheme, host and port, such as https://archive.example.com; the action sends only to addresses that begin with it.","Die Adresse, an die Dateien gesendet werden, mit Schema, Host und Port, etwa https://archive.example.com; die Aktion sendet nur an Adressen, die damit beginnen."
+"The header that carries the secret, such as Authorization.","Der Header, der das Geheimnis trägt, etwa Authorization."
+"The value of the header, such as Token followed by the key; it is stored encrypted and never shown again.","Der Wert des Headers, etwa Token gefolgt vom Schlüssel; er wird verschlüsselt gespeichert und nie wieder angezeigt."
+Files are never sent to a disabled target; a rule that names one cannot be released or executed.,"An ein deaktiviertes Ziel gehen nie Dateien; eine Regel, die eines nennt, lässt sich weder freigeben noch ausführen."
+"The base URL is not an address: write it with scheme and host, such as https://archive.example.com, without spaces or backslashes.","Die Basis-URL ist keine Adresse: Schreiben Sie sie mit Schema und Host, etwa https://archive.example.com, ohne Leerzeichen oder umgekehrte Schrägstriche."
+"The base URL begins with http:// or https://, such as https://archive.example.com.","Die Basis-URL beginnt mit http:// oder https://, etwa https://archive.example.com."
+"The base URL names no host: write it as https:// followed by the host, such as https://archive.example.com.","Die Basis-URL nennt keinen Host: Schreiben Sie sie als https:// gefolgt vom Host, etwa https://archive.example.com."
+The base URL holds a user name or a password before the host: leave it out and enter the secret in the field Secret.,Die Basis-URL enthält vor dem Host einen Benutzernamen oder ein Passwort: Lassen Sie diese weg und tragen Sie das Geheimnis in das Feld Geheimnis ein.
+The base URL takes no query: leave out the ? and what follows it.,Die Basis-URL nimmt keine Query: Lassen Sie das ? und alles danach weg.
+The base URL takes no fragment: leave out the # and what follows it.,Die Basis-URL nimmt kein Fragment: Lassen Sie das # und alles danach weg.
+"The header name is not the name of an HTTP header: write one word without spaces or colons, such as Authorization.","Der Header-Name ist kein Name eines HTTP-Headers: Schreiben Sie ein Wort ohne Leerzeichen und Doppelpunkte, etwa Authorization."
+"A secret needs the header that carries it: enter the header name, or clear the secret.","Ein Geheimnis braucht den Header, der es trägt: Tragen Sie den Header-Namen ein oder leeren Sie das Geheimnis."
+"A header name needs the secret it carries: enter the secret, or clear the header name.","Ein Header-Name braucht das Geheimnis, das er trägt: Tragen Sie das Geheimnis ein oder leeren Sie den Header-Namen."
 Candidate,Kandidat
 Certain,Sicher
 Change,Ändern
@@ -1712,6 +1734,12 @@ Detail,Detail,Automation Decision Check
 Name of the Check,Name der Prüfung,Automation Decision Check
 Passed,Bestanden,Automation Decision Check
 Reason Code,Begründungscode,Automation Decision Check
+Base URL,Basis-URL,Automation Delivery Target
+Disabled,Deaktiviert,Automation Delivery Target
+Header,Header,Automation Delivery Target
+Header Name,Header-Name,Automation Delivery Target
+Secret,Geheimnis,Automation Delivery Target
+Title,Titel,Automation Delivery Target
 Action,Aktion,Automation Rule
 Additional Checks,Zusätzliche Prüfungen,Automation Rule
 Amended From,Berichtigung von,Automation Rule

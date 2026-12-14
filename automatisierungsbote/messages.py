@@ -123,6 +123,24 @@ ACCOUNT_UNREADABLE = (
 	"Permissions restrict the user to other companies, a User Permission for {2} or no restriction."
 )
 
+# Why a delivery target cannot be saved (records.delivery). No text shows the address or the header name back, which
+# may hold a secret typed into the wrong field.
+DELIVERY_TARGET_PROBLEMS = {
+	"base_url_invalid": "The base URL is not an address: write it with scheme and host, such as "
+	"https://archive.example.com, without spaces or backslashes.",
+	"base_url_scheme": "The base URL begins with http:// or https://, such as https://archive.example.com.",
+	"base_url_host": "The base URL names no host: write it as https:// followed by the host, such as "
+	"https://archive.example.com.",
+	"base_url_user_info": "The base URL holds a user name or a password before the host: leave it out and enter the "
+	"secret in the field Secret.",
+	"base_url_query": "The base URL takes no query: leave out the ? and what follows it.",
+	"base_url_fragment": "The base URL takes no fragment: leave out the # and what follows it.",
+	"header_name_invalid": "The header name is not the name of an HTTP header: write one word without spaces or "
+	"colons, such as Authorization.",
+	"secret_without_header": "A secret needs the header that carries it: enter the header name, or clear the secret.",
+	"header_without_secret": "A header name needs the secret it carries: enter the secret, or clear the header name.",
+}
+
 # The problems of a rule against the registry (core.rules.RuleProblem), with what it is about as {0}; a problem of
 # the conditions is put into CONDITION_PLACE with its group and row.
 RELEASE_PROBLEMS = {

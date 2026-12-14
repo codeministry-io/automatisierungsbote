@@ -1,4 +1,4 @@
-<!-- translated from docs/en/architecture.md sha256 522d63c46a3774817ce37abab36f77d2405b52b7dfb98b0eccb27544c4c57945 -->
+<!-- translated from docs/en/architecture.md sha256 0dd3768e5450a7e84b184cabc3e676d6bc15200c13e5e2d3499a944ed52398b1 -->
 # Architektur
 
 [English](../en/architecture.md)
@@ -114,7 +114,7 @@ Die Teile, die Frappe brauchen, liegen außerhalb des Kerns: `hooks.py`, das Mod
 
 Die DocTypes des Kerns liegen in `automatisierungsbote/automatisierungsbote/doctype/`; [Datenmodell](data-model.md) beschreibt sie. Ihre Controller überlassen jede Verhaltensregel dem Kern:
 
-- **`records/`** hält ohne Frappe, wie die DocTypes die Werte des Kerns speichern und zurücklesen: die Tabelle der Bedingungen als Bedingungen, die Felder eines Regeldokuments als Regelversion, die Parameter einer Regel als Felder ihres Formulars, eine Entscheidung als Felder des Entscheidungsprotokolls, den handelnden Benutzer eines Unternehmens; dazu die Zahlen der Auswertungen und den Inhalt des Regelblatts ([Auswertungen](reports.md)). Seine Tests laufen ohne Bench und decken es vollständig ab.
+- **`records/`** hält ohne Frappe, wie die DocTypes die Werte des Kerns speichern und zurücklesen: die Tabelle der Bedingungen als Bedingungen, die Felder eines Regeldokuments als Regelversion, die Parameter einer Regel als Felder ihres Formulars, eine Entscheidung als Felder des Entscheidungsprotokolls, den handelnden Benutzer eines Unternehmens, die Basis-URL und den Header eines Lieferziels; dazu die Zahlen der Auswertungen und den Inhalt des Regelblatts ([Auswertungen](reports.md)). Seine Tests laufen ohne Bench und decken es vollständig ab.
 - **`rules.py`** prüft eine Regel beim Speichern und bei der Freigabe und enthält die Aktionen einer Regel: die Änderungen von Zustand und Modus über die Übergangstabellen des Kerns, die neue Version eines Schlüssels und die Trefferquoten-Schwelle.
 - **`decisions.py`** ist die eine Stelle, die das Entscheidungsprotokoll schreibt, mit seinen Abfragen für die Prüfliste und die Schwelle, der Prüfung einer Entscheidung gegen ihre kanonische Form, dem Schattenvergleich für die Engine und die Pakete und den Aktionen einer Person an einer Entscheidung: bestätigen, ändern, ablehnen und rückgängig machen, die die Aktion aufrufen, die ein Paket eingetragen hat; dazu die Entscheidung, die ein Mensch von Hand getroffen hat und die einen außerhalb der Regeln gebuchten Beleg festhält ([Datenmodell](data-model.md#entscheidungen-von-hand)).
 - **`engine.py`** ist die Engine: der Platzhalter-Hook auf das Buchen, der Auftrag der Auswertung, der Durchlauf mit den Schattenvergleichen und die Methoden des Managers, ein Dokument erneut auszuwerten, ein Unternehmen sofort durchzugehen und den Zustand zu lesen ([Engine](engine.md)).

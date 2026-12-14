@@ -1,9 +1,9 @@
-<!-- translated from docs/en/operation.md sha256 6f820e934e38e5876a6af1521d91945b135c440e4d4947a0cd6b8b6541ef7bf6 -->
+<!-- translated from docs/en/operation.md sha256 f7c3b6a073c2219be4c79422bf21e6f67c16148c1b2e49b491bc6ea9dc64623a -->
 # Betrieb
 
 [English](../en/operation.md)
 
-Diese Seite beschreibt, wie die App auf einer Site eingerichtet und benutzt wird: ihre Rollen, die Einstellungen eines Unternehmens, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut. Was die DocTypes enthalten, beschreibt [Datenmodell](data-model.md). Wie die Engine Dokumente auswertet, beschreibt [Engine](engine.md).
+Diese Seite beschreibt, wie die App auf einer Site eingerichtet und benutzt wird: ihre Rollen, die Einstellungen eines Unternehmens, die Lieferziele, die Arbeit mit Regeln und was eine Person mit einer Entscheidung tut. Was die DocTypes enthalten, beschreibt [Datenmodell](data-model.md). Wie die Engine Dokumente auswertet, beschreibt [Engine](engine.md).
 
 ## Rollen
 
@@ -23,6 +23,20 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
 4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber. Ein zweites Modell, optional, lässt eine Antwort nur zählen, wenn beide Modelle übereinstimmen; die Trefferquoten-Schwelle zählt dann je Menge der Modelle ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)).
+
+## Lieferziele
+
+Ein Lieferziel (Automation Delivery Target) ist eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden. Es ist für eine Aktion einer Regel gedacht, die Dateien per HTTP sendet; eine solche Aktion hat die App noch nicht. Ein Manager legt je Ziel ein Dokument an:
+
+| Feld | Bedeutung |
+|---|---|
+| Titel | der Name, unter dem Regeln das Ziel zeigen |
+| Basis-URL | eine http- oder https-Adresse mit Host und optional Port und Pfad, etwa `https://archive.example.com`; ohne Benutzernamen oder Passwort, ohne Query und ohne Fragment |
+| Deaktiviert | nimmt das Ziel außer Betrieb; ein Ziel wird deaktiviert statt gelöscht, was niemand darf |
+| Header-Name | der Header, der das Geheimnis trägt, etwa `Authorization` |
+| Geheimnis | der Wert des Headers; Frappe speichert ihn verschlüsselt, zeigt ihn maskiert und schickt ihn nie an den Browser; ein neuer Wert ersetzt ihn, ein unverändertes Feld behält ihn |
+
+Beim Speichern werden eine Basis-URL, die keine solche Adresse ist, ein Header-Name, der kein Name eines HTTP-Headers ist, ein Geheimnis ohne Header-Name und ein Header-Name ohne Geheimnis abgelehnt; die Meldung wiederholt nicht, was eingegeben wurde. Anders als die Einstellungen eines Unternehmens gilt ein Lieferziel für die ganze Site und hat kein Unternehmen. Die Liste zeigt Titel, Basis-URL und Header-Name, nie das Geheimnis, und filtert nach Deaktiviert; der Verlauf eines Ziels zeigt ein geändertes Geheimnis nur als Sternchen. Automatisierungsbote Manager legt die Ziele an und bearbeitet sie; Automatisierungsbote Prüfer, der System Manager und die Rolle Automatisierungsbote des handelnden Benutzers lesen sie; niemand löscht oder exportiert sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup des Arbeitsbereichs auf Bankbuchungen. Wird die App entfernt, verschwinden die Ziele mit ihren Geheimnissen.
 
 ## Regeln
 

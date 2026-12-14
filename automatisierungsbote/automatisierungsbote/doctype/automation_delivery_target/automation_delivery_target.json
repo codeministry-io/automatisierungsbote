@@ -1,0 +1,116 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-14 12:00:00.000000",
+ "description": "A place the action Send File via HTTP may send to, with the header and secret it sends.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "base_url",
+  "column_break_general",
+  "disabled",
+  "header_section",
+  "header_name",
+  "column_break_header",
+  "secret"
+ ],
+ "fields": [
+  {
+   "description": "The name rules show for this target.",
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "description": "The address files are sent to, with scheme, host and port, such as https://archive.example.com; the action sends only to addresses that begin with it.",
+   "fieldname": "base_url",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Base URL",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_general",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "Files are never sent to a disabled target; a rule that names one cannot be released or executed.",
+   "fieldname": "disabled",
+   "fieldtype": "Check",
+   "in_standard_filter": 1,
+   "label": "Disabled"
+  },
+  {
+   "fieldname": "header_section",
+   "fieldtype": "Section Break",
+   "label": "Header"
+  },
+  {
+   "description": "The header that carries the secret, such as Authorization.",
+   "fieldname": "header_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Header Name"
+  },
+  {
+   "fieldname": "column_break_header",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The value of the header, such as Token followed by the key; it is stored encrypted and never shown again.",
+   "fieldname": "secret",
+   "fieldtype": "Password",
+   "label": "Secret"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Automatisierungsbote",
+ "name": "Automation Delivery Target",
+ "naming_rule": "Random",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Automatisierungsbote Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Automatisierungsbote Reviewer"
+  },
+  {
+   "permlevel": 0,
+   "read": 1,
+   "role": "Automatisierungsbote"
+  },
+  {
+   "permlevel": 0,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "show_title_field_in_link": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}
