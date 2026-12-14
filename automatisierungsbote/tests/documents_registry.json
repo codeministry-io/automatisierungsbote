@@ -236,7 +236,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -294,7 +295,8 @@
 					"prepare": "prepare",
 					"submit": "submit",
 					"discard": "discard"
-				}
+				},
+				"posts": true
 			}
 		},
 		{
@@ -316,7 +318,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{

@@ -591,7 +591,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -671,7 +672,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -787,7 +789,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -907,7 +910,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1007,7 +1011,8 @@
 				"declines": "declines",
 				"explain_decline": "explain_check",
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1127,7 +1132,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1197,7 +1203,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1219,7 +1226,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1309,7 +1317,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1429,7 +1438,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -1931,7 +1941,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": "tax_account_suggestions",
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{
@@ -2001,7 +2012,8 @@
 				"declines": null,
 				"explain_decline": null,
 				"suggest_parameters": null,
-				"draft": null
+				"draft": null,
+				"posts": true
 			}
 		},
 		{

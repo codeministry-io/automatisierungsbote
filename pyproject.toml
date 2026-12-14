@@ -90,6 +90,7 @@ testpaths = [
     "automatisierungsbote/tests/test_evaluation_then.py",
     "automatisierungsbote/tests/test_jobs.py",
     "automatisierungsbote/tests/test_fallback.py",
+    "automatisierungsbote/tests/test_posts_nothing.py",
     "automatisierungsbote/tests/test_questions.py",
     "automatisierungsbote/tests/test_questions_evidence.py",
     "automatisierungsbote/tests/test_readings.py",
