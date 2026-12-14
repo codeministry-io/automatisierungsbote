@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 ddebb8f75cedf67cb9cab5042adaf50afdc38bfeafa222a5f80f43fecd4368a9 -->
+<!-- translated from docs/en/accounting.md sha256 2cb375afa20594d2c7a051ae96ea9a1fcb75eb87f39651c2805320e468344b52 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -200,6 +200,8 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 |---|---|---|
 | Auslöser | `bank.transaction_submitted` | `on_submit` einer Banktransaktion; sein Filter liest nur das Dokument. |
 | Faktenlieferant | `bank.transaction` | Die Fakten einer Banktransaktion, siehe [Fakten](#fakten). |
+| Auslöser | `bank.statement_inserted` | `after_insert` eines Kontoauszugs (Bank Statement); sein Filter liest nur das Dokument, siehe [Kontoauszüge](#kontoauszüge). |
+| Faktenlieferant | `bank.statement` | Die Fakten eines Kontoauszugs, siehe [Kontoauszüge](#kontoauszüge). |
 | Faktenlieferant | `bank.candidates` | Die nummerierten Kandidaten einer Zeile für einen Modellschritt, siehe [Kandidaten für einen Modellschritt](#kandidaten-für-einen-modellschritt). |
 | Aktion | `bank.transfer_leg` | Ein Teil einer Umbuchung zwischen eigenen Konten über das Geldtransitkonto. |
 | Aktion | `bank.party_payment` | Die Zahlung an oder von dem Lieferanten oder Kunden des Kontos der Gegenseite, siehe [Zahlung an die Partei einer IBAN](#zahlung-an-die-partei-einer-iban). |
@@ -279,6 +281,28 @@ Als bekannt leer (`None`) gibt das Paket einen Fakt nur dort, wo es weiß, dass 
 | `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code` | nie | der Transport sie nur auf den Zeilen füllt, die er liefert, seit die Site die Felder hat; früher gelieferte Zeilen haben keine |
 | `counterparty_is_own_account`, `counterparty_stopped` | nie | sie aus der IBAN der Gegenseite folgen, `counterparty_stopped` auch aus den Einstellungen |
 | `counterparty_party`, `counterparty_party_type`, `counterparty_party_count` | für eine Zeile mit IBAN oder, ohne sie, mit Kontonummer: `counterparty_party`, wenn keine oder mehrere Parteien sie tragen, `counterparty_party_type`, wenn es keine gibt oder die Parteien verschiedene Typen haben; `counterparty_party_count` ist dann bekannt, auch 0 | die Zeile weder eine IBAN noch eine Kontonummer hat oder ihre IBAN nicht gelesen werden kann |
+
+### Kontoauszüge
+
+Der Transport der Bankdaten kann jeden Kontoauszug einer Bank als eigenes Dokument ablegen, einen Bank Statement mit der Datei des Auszugs, angehängt an sein Feld `file`, und fügt ihn einmal ein. Das Paket erklärt einen Auslöser auf dieses Einfügen, `bank.statement_inserted` (`statements.py`, auf der Site gelesen von `statements_site.py`); er bucht nichts und hat keine eigene Aktion, damit eine Regel auf ihm zum Beispiel die Datei des Auszugs mit dem [Paket Lieferung](delivery.md) an ein Archiv senden kann. Nichts im Paket importiert die App, die den DocType mitbringt: Der DocType wird nur innerhalb der Funktionen von `statements_site.py` gelesen, und auf einer Site ohne ihn wertet die Engine kein solches Dokument aus und sucht auch keines.
+
+Ein Kontoauszug hat ein Unternehmen (`company`), aber kein Datumsfeld. Sein Tag ist der Tag, an dem er angelegt wurde, berechnet aus `creation` (`date_of`), und der Nachlauf fragt die Abfrage des Pakets nach den Auszügen eines Unternehmens, die ab dem Tag seiner Einstellungen angelegt wurden (`missed`). Die Engine wertet den Auszug aus, nachdem die Transaktion, die ihn eingefügt hat, festgeschrieben ist.
+
+Der Faktenlieferant `bank.statement` liefert:
+
+| Fakt | Typ | Wert |
+|---|---|---|
+| `bank_statement` | Code, ein Bank Statement | der Name des Auszugs |
+| `statement_company` | Text, ein Unternehmen | sein Unternehmen |
+| `statement_bank_account` | Text, ein Bankkonto | sein Bankkonto |
+| `statement_bank` | Text, eine Bank | die Bank dieses Bankkontos |
+| `statement_year` | Zahl | das Jahr des Auszugs |
+| `statement_number` | Zahl | die Nummer des Auszugs in seinem Jahr |
+| `statement_date` | Datum | der Tag, an dem der Auszug ankam, aus `creation` |
+| `statement_file` | Text, eine Datei (File) | die Datei, die am Feld `file` des Auszugs hängt |
+| `statement_file_name` | Text | der Name der Datei |
+
+Ein Fakt, dessen Feld leer ist, fehlt und ist damit unbekannt. Der Transport schreibt 0 als Jahr und Nummer eines Auszugs, dessen Quelle sie nicht nennt, daher ist auch 0 unbekannt. Die Datei wird an den Auszug gehängt, wenn der Transport ihn speichert, nach dem Einfügen; der Lieferant findet sie über ihre URL, den Auszug und das Feld `file`, und ein Auszug, dessen Datei nicht angehängt ist, hat kein `statement_file`. Die Schlüssel weichen von denen einer Banktransaktion ab, weil ein Faktschlüssel unter allen Fakten der Pakete eindeutig ist.
 
 ### Die Partei der Gegenseite
 

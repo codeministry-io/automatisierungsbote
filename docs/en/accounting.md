@@ -199,6 +199,8 @@ The pack registers its parts in the registry of the core through `register(regis
 |---|---|---|
 | trigger | `bank.transaction_submitted` | `on_submit` of a Bank Transaction; its filter reads only the document. |
 | fact provider | `bank.transaction` | The facts of a Bank Transaction, see [Facts](#facts). |
+| trigger | `bank.statement_inserted` | `after_insert` of a Bank Statement; its filter reads only the document, see [Bank statements](#bank-statements). |
+| fact provider | `bank.statement` | The facts of a Bank Statement, see [Bank statements](#bank-statements). |
 | fact provider | `bank.candidates` | The numbered candidates of a row for a model step, see [Candidates for a model step](#candidates-for-a-model-step). |
 | action | `bank.transfer_leg` | One leg of a transfer between own accounts through the transit account. |
 | action | `bank.party_payment` | The payment to or from the supplier or customer of the counterparty's account, see [Payment to the party of an IBAN](#payment-to-the-party-of-an-iban). |
@@ -278,6 +280,28 @@ A fact is passed as known to be empty (`None`) only where the pack knows that th
 | `bank_transaction_code`, `bank_transaction_code_addition`, `purpose_code` | never | the transport fills them only on the rows it delivers once the site has the fields; rows delivered before have none |
 | `counterparty_is_own_account`, `counterparty_stopped` | never | they follow from the counterparty IBAN, and `counterparty_stopped` also from the settings |
 | `counterparty_party`, `counterparty_party_type`, `counterparty_party_count` | for a row with an IBAN or, without one, an account number: `counterparty_party` when no party or several carry it, `counterparty_party_type` when there is none or the parties have different types; `counterparty_party_count` is then known, 0 included | the row has neither an IBAN nor an account number, or its IBAN cannot be read |
+
+### Bank statements
+
+The transport of the bank data may store each statement of a bank as a document of its own, a Bank Statement with the file of the statement attached to its field `file`, and insert it once. The pack declares a trigger on that insert, `bank.statement_inserted` (`statements.py`, read on the site by `statements_site.py`); it posts nothing and has no action of its own, so that a rule on it may, for example, send the file of the statement to an archive with the [delivery pack](delivery.md). Nothing of the pack imports the app that brings the DocType: the DocType is read only inside the functions of `statements_site.py`, and on a site without it the engine neither evaluates such a document nor sweeps for one.
+
+A Bank Statement has a company (`company`) but no date field. Its day is the day it was created, computed from `creation` (`date_of`), and the sweep asks the query of the pack for the statements of a company created from the day its settings name (`missed`). The engine evaluates the statement after the transaction that inserted it is committed.
+
+The fact provider `bank.statement` gives:
+
+| Fact | Type | Value |
+|---|---|---|
+| `bank_statement` | code, a Bank Statement | the name of the statement |
+| `statement_company` | text, a Company | its company |
+| `statement_bank_account` | text, a Bank Account | its Bank Account |
+| `statement_bank` | text, a Bank | the Bank of that Bank Account |
+| `statement_year` | number | the year of the statement |
+| `statement_number` | number | the number of the statement in its year |
+| `statement_date` | date | the day the statement arrived, from `creation` |
+| `statement_file` | text, a File | the File attached to the field `file` of the statement |
+| `statement_file_name` | text | the name of the file |
+
+A fact whose field is empty is left out, so it is unknown. The transport writes 0 as the year and the number of a statement whose source does not give them, so 0 is unknown too. The File is attached to the statement when the transport saves it, after the insert; the provider finds it by its URL, the statement and the field `file`, and a statement whose file is not attached has no `statement_file`. The keys differ from those of a Bank Transaction because a fact key is unique among all the facts of the packs.
 
 ### The party of the counterparty
 

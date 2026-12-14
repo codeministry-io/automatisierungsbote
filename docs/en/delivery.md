@@ -16,6 +16,8 @@ The action declares `posts=False` and `compared=False` ([Rule model](rules.md#hi
 | `path` | text | appended to the path of the base URL, such as `api/documents/`; it may use the facts of the trigger as `{fact}` |
 | `fields` | text | one form field per line as `name: value`; a value may use the facts of the trigger as `{fact}` |
 
+A rule on the trigger of an inserted Bank Statement of the [accounting pack](accounting.md#bank-statements) names `statement_file` as `file_fact`, and may file the statement by its facts, such as the path `{statement_company}/{statement_year}/` and the field `bank: {statement_bank}`.
+
 The placeholders of `path` and `fields` are the facts of the trigger of the rule; saving the rule refuses one the trigger does not declare and a brace that is not part of a placeholder ([Rule model](rules.md#parameters)). A date is written as `2026-11-30`, a number exactly, a check as `true` or `false`.
 
 ## The preview and the check

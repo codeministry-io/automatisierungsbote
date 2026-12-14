@@ -14,6 +14,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The reference an action returns may carry a `note`, which the decision keeps as a comment when the action is executed, by the engine or by a person.
 - A decision of an action that posts nothing reads in the words of sending: Sent, Would be sent, nothing was sent, and a failed send may have arrived.
 - Delivery targets (Automation Delivery Target, German Lieferziel): a list of addresses, each with a title, a base URL, a header name, a secret kept encrypted as a password field and a switch Disabled, valid for the whole site. Saving checks the address and the header; the manager keeps the targets, the reviewer, the System Manager and the role Automatisierungsbote read them, and nobody deletes them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup ([Operation](docs/en/operation.md#delivery-targets)).
+- A trigger of the accounting pack on the insert of a Bank Statement (`bank.statement_inserted`), dated by the day the statement was created, with its facts: the statement, its company, Bank Account and Bank, its year and number where known, the day it arrived and its attached File with the file name. A rule on it may send the file of the statement with Send File via HTTP; it posts nothing, and a site without the DocType is not affected ([Accounting pack](docs/en/accounting.md#bank-statements)).
 
 ## [0.11.3] - 2026-12-11
 

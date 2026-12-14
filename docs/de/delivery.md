@@ -1,4 +1,4 @@
-<!-- translated from docs/en/delivery.md sha256 697ad5f3aeedb2a5565de817c5d36cf43976658a8e6fb2f4d51d50288b75128c -->
+<!-- translated from docs/en/delivery.md sha256 89e975b316d850b760244dcb54ad050b663ba46f3d04c51714fb388d946711d2 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
@@ -16,6 +16,8 @@ Die Aktion erklärt `posts=False` und `compared=False` ([Regelmodell](rules.md#t
 | `file_field` | Text | das Formularfeld, das die Datei trägt, `file`, wenn leer |
 | `path` | Text | wird an den Pfad der Basis-URL angehängt, etwa `api/documents/`; er darf die Fakten des Auslösers als `{fact}` verwenden |
 | `fields` | Text | ein Formularfeld je Zeile als `name: wert`; ein Wert darf die Fakten des Auslösers als `{fact}` verwenden |
+
+Eine Regel auf dem Auslöser eines eingefügten Kontoauszugs des [Pakets Buchhaltung](accounting.md#kontoauszüge) nennt `statement_file` als `file_fact` und kann den Auszug nach seinen Fakten ablegen, etwa mit dem Pfad `{statement_company}/{statement_year}/` und dem Feld `bank: {statement_bank}`.
 
 Die Platzhalter von `path` und `fields` sind die Fakten des Auslösers der Regel; das Speichern der Regel lehnt einen ab, den der Auslöser nicht erklärt, und eine geschweifte Klammer, die nicht zu einem Platzhalter gehört ([Regelmodell](rules.md#parameter)). Ein Datum wird als `2026-11-30` geschrieben, eine Zahl exakt, ein Ankreuzwert als `true` oder `false`.
 

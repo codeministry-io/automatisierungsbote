@@ -1,7 +1,9 @@
 """The accounting pack: decisions on bank data, and the actions that post them in ERPNext.
 
 The decisions, the previews and the checks are pure functions without Frappe; `site` reads and writes the site and
-imports Frappe only inside its functions."""
+imports Frappe only inside its functions. The pack also declares the trigger on a Bank Statement that the transport of
+the bank data inserts, with its facts (`statements`, read on the site by `statements_site`), so that a rule may send
+its file elsewhere; it posts nothing of it."""
 
 from collections.abc import Mapping
 from dataclasses import replace
@@ -13,6 +15,8 @@ from automatisierungsbote.packs.accounting import (
 	comparison,
 	labels,
 	site,
+	statements,
+	statements_site,
 	views,
 )
 from automatisierungsbote.packs.accounting.actions import DECLARED
@@ -54,9 +58,26 @@ def row_waits(values: Mapping[str, object]) -> bool:
 	return values.get("docstatus") == 1 and unallocated is not None and unallocated > 0
 
 
+def statement_declarations() -> tuple[object, ...]:
+	"""The trigger on the insert of a Bank Statement, whose day is computed from when it was created, and its facts
+	(`statements`)."""
+	return (
+		Trigger(
+			statements.TRIGGER,
+			statements.DOCTYPE,
+			"after_insert",
+			statements.applies,
+			company_field="company",
+			date_of=statements_site.date_of,
+			missed=statements_site.missed,
+		),
+		FactProvider(statements.PROVIDER, (statements.TRIGGER,), statements.FACTS, statements_site.provide),
+	)
+
+
 def register(registry: Registry) -> None:
-	"""Adds the trigger on submitted Bank Transactions, their facts, the facts of the candidates for a model step
-	(`candidates`), the actions of the pack as their modules declare them (`actions`) and the checks of the pack, the
+	"""Adds the trigger on submitted Bank Transactions, their facts, the trigger on inserted Bank Statements with
+	their facts (`statement_declarations`), the facts of the candidates for a model step (`candidates`), the actions of the pack as their modules declare them (`actions`) and the checks of the pack, the
 	comparer of shadow decisions on the trigger, and the example of a model step: the template that classifies a row
 	and the action that only shows its label. Each comes with how a person reads it (`views`)."""
 	registry.declare(
@@ -76,6 +97,8 @@ def register(registry: Registry) -> None:
 	registry.declare(
 		FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide, observe=site.observe), pack=NAME
 	)
+	for declaration in statement_declarations():
+		registry.declare(declaration, pack=NAME)
 	registry.declare(
 		FactProvider(
 			"bank.candidates",

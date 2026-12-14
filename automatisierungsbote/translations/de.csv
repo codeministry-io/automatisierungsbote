@@ -1882,3 +1882,12 @@ the file {file} to {target},die Datei {file} an {target}
 {0}: {1} is not a fact of the trigger of the rule.,{0}: {1} ist kein Fakt des Auslösers der Regel.
 {detail} has a brace that is not part of a placeholder.,"{detail} hat eine Klammer, die nicht zu einem Platzhalter gehört."
 {detail} is no name of a form field.,{detail} ist kein Name eines Formularfelds.
+Bank Statement,Kontoauszug
+Company of the statement,Unternehmen des Kontoauszugs
+Bank Account of the statement,Bankkonto des Kontoauszugs
+Bank of the statement,Bank des Kontoauszugs
+Year of the statement,Jahr des Kontoauszugs
+Number of the statement,Nummer des Kontoauszugs
+Day the statement arrived,"Tag, an dem der Kontoauszug ankam"
+File of the statement,Datei des Kontoauszugs
+File name of the statement,Dateiname des Kontoauszugs

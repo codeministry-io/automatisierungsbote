@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 90db603913e1d843aa0c11ffab9f51748736d40d8943593e93d56e84d769d235 -->
+<!-- translated from CHANGELOG.md sha256 1a645705762cdd32da8d6d8781ab158b67ae16a5267a049e4403a2cdb4cb83a1 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -15,6 +15,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Der Verweis, den eine Aktion liefert, kann eine `note` tragen, die die Entscheidung beim Ausführen als Kommentar festhält, durch die Engine wie durch einen Menschen.
 - Eine Entscheidung einer Aktion, die nichts bucht, liest sich in den Worten des Sendens: Gesendet, Würde gesendet, Es wurde nichts gesendet, und ein gescheitertes Senden ist vielleicht angekommen.
 - Lieferziele (Automation Delivery Target): eine Liste von Adressen, jede mit Titel, Basis-URL, Header-Name, einem als Passwortfeld verschlüsselt gespeicherten Geheimnis und dem Schalter Deaktiviert, gültig für die ganze Site. Beim Speichern werden Adresse und Header geprüft; der Manager pflegt die Ziele, der Prüfer, der System Manager und die Rolle Automatisierungsbote lesen sie, und niemand löscht sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup auf Bankbuchungen ([Betrieb](docs/de/operation.md#lieferziele)).
+- Ein Auslöser des Pakets Buchhaltung auf das Einfügen eines Kontoauszugs (`bank.statement_inserted`), datiert auf den Tag, an dem der Auszug angelegt wurde, mit seinen Fakten: der Auszug, sein Unternehmen, Bankkonto und seine Bank, sein Jahr und seine Nummer, soweit bekannt, der Tag, an dem er ankam, und seine angehängte Datei mit dem Dateinamen. Eine Regel auf ihm kann die Datei des Auszugs mit Datei per HTTP senden verschicken; er bucht nichts, und eine Site ohne den DocType ist nicht betroffen ([Paket Buchhaltung](docs/de/accounting.md#kontoauszüge)).
 
 ## [0.11.3] - 2026-12-11
 
