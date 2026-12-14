@@ -1,0 +1,105 @@
+{
+	"entries": [
+		{
+			"kind": "action",
+			"name": "delivery.send_file",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Action",
+				"name": "delivery.send_file",
+				"build": "build",
+				"execute": "send_file",
+				"undo": "undo",
+				"compared": false,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "target",
+						"label": "Delivery target",
+						"help": "Where the file is sent: the base URL with the header and the secret of the target.",
+						"placeholders": [],
+						"document_type": "Automation Delivery Target",
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
+					},
+					{
+						"type": "text",
+						"key": "file_fact",
+						"label": "Fact of the file",
+						"help": "The fact of the trigger that names the File to send.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": "File"
+					},
+					{
+						"type": "text",
+						"key": "file_field",
+						"label": "Form field of the file",
+						"help": "The name of the form field that carries the file; file if empty.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
+					},
+					{
+						"type": "text",
+						"key": "path",
+						"label": "Path",
+						"help": "Appended to the path of the base URL, such as api/documents/; it may use the facts of the trigger as {fact}.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": true,
+						"fact_document_type": null
+					},
+					{
+						"type": "text",
+						"key": "fields",
+						"label": "Form fields",
+						"help": "One field per line as name: value; a value may use the facts of the trigger as {fact}.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": true,
+						"fact_document_type": null
+					}
+				],
+				"describe": "describe",
+				"summary": "Sends a file of the case as a form to a delivery target over HTTP and posts nothing.",
+				"title": "Send File via HTTP",
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null,
+				"suggest_parameters": null,
+				"draft": null,
+				"posts": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.complete",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.complete",
+				"evaluate": "complete",
+				"actions": [
+					"delivery.send_file"
+				],
+				"title": "What is sent where is known",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		}
+	]
+}

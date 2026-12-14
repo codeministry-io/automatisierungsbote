@@ -260,7 +260,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -270,7 +272,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -280,7 +284,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_invoice",

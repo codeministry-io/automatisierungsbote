@@ -504,7 +504,9 @@
 								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -514,7 +516,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -524,7 +528,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -534,7 +540,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -581,7 +589,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -615,7 +625,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -662,7 +674,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -732,7 +746,9 @@
 								"requirement": "accounts that are no bank, cash, receivable, payable, tax, stock or asset account"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -779,7 +795,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -813,7 +831,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -823,7 +843,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -833,7 +855,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -843,7 +867,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -853,7 +879,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -900,7 +928,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -934,7 +964,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -944,7 +976,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -954,7 +988,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -1001,7 +1037,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -1035,7 +1073,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -1045,7 +1085,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -1055,7 +1097,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -1065,7 +1109,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -1075,7 +1121,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -1122,7 +1170,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -1193,7 +1243,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -1250,7 +1302,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "check",
@@ -1260,7 +1314,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -1307,7 +1363,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -1341,7 +1399,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -1351,7 +1411,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -1361,7 +1423,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "lines",
@@ -1371,7 +1435,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "number",
@@ -1381,7 +1447,9 @@
 						"placeholders": [],
 						"document_type": null,
 						"filters": [],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -1428,7 +1496,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -1494,7 +1564,9 @@
 								"requirement": "liability accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1536,7 +1608,9 @@
 								"requirement": "liability accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1578,7 +1652,9 @@
 								"requirement": "liability accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1620,7 +1696,9 @@
 								"requirement": "liability accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1662,7 +1740,9 @@
 								"requirement": "liability accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1707,7 +1787,9 @@
 								"requirement": "liability or expense accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1752,7 +1834,9 @@
 								"requirement": "liability or expense accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1797,7 +1881,9 @@
 								"requirement": "liability or expense accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1842,7 +1928,9 @@
 								"requirement": "liability or expense accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "link",
@@ -1884,7 +1972,9 @@
 								"requirement": "expense accounts"
 							}
 						],
-						"placeholder_help": []
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
 					},
 					{
 						"type": "text",
@@ -1931,7 +2021,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",
@@ -2002,7 +2094,9 @@
 								"rule_version",
 								"the version of the rule"
 							]
-						]
+						],
+						"trigger_facts": false,
+						"fact_document_type": null
 					}
 				],
 				"describe": "describe_proposal",

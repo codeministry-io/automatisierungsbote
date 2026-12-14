@@ -41,9 +41,10 @@ from automatisierungsbote.core.registry import (
 )
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
-from automatisierungsbote.packs import accounting
+from automatisierungsbote.packs import accounting, delivery
 from automatisierungsbote.packs.accounting.actions.fee import build_fee
 from automatisierungsbote.packs.accounting.actions.invoice_payment import build_invoice_payment
+from automatisierungsbote.packs.delivery import sending
 from automatisierungsbote.records.decisions import (
 	by_hand_preview,
 	check_rows,
@@ -53,6 +54,9 @@ from automatisierungsbote.records.decisions import (
 from automatisierungsbote.records.presentation import (
 	CORE_CHECKS,
 	CORE_REASONS,
+	SENT_REASONS,
+	SENT_STATES,
+	SHADOW_NOT_SENT,
 	TEXTS,
 	Circumstances,
 	checks_read,
@@ -1182,6 +1186,64 @@ class StateTest(TestCase):
 		self.assertEqual(generic["headline"][1], "Posted: todo.create")
 		bare = shown(stored({"x": 1}, executed=1, **POSTED), note_pack())
 		self.assertEqual(bare["headline"][1], "Proposed: …")
+
+
+SENDING = build([delivery])
+SENT = {"result_type": "File", "result_document": "0a1b2c3d4e"}
+
+
+class SendingTest(TestCase):
+	"""An action that posts nothing but sends a file is read in the words of sending: sent, would be sent, nothing was
+	sent; and a failed send may have arrived all the same."""
+
+	def view(self, **changes):
+		preview = sending.build(
+			{"statement_file": "0a1b2c3d4e"},
+			{"target": "f9e8d7c6b5", "file_fact": "statement_file", "rule": {"key": "bank.statements"}},
+		)
+		return shown(stored(preview, subject=("File", "0a1b2c3d4e"), **changes), SENDING)
+
+	def test_an_open_proposal_proposes_the_delivery(self):
+		view = self.view()
+		self.assertEqual(view["headline"][1], "Proposed: the file 0a1b2c3d4e to f9e8d7c6b5")
+		self.assertEqual(view["proposal"]["title"], "Proposed delivery")
+
+	def test_an_executed_decision_says_what_was_sent(self):
+		view = self.view(executed=1, review="Confirmed", **SENT)
+		self.assertEqual(view["headline"][1], "Sent: the file 0a1b2c3d4e to f9e8d7c6b5")
+		self.assertEqual(view["proposal"]["title"], "Delivery sent")
+		changed = self.view(executed=1, review="Changed", **SENT)
+		self.assertEqual(
+			changed["headline"][1],
+			"Sent with own values in place of the proposal: the file 0a1b2c3d4e to f9e8d7c6b5",
+		)
+
+	def test_a_shadow_decision_says_what_would_be_sent_and_that_nothing_was(self):
+		view = self.view(mode=Mode.SHADOW, outcome=Outcome.CERTAIN, reasons=(Reason("shadow"),))
+		self.assertEqual(view["headline"][1], "Would be sent: the file 0a1b2c3d4e to f9e8d7c6b5")
+		self.assertEqual(view["proposal"]["title"], "Delivery that would be sent")
+		happened = [item["text"] for item in view["happened"]]
+		self.assertIn("The rule runs in the mode Shadow: nothing is sent, and nothing is compared.", happened)
+		self.assertIn("Shadow: nothing was sent.", happened)
+
+	def test_a_failed_send_may_have_arrived(self):
+		view = self.view(reasons=(Reason("execution_failed", "SendFailed: busy"),))
+		self.assertIn(
+			"Sending failed, so a person decides; the file may have arrived at the target (SendFailed: busy).",
+			[item["text"] for item in view["happened"]],
+		)
+
+	def test_an_undone_decision_and_every_text_of_sending_is_listed(self):
+		view = self.view(executed=1, undone_at=datetime(2027, 1, 12, 9, 0), **SENT)
+		self.assertEqual(view["proposal"]["title"], "Delivery sent, decision taken back")
+		for text in (
+			*(item for pair in SENT_STATES.values() for item in pair),
+			*SENT_REASONS.values(),
+			SHADOW_NOT_SENT,
+		):
+			with self.subTest(text=text):
+				self.assertIn(text, TEXTS)
+		self.assertEqual(set(SENT_REASONS), {"shadow", "execution_failed"})
 
 
 PERSON_VOUCHER = VoucherView(

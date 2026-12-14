@@ -15,11 +15,13 @@ from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.records.decisions import (
+	MAX_NOTE,
 	check_rows,
 	confirm_problem,
 	confirmation_record,
 	decision_fields,
 	document_reference,
+	execution_note,
 	latest_after,
 	next_generation,
 	read_confirmation,
@@ -178,6 +180,30 @@ class ReferenceTest(TestCase):
 		):
 			with self.subTest(value=value), self.assertRaises(ValueError):
 				document_reference(value)
+
+
+class ExecutionNoteTest(TestCase):
+	"""An action may say more about what it did than the document it created, such as the answer of another system it
+	sent a file to: a note with the reference, which the decision keeps as a comment."""
+
+	def test_the_note_an_action_gives_with_what_it_created(self):
+		reference = {"doctype": "File", "name": "f-1", "note": " Sent: the target answered HTTP 201. "}
+		self.assertEqual(execution_note(reference), "Sent: the target answered HTTP 201.")
+		self.assertEqual(document_reference(reference), ("File", "f-1"))
+
+	def test_without_a_note_there_is_none(self):
+		for reference in (
+			None,
+			("File", "f-1"),
+			{"doctype": "File", "name": "f-1"},
+			{"note": " "},
+			{"note": 5},
+		):
+			with self.subTest(reference=reference):
+				self.assertIsNone(execution_note(reference))
+
+	def test_a_long_note_is_cut_at_its_limit(self):
+		self.assertEqual(execution_note({"note": "x" * (MAX_NOTE + 5)}), "x" * MAX_NOTE)
 
 
 class ShadowRecordTest(TestCase):

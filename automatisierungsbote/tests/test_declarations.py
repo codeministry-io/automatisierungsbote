@@ -429,6 +429,35 @@ class ValidationTest(TestCase):
 		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("Amount",))
 		self.assertRefused(Parameter, "remark", "text", "Remark", placeholders=("amount", "amount"))
 
+	def test_a_text_may_use_the_facts_of_the_trigger_of_its_rule_as_placeholders(self):
+		"""Which facts a trigger declares is known only with the rule, so saving a rule checks such placeholders against
+		the facts of its trigger; the text declares no placeholders of its own."""
+		fields = Parameter("fields", ParameterType.TEXT, "Form fields", trigger_facts=True)
+		self.assertTrue(fields.trigger_facts)
+		self.assertFalse(Parameter("remark", "text", "Remark").trigger_facts)
+		self.assertRefused(Parameter, "fields", "lines", "Form fields", trigger_facts=True)
+		self.assertRefused(Parameter, "fields", "text", "Form fields", trigger_facts=1)
+		self.assertRefused(
+			Parameter, "fields", "text", "Form fields", trigger_facts=True, placeholders=("amount",)
+		)
+
+	def test_a_text_may_name_a_fact_of_the_trigger_whose_values_are_documents_of_a_type(self):
+		"""Saving a rule checks that the fact is one its trigger declares with that document type."""
+		file = Parameter("file_fact", ParameterType.TEXT, "Fact of the file", fact_document_type="File")
+		self.assertEqual(file.fact_document_type, "File")
+		self.assertIsNone(Parameter("remark", "text", "Remark").fact_document_type)
+		for arguments, keywords in (
+			(("file_fact", "lines", "Fact"), {"fact_document_type": "File"}),
+			(("file_fact", "link", "Fact"), {"fact_document_type": "File", "document_type": "File"}),
+			(("file_fact", "text", "Fact"), {"fact_document_type": " "}),
+			(("file_fact", "text", "Fact"), {"fact_document_type": "File:x"}),
+			(("file_fact", "text", "Fact"), {"fact_document_type": 5}),
+			(("file_fact", "text", "Fact"), {"fact_document_type": "File", "placeholders": ("amount",)}),
+			(("file_fact", "text", "Fact"), {"fact_document_type": "File", "trigger_facts": True}),
+		):
+			with self.subTest(arguments=arguments, keywords=keywords):
+				self.assertRefused(Parameter, *arguments, **keywords)
+
 	def test_a_link_names_its_document_type_and_may_declare_filters(self):
 		group = LinkFilter("is_group", "=", False, "accounts that are no group")
 		types = LinkFilter(

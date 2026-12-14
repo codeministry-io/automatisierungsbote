@@ -1,5 +1,5 @@
-"""The packs of the app as the core sees them: each one registers through the registry, and the accounting pack
-and the documents pack are the packs of the app. The accounting pack declares the trigger on submitted Bank Transactions, their facts, its actions that post, its
+"""The packs of the app as the core sees them: each one registers through the registry, and the accounting pack,
+the documents pack and the delivery pack are the packs of the app. The accounting pack declares the trigger on submitted Bank Transactions, their facts, its actions that post, its
 checks, and the example of a model step with the action that only shows its label; the parts that read and write
 the site are declared, not called, here."""
 
@@ -8,7 +8,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.evaluation import ENGINE_EVENTS
 from automatisierungsbote.core.registry import FactType, Kind, ParameterType, Registry, build
-from automatisierungsbote.packs import PACKS, accounting, documents
+from automatisierungsbote.packs import PACKS, accounting, delivery, documents
 from automatisierungsbote.packs.accounting import candidates_site, labels, site
 from automatisierungsbote.packs.accounting.actions import ACTIONS
 from automatisierungsbote.packs.accounting.actions.account_posting import ACCOUNT_POSTING
@@ -31,13 +31,17 @@ from automatisierungsbote.packs.accounting.taxes import TaxAccountRole
 
 
 class PacksTest(TestCase):
-	def test_the_packs_of_the_app_are_the_accounting_and_the_documents_pack(self):
-		self.assertEqual(PACKS, (accounting, documents))
-		self.assertEqual((accounting.NAME, documents.NAME), ("accounting", "documents"))
+	def test_the_packs_of_the_app_are_the_accounting_the_documents_and_the_delivery_pack(self):
+		self.assertEqual(PACKS, (accounting, documents, delivery))
+		self.assertEqual(
+			(accounting.NAME, documents.NAME, delivery.NAME), ("accounting", "documents", "delivery")
+		)
 
 	def test_the_packs_of_the_app_build_a_registry(self):
 		registry = build(PACKS)
-		self.assertEqual({entry.pack for entry in registry.entries()}, {"accounting", "documents"})
+		self.assertEqual(
+			{entry.pack for entry in registry.entries()}, {"accounting", "documents", "delivery"}
+		)
 
 	def test_every_trigger_of_the_packs_starts_on_an_event_the_engine_hooks(self):
 		"""hooks.py registers the engine for ENGINE_EVENTS only, so a trigger on another event would never fire."""

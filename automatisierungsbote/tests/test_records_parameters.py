@@ -4,11 +4,14 @@ read back exactly, and everything else kept as JSON beside them, so that nothing
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote import messages
 from automatisierungsbote.core.canonical import canonical_json, freeze
 from automatisierungsbote.core.display import Formatter, Found
 from automatisierungsbote.core.registry import (
 	RESERVED_PARAMETERS,
 	RULE_COMPANY,
+	Fact,
+	FactType,
 	LinkFilter,
 	Parameter,
 	ParameterType,
@@ -20,6 +23,7 @@ from automatisierungsbote.records.parameters import (
 	ParameterProblem,
 	build_parameters,
 	editor_values,
+	fact_problems,
 	link_problems,
 	linked_names,
 	linked_text,
@@ -494,3 +498,87 @@ class LinkTextTest(TestCase):
 		self.assertEqual(linked_text(ACCOUNT, "4900 - Fees - EXG", Formatter()), "4900 - Fees - EXG")
 		self.assertEqual(linked_text(ACCOUNT, "", formatter), "")
 		self.assertEqual(linked_text(SUPPLIERS, [], formatter), "")
+
+
+FACTUAL = (
+	Parameter("file_fact", ParameterType.TEXT, "Fact of the file", fact_document_type="File"),
+	Parameter("fields", ParameterType.TEXT, "Form fields", trigger_facts=True),
+	Parameter("note", ParameterType.TEXT, "Note"),
+)
+TRIGGER_FACTS = (
+	Fact("statement_file", FactType.TEXT, "Statement file", document_type="File"),
+	Fact("statement_date", FactType.DATE, "Statement date"),
+	Fact("account", FactType.TEXT, "Account", document_type="Bank Account"),
+)
+
+
+class FactParametersTest(TestCase):
+	"""A text that names a fact or uses facts as placeholders, checked against the facts of the trigger of the rule when
+	the rule is saved; the form checks only what it can without the trigger."""
+
+	def test_the_form_reads_them_with_their_braces_and_one_line_for_a_fact(self):
+		self.assertEqual(
+			build_parameters(
+				FACTUAL, {"file_fact": " statement_file ", "fields": "title: {statement_date}\n tag: {x}"}
+			),
+			{"file_fact": "statement_file", "fields": "title: {statement_date}\n tag: {x}"},
+		)
+		with self.assertRaises(InvalidParameters) as raised:
+			build_parameters(
+				FACTUAL, {"file_fact": "statement_file\naccount", "fields": "title: {statement_date"}
+			)
+		self.assertEqual(
+			raised.exception.problems,
+			(
+				ParameterProblem("file_fact", "text_invalid", "statement_file\naccount"),
+				ParameterProblem("fields", "brace_invalid", "title: {statement_date"),
+			),
+		)
+
+	def test_the_facts_fit_those_of_the_trigger(self):
+		parameters = {
+			"file_fact": "statement_file",
+			"fields": "title: {statement_date}",
+			"note": "{anything}",
+		}
+		self.assertEqual(fact_problems(FACTUAL, parameters, TRIGGER_FACTS), ())
+		self.assertEqual(fact_problems(FACTUAL, {}, TRIGGER_FACTS), ())
+
+	def test_a_fact_the_trigger_lacks_or_declares_with_another_document_type(self):
+		self.assertEqual(
+			fact_problems(
+				FACTUAL,
+				{
+					"file_fact": "account",
+					"fields": "title: {statement_day} {statement_date} {} {statement_day}",
+				},
+				TRIGGER_FACTS,
+			),
+			(
+				ParameterProblem("file_fact", "fact_not_of_type", "account", "File"),
+				ParameterProblem("fields", "placeholder_not_a_fact", "statement_day"),
+				ParameterProblem("fields", "placeholder_not_a_fact", ""),
+			),
+		)
+		self.assertEqual(
+			fact_problems(FACTUAL, {"file_fact": "statement_day"}, TRIGGER_FACTS),
+			(ParameterProblem("file_fact", "fact_unknown", "statement_day"),),
+		)
+
+	def test_a_value_that_is_no_text_or_has_a_brace_of_its_own(self):
+		self.assertEqual(
+			fact_problems(FACTUAL, {"file_fact": 5, "fields": "a: {statement_date"}, TRIGGER_FACTS),
+			(
+				ParameterProblem("file_fact", "text_invalid", "5"),
+				ParameterProblem("fields", "brace_invalid", "a: {statement_date"),
+			),
+		)
+		self.assertEqual(
+			fact_problems(FACTUAL, {"fields": ["a"]}, TRIGGER_FACTS),
+			(ParameterProblem("fields", "text_invalid", "['a']"),),
+		)
+
+	def test_every_problem_has_a_message(self):
+		for code in ("placeholder_not_a_fact", "fact_unknown", "fact_not_of_type"):
+			with self.subTest(code=code):
+				self.assertIn(code, messages.PARAMETER_PROBLEMS)

@@ -1,8 +1,8 @@
 """Actions that post nothing: an action may declare that it posts nothing in the books (`Action.posts=False`), such as
 one that hands a file to another system. Such an action is never compared, and a rule with it reaches automatic from
 shadow without the hit-rate gate, which it could never pass; every other condition of a change of mode holds as for
-any rule. An action posts unless it says otherwise, and no action of the app's packs says otherwise. The actions here
-are registered only in these tests."""
+any rule. An action posts unless it says otherwise; of the app's packs only the action of the delivery pack, which sends
+a file over HTTP, says otherwise. The other actions here are registered only in these tests."""
 
 from unittest import TestCase
 
@@ -36,10 +36,14 @@ class PostsNothingActionTest(TestCase):
 		with self.assertRaises(InvalidEntry):
 			Action(DELIVERY, build_preview, execute, undo, posts=False)
 
-	def test_every_action_of_the_packs_of_the_app_posts(self):
-		actions = build(PACKS).entries(Kind.ACTION)
+	def test_the_one_action_of_the_packs_of_the_app_that_posts_nothing_sends_a_file(self):
+		registry = build(PACKS)
+		actions = registry.entries(Kind.ACTION)
 		self.assertTrue(actions)
-		self.assertEqual([entry.name for entry in actions if not entry.declaration.posts], [])
+		self.assertEqual(
+			[entry.name for entry in actions if not entry.declaration.posts], ["delivery.send_file"]
+		)
+		self.assertFalse(registry.action("delivery.send_file").compared)
 
 
 class PostsNothingModeTest(TestCase):

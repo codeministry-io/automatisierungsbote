@@ -3,7 +3,7 @@ Automatisierungsbote, the labels of the menu, the names, labels, descriptions an
 of the forms and lists in their scripts, every message of the server, the messages of the settings of the accounting
 pack, why an account of the rule of the tax office is suggested, the labels of the facts the packs declare, the labels
 and help texts of the parameters of their actions, and the texts a decision is presented with: those of the
-presentation and those of the views of the accounting pack.
+presentation and those of the views of the accounting pack, and what the delivery pack says of a delivery.
 The app's own name reads the same in both languages."""
 
 import csv
@@ -18,6 +18,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
+from automatisierungsbote.packs.delivery import sending as delivery_sending
 from automatisierungsbote.packs.documents import checks as documents_checks
 from automatisierungsbote.packs.documents import comparison as documents_comparison
 from automatisierungsbote.packs.documents import intake, structure_templates
@@ -131,6 +132,7 @@ def presentation_texts() -> set[str]:
 		| set(documents_comparison.TEXTS)
 		| set(documents_plans.TEXTS)
 		| set(documents_views.TEXTS)
+		| set(delivery_sending.TEXTS)
 	)
 
 
