@@ -11,20 +11,22 @@ from automatisierungsbote.tests.helpers import user
 setUpModule, tearDownModule = helpers.site_guard()
 
 RULE, DECISION, SETTINGS = "Automation Rule", "Automation Decision", "Automation Company Settings"
+TARGET = "Automation Delivery Target"
 CHECKED = ("read", "write", "create", "delete", "submit", "cancel", "amend")
 MATRIX = {
 	"manager": {
 		RULE: {"read", "write", "create", "delete", "submit"},
 		DECISION: {"read"},
 		SETTINGS: {"read", "write", "create"},
+		TARGET: {"read", "write", "create"},
 	},
-	"reviewer": {RULE: {"read", "create"}, DECISION: {"read"}, SETTINGS: {"read"}},
-	"engine": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: {"read"}},
-	"accounts_manager": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set()},
-	"accounts_user": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set()},
-	"auditor": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set()},
-	"system_manager": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: {"read"}},
-	"plain": {RULE: set(), DECISION: set(), SETTINGS: set()},
+	"reviewer": {RULE: {"read", "create"}, DECISION: {"read"}, SETTINGS: {"read"}, TARGET: {"read"}},
+	"engine": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: {"read"}, TARGET: {"read"}},
+	"accounts_manager": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set(), TARGET: set()},
+	"accounts_user": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set(), TARGET: set()},
+	"auditor": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: set(), TARGET: set()},
+	"system_manager": {RULE: {"read"}, DECISION: {"read"}, SETTINGS: {"read"}, TARGET: {"read"}},
+	"plain": {RULE: set(), DECISION: set(), SETTINGS: set(), TARGET: set()},
 }
 
 

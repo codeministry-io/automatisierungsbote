@@ -274,6 +274,10 @@ class TranslationsTest(TestCase):
 			(self.german["Automation Decision Check"], self.german["Automation Company Settings"]),
 			("Prüfung", "Automatisierungs-Einstellungen"),
 		)
+		self.assertEqual(
+			(self.german["Automation Delivery Target"], self.german["Delivery Targets"]),
+			("Lieferziel", "Lieferziele"),
+		)
 
 	def test_the_reviewer_in_german(self):
 		self.assertEqual(self.german["Automatisierungsbote Reviewer"], "Automatisierungsbote Prüfer")

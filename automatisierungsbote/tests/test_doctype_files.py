@@ -119,6 +119,13 @@ FIELDS = {
 		"second_model": ("Autocomplete", None),
 		"model_setup": ("JSON", None),
 	},
+	"Automation Delivery Target": {
+		"title": ("Data", None),
+		"base_url": ("Data", None),
+		"disabled": ("Check", None),
+		"header_name": ("Data", None),
+		"secret": ("Password", None),
+	},
 }
 
 PERMISSIONS = {
@@ -146,6 +153,12 @@ PERMISSIONS = {
 		ENGINE: {"read"},
 		"System Manager": {"read", "report", "print"},
 	},
+	"Automation Delivery Target": {
+		MANAGER: {"read", "write", "create", "report", "print"},
+		REVIEWER: {"read", "report", "print"},
+		ENGINE: {"read"},
+		"System Manager": {"read", "report", "print"},
+	},
 	"Automation Rule Condition": {},
 	"Automation Decision Check": {},
 }
@@ -163,7 +176,7 @@ def data_fields(name: str) -> dict[str, dict]:
 
 
 class DefinitionsTest(TestCase):
-	def test_the_module_has_the_five_doctypes_of_the_core(self):
+	def test_the_module_has_the_six_doctypes_of_the_core(self):
 		found = sorted(
 			json.loads(path.read_text(encoding="utf-8"))["name"] for path in DOCTYPES.glob("*/*.json")
 		)
@@ -216,6 +229,12 @@ class DefinitionsTest(TestCase):
 					"track_changes": 0,
 				},
 				"Automation Company Settings": {
+					"is_submittable": 0,
+					"istable": 0,
+					"issingle": 0,
+					"track_changes": 1,
+				},
+				"Automation Delivery Target": {
 					"is_submittable": 0,
 					"istable": 0,
 					"issingle": 0,
@@ -349,6 +368,78 @@ class SettingsDefinitionTest(TestCase):
 			for fieldname, field in data_fields(name).items():
 				with self.subTest(doctype=name, field=fieldname):
 					self.assertFalse(str(field.get("options") or "").startswith("Flow "))
+
+
+class DeliveryTargetDefinitionTest(TestCase):
+	def test_the_form_has_the_target_beside_its_switch_and_the_header_beside_its_secret(self):
+		document = definition("Automation Delivery Target")
+		self.assertEqual(
+			document["field_order"],
+			[
+				"title",
+				"base_url",
+				"column_break_general",
+				"disabled",
+				"header_section",
+				"header_name",
+				"column_break_header",
+				"secret",
+			],
+		)
+		layout = {
+			field["fieldname"]: (field["fieldtype"], field.get("label"))
+			for field in document["fields"]
+			if field["fieldtype"] in LAYOUT
+		}
+		self.assertEqual(
+			layout,
+			{
+				"column_break_general": ("Column Break", None),
+				"header_section": ("Section Break", "Header"),
+				"column_break_header": ("Column Break", None),
+			},
+		)
+
+	def test_a_target_is_named_by_hash_and_shown_by_its_title_where_it_is_linked(self):
+		"""A new title keeps the name that a link to the target holds, and the link still reads as the title."""
+		document = definition("Automation Delivery Target")
+		self.assertEqual(
+			(document["autoname"], document["title_field"], document["show_title_field_in_link"]),
+			("hash", "title", 1),
+		)
+		self.assertFalse(document.get("allow_rename"))
+
+	def test_the_secret_is_a_password_that_no_list_filter_or_search_shows(self):
+		document = definition("Automation Delivery Target")
+		secret = data_fields("Automation Delivery Target")["secret"]
+		self.assertEqual(secret["fieldtype"], "Password")
+		for key in ("in_list_view", "in_standard_filter", "in_global_search", "in_preview", "bold"):
+			with self.subTest(key=key):
+				self.assertFalse(secret.get(key))
+		self.assertNotIn("secret", str(document.get("search_fields") or ""))
+		self.assertNotIn("secret", (document["title_field"], document.get("sort_field")))
+
+	def test_the_list_shows_title_base_url_and_header_name_and_filters_by_disabled(self):
+		fields = definition("Automation Delivery Target")["fields"]
+		self.assertEqual(
+			[field["fieldname"] for field in fields if field.get("in_list_view")],
+			["title", "base_url", "header_name"],
+		)
+		self.assertEqual(
+			[field["fieldname"] for field in fields if field.get("in_standard_filter")], ["disabled"]
+		)
+
+	def test_title_and_base_url_are_required_and_a_new_target_is_not_disabled(self):
+		fields = data_fields("Automation Delivery Target")
+		self.assertEqual(
+			sorted(name for name, field in fields.items() if field.get("reqd")), ["base_url", "title"]
+		)
+		self.assertEqual((fields["disabled"]["default"], fields["disabled"]["label"]), ("0", "Disabled"))
+
+	def test_every_field_says_what_it_is_for(self):
+		for fieldname, field in data_fields("Automation Delivery Target").items():
+			with self.subTest(field=fieldname):
+				self.assertTrue(field.get("description"))
 
 
 class ListColumnsTest(TestCase):

@@ -123,6 +123,21 @@ class SidebarMenuTest(TestCase):
 		self.assertEqual({item.get("child") for item in before}, {0})
 		self.assertNotIn("Report", {item["link_type"] for item in before})
 
+	def test_leads_to_the_daily_work_then_the_settings_then_the_delivery_targets(self):
+		self.assertEqual(
+			[(item["label"], item["link_to"]) for item in self.links() if not item.get("child")],
+			[
+				("Automatisierungsbote", read_json(WORKSPACE)["name"]),
+				("Decisions", "Automation Decision"),
+				("Rules", "Automation Rule"),
+				("Settings", "Automation Company Settings"),
+				("Bank Postings", "Bank Posting Settings"),
+				("Delivery Targets", "Automation Delivery Target"),
+			],
+		)
+		(target,) = [item for item in self.items if item["link_to"] == "Automation Delivery Target"]
+		self.assertEqual(target["icon"], "send")
+
 	def test_names_each_entry_once_with_its_own_icon_the_desk_has(self):
 		targets = Counter((item["link_type"], item["link_to"]) for item in self.items)
 		self.assertEqual([target for target, count in targets.items() if count > 1], [])
@@ -229,7 +244,7 @@ class WorkspaceMenuTest(TestCase):
 		start = next(index for index, link in enumerate(links) if link["label"] == SETUP)
 		card = links[start]
 		entries = links[start + 1 : start + 1 + card["link_count"]]
-		self.assertEqual((card["type"], card["link_count"]), ("Card Break", 2))
+		self.assertEqual((card["type"], card["link_count"]), ("Card Break", 3))
 		sidebar = {
 			item["link_to"]: item for item in read_json(SIDEBAR)["items"] if item["link_type"] == "DocType"
 		}
@@ -238,6 +253,7 @@ class WorkspaceMenuTest(TestCase):
 			[
 				("Link", "DocType", "Automation Company Settings"),
 				("Link", "DocType", "Bank Posting Settings"),
+				("Link", "DocType", "Automation Delivery Target"),
 			],
 		)
 		for link in entries:

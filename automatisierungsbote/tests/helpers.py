@@ -218,6 +218,7 @@ WATCHED = (
 	"Automation Decision",
 	"Automation Decision Check",
 	"Automation Company Settings",
+	"Automation Delivery Target",
 	"Bank Posting Stop Counterparty",
 	"Company",
 	"Note",
