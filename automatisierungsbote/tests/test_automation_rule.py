@@ -592,12 +592,12 @@ class OptionsTest(RuleTestCase):
 			options = rules.rule_options("bank.transaction_submitted", FEE)
 			registry = site_registry.registry()
 		self.assertEqual(
-			options["triggers"][0],
+			options["triggers"][1],
 			{"value": "bank.transaction_submitted", "label": "When a Bank Transaction is submitted"},
 		)
 		self.assertEqual(
 			[item["value"] for item in options["triggers"]],
-			["bank.transaction_submitted", "documents.file_received"],
+			["bank.statement_inserted", "bank.transaction_submitted", "documents.file_received"],
 		)
 		(fee,) = [item for item in options["actions"] if item["value"] == FEE]
 		self.assertEqual(fee, {"value": FEE, "label": "Bank fee", "description": views.SUMMARIES[FEE]})

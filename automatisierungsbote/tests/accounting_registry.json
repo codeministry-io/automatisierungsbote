@@ -2,6 +2,28 @@
 	"entries": [
 		{
 			"kind": "trigger",
+			"name": "bank.statement_inserted",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Trigger",
+				"name": "bank.statement_inserted",
+				"document_type": "Bank Statement",
+				"event": "after_insert",
+				"applies": "applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": null,
+				"identity": null,
+				"pending": null,
+				"pending_fields": [],
+				"company_of": null,
+				"date_of": "date_of",
+				"missed": "missed",
+				"reroute": null
+			}
+		},
+		{
+			"kind": "trigger",
 			"name": "bank.transaction_submitted",
 			"pack": "accounting",
 			"declaration": {
@@ -99,6 +121,95 @@
 				"provide": "provide",
 				"observe": null,
 				"with_proposal": "provide_with_proposal"
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "bank.statement",
+			"pack": "accounting",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "bank.statement",
+				"triggers": [
+					"bank.statement_inserted"
+				],
+				"facts": [
+					{
+						"type": "code",
+						"key": "bank_statement",
+						"label": "Bank Statement",
+						"choices": [],
+						"document_type": "Bank Statement",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "statement_company",
+						"label": "Company of the statement",
+						"choices": [],
+						"document_type": "Company",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "statement_bank_account",
+						"label": "Bank Account of the statement",
+						"choices": [],
+						"document_type": "Bank Account",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "statement_bank",
+						"label": "Bank of the statement",
+						"choices": [],
+						"document_type": "Bank",
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "statement_year",
+						"label": "Year of the statement",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "statement_number",
+						"label": "Number of the statement",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "statement_date",
+						"label": "Day the statement arrived",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "statement_file",
+						"label": "File of the statement",
+						"choices": [],
+						"document_type": "File",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "statement_file_name",
+						"label": "File name of the statement",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null,
+				"with_proposal": null
 			}
 		},
 		{

@@ -58,8 +58,12 @@ class AccountingDeclarationsTest(TestCase):
 		accounting.register(self.registry)
 
 	def test_the_names_it_declares(self):
-		self.assertEqual(self.registry.names(Kind.TRIGGER), ("bank.transaction_submitted",))
-		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), ("bank.candidates", "bank.transaction"))
+		self.assertEqual(
+			self.registry.names(Kind.TRIGGER), ("bank.statement_inserted", "bank.transaction_submitted")
+		)
+		self.assertEqual(
+			self.registry.names(Kind.FACT_PROVIDER), ("bank.candidates", "bank.statement", "bank.transaction")
+		)
 		self.assertEqual(self.registry.names(Kind.ACTION), tuple(sorted((*ACTIONS, labels.LABEL))))
 		self.assertEqual(
 			self.registry.names(Kind.CHECK),
