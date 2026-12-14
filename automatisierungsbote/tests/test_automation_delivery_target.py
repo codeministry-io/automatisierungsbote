@@ -74,6 +74,9 @@ class DeliveryTargetTest(IntegrationTestCase):
 			ignore_permissions=True
 		)
 		self.assertEqual(changed.get_password("secret"), "Token example-secret-0002")
-		history = str(frappe.get_all("Version", filters={"ref_doctype": TARGET}, fields=["data"]))
-		self.assertIn("Example Archive 2", history)
-		self.assertNotIn("example-secret", history)
+		# The diff a Version of the change holds, made as Frappe makes it on save; a test that rolls back does not
+		# keep the Version itself.
+		version = frappe.new_doc("Version")
+		self.assertTrue(version.update_version_info(changed.get_doc_before_save(), changed))
+		self.assertIn("Example Archive 2", version.data)
+		self.assertNotIn("example-secret", version.data)

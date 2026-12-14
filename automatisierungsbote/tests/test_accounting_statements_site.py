@@ -13,6 +13,7 @@ from automatisierungsbote import engine, site_registry
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import statements, statements_site
+from automatisierungsbote.tests import documents_files as files
 from automatisierungsbote.tests.helpers import COMPANY, site_guard
 from automatisierungsbote.tests.test_engine import EngineTestCase
 
@@ -21,7 +22,6 @@ setUpModule, tearDownModule = site_guard()
 DOCTYPE = "Bank Statement"
 BANK = "Automatisierungsbote Beispielbank"
 ACCOUNT = f"Giro - {BANK}"
-CONTENT = b"%PDF-1.4\n% Kontoauszug Beispiel 2026-11\n%%EOF\n"
 
 
 class StatementSiteTest(EngineTestCase):
@@ -52,7 +52,7 @@ class StatementSiteTest(EngineTestCase):
 			{
 				"doctype": "File",
 				"file_name": f"kontoauszug-{name}.pdf",
-				"content": CONTENT + name.encode(),
+				"content": files.pdf([f"Example statement {name}"]),
 				"is_private": 1,
 			}
 		).insert(ignore_permissions=True)

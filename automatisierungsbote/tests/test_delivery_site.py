@@ -11,13 +11,14 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote.packs.delivery import delivery_site, sending
+from automatisierungsbote.tests import documents_files as files
 from automatisierungsbote.tests import helpers
 
 setUpModule, tearDownModule = helpers.site_guard()
 
 TARGET = "Automation Delivery Target"
 HEADER_VALUE = "Token example-secret-0002"
-CONTENT = b"%PDF-1.7 example statement"
+CONTENT = files.pdf(["Example statement"])
 
 
 class Response:
