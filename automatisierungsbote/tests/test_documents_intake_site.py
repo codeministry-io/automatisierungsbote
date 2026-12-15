@@ -30,13 +30,18 @@ INVOICE = invented.cii()
 PDF = invented.pdf(["Rechnung RE-2026-0042 Beispiel Handel GmbH"])
 
 
-def make_file(name: str, folder: str, content: bytes = PDF, **values) -> str:
+def make_file(name: str, folder: str, content: bytes | None = None, **values) -> str:
+	"""A File in a folder. Without content it gets a document of its own, so that two files of a test are no copies
+	of each other unless the test gives both the same content."""
 	return (
 		frappe.get_doc(
 			{
 				"doctype": FILE,
 				"file_name": name,
-				"content": content,
+				"content": content
+				or invented.pdf(
+					[f"Rechnung RE-2026-0042 Beispiel Handel GmbH {frappe.generate_hash(length=8)}"]
+				),
 				"is_private": 1,
 				"folder": folder,
 				**values,
@@ -262,6 +267,49 @@ class TriggerTest(IntakeTestCase):
 		self.assertEqual(scheduled, [])
 		self.assertEqual(frappe.db.get_value(FILE, name, "folder"), intake.CLARIFY)
 
+	def test_a_copy_of_a_file_in_the_same_folder_is_no_case_and_says_which_file_it_copies(self):
+		with self.scheduled() as scheduled:
+			first = make_file("a.pdf", intake.INTAKE, PDF)
+			copy = make_file("a.pdf", intake.INTAKE, PDF)
+		self.assertEqual(scheduled, [("File", first, 1)])
+		self.assertFalse(intake_site.applies(self.document(copy)))
+		self.assertEqual(frappe.db.get_value(FILE, copy, "folder"), intake.INTAKE)
+		comments = frappe.get_all(
+			"Comment", filters={"reference_doctype": FILE, "reference_name": copy}, pluck="content"
+		)
+		self.assertEqual(len(comments), 1)
+		self.assertIn(first, comments[0])
+
+	def test_a_copy_of_a_file_that_has_a_decision_is_no_case_wherever_the_first_lies_now(self):
+		with self.scheduled():
+			first = make_file("a.pdf", intake.INTAKE, PDF)
+		engine.evaluate(FILE, first, 1)
+		frappe.db.set_value(FILE, first, "folder", "Home/Attachments", update_modified=False)
+		with self.scheduled() as scheduled:
+			copy = make_file("a.pdf", intake.INTAKE, PDF)
+		self.assertEqual(scheduled, [])
+		self.assertFalse(intake_site.applies(self.document(copy)))
+
+	def test_the_first_of_two_copies_stays_a_case_when_it_is_evaluated_again(self):
+		with self.scheduled():
+			first = make_file("a.pdf", intake.INTAKE, PDF)
+			copy = make_file("a.pdf", intake.INTAKE, PDF)
+		engine.evaluate(FILE, first, 1)
+		self.assertTrue(intake_site.applies(self.document(first)))
+		self.assertFalse(intake_site.applies(self.document(copy)))
+
+	def test_files_of_other_content_in_one_folder_are_each_a_case(self):
+		with self.scheduled() as scheduled:
+			first = make_file("a.pdf", intake.INTAKE)
+			second = make_file("b.pdf", intake.INTAKE)
+		self.assertEqual(scheduled, [("File", first, 1), ("File", second, 1)])
+
+	def test_a_copy_in_another_folder_of_a_file_without_a_decision_is_a_case(self):
+		with self.scheduled() as scheduled:
+			first = make_file("a.pdf", intake.INTAKE, PDF)
+			other = make_file("a.pdf", self.folder(f"{intake.INTAKE}/{self.company}"), PDF)
+		self.assertEqual(scheduled, [("File", first, 1), ("File", other, 1)])
+
 	def test_a_failing_hook_never_fails_the_insert(self):
 		with mock.patch.object(intake_site, "_companies", side_effect=RuntimeError("no companies")):
 			name = make_file("h.pdf", intake.INTAKE)
@@ -340,6 +388,13 @@ class SweepTest(IntakeTestCase):
 		self.assertEqual(self.missed(), [loose])
 		self.assertEqual(self.missed(self.other), [])
 		self.assertIsNotNone(other)
+
+	def test_it_does_not_take_a_copy_of_a_file_that_has_a_decision(self):
+		with self.scheduled():
+			first = make_file("1.pdf", intake.INTAKE, PDF)
+			make_file("2.pdf", intake.INTAKE, PDF)
+		engine.evaluate(FILE, first, 1)
+		self.assertEqual(self.missed(), [])
 
 	def test_with_several_companies_each_takes_the_files_of_its_own_folder(self):
 		self.make_settings(self.other, 1)
