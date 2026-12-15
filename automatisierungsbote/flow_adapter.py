@@ -26,7 +26,7 @@ record, and neither is read.
 
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
 the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
-check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
+check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`, any further parameter of it with a default; and of the library
 `completion` with its option `drop_params`, `Timeout`, `supports_response_schema`, `get_supported_openai_params`,
 `get_model_info` and the finish reason of a choice.
 

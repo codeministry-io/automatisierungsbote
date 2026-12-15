@@ -152,7 +152,11 @@ class ContractTest(IntegrationTestCase):
 		from frappe.flow.lib import model
 
 		self.assertIn("check_permission", inspect.signature(model.model_config).parameters)
-		self.assertEqual(list(inspect.signature(model.litellm_route).parameters), ["model_id", "api_base"])
+		# The adapter passes model_id and api_base; a later Frappe may add parameters, such as embedding, as long as
+		# each has a default, so that the call of the adapter keeps its meaning.
+		route = list(inspect.signature(model.litellm_route).parameters.values())
+		self.assertEqual([parameter.name for parameter in route[:2]], ["model_id", "api_base"])
+		self.assertEqual([p.name for p in route[2:] if p.default is inspect.Parameter.empty], [])
 		self.assertEqual(
 			model.litellm_route("custom/example-model-1", None), ("custom/example-model-1", None)
 		)
