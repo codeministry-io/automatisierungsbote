@@ -751,6 +751,18 @@ class DocumentsActions:
 		actions_site.undo_filing(done, "test")
 		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), FOLDER)
 
+	def test_a_file_on_a_posted_document_is_filed_away_with_a_comment_that_names_the_document(self):
+		file = make_file("beleg.pdf")
+		posted = "Purchase Invoice ACC-PINV-2026-00001"
+		preview = {"files": [{"file": file}], "document_type": "invoice", "posted_document": posted}
+		actions_site.file_away(preview)
+		self.assertEqual(frappe.db.get_value(FILE, file, "folder"), actions_site.FILED)
+		comments = frappe.get_all(
+			"Comment", {"reference_doctype": FILE, "reference_name": file}, pluck="content"
+		)
+		self.assertTrue(any(posted in text for text in comments))
+		self.assertFalse(any("not an invoice" in text for text in comments))
+
 	def test_an_invoice_is_linked_to_the_decision_that_names_its_draft_unless_the_decision_is_a_shadow_decision(
 		self,
 	):
