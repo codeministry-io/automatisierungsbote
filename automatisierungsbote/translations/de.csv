@@ -1495,6 +1495,7 @@ Text layer of the document,Textebene des Belegs
 The answer respects the fixed rules,Die Antwort hält die festen Regeln ein
 The data of the document are an e-invoice,Die Daten des Belegs sind eine E-Rechnung
 The document this one has been seen as before,"Der Beleg, als der dieser schon einmal gesehen wurde"
+The posted document a file of the same content is attached to already,"Der gebuchte Beleg, an dem eine Datei desselben Inhalts schon hängt"
 The file holds several documents,Die Datei enthält mehrere Belege
 The lines as they are assigned to accounts,"Die Zeilen, wie sie Konten zugeordnet sind"
 The lines do not add up to the totals,Die Zeilen ergeben nicht die Summen
@@ -1558,6 +1559,7 @@ ERPNext works out the totals the document prints.,"ERPNext rechnet die Summen au
 Every line has an account,Jede Zeile hat ein Konto
 Every line has an account.,Jede Zeile hat ein Konto.
 "Filed away by the rules: the document is a {0}, not an invoice.","Von den Regeln abgelegt: Der Beleg ist ein {0}, keine Rechnung."
+"Filed away by the rules: a file of the same content is attached to {0}, which is posted already.","Von den Regeln abgelegt: Eine Datei desselben Inhalts hängt schon an {0}, das gebucht ist."
 Grand total,Gesamtsumme
 Items,Positionen
 Net total,Nettosumme

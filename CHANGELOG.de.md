@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 c5c64a3f9c91a624fbc0f3ecac151b37d3f23407a131d382b9a37712be68ded5 -->
+<!-- translated from CHANGELOG.md sha256 1de19286e47754fd6115efd70d2d5558efc60670b1341c168e419397f71ebb75 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -19,6 +19,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Geändert
 
+- Eine Datei im Eingang, deren Inhalt schon an einer eingereichten Eingangsrechnung oder einem eingereichten Buchungssatz der Firma hängt, etwa ein Beleg, den eine Person von Hand gebucht hat, wird abgelegt, was sie auch liest, und nie als zweite Rechnung entworfen; der Kommentar nennt den gebuchten Beleg, ein Entwurf oder ein stornierter Beleg zählt nicht. Die Prüfung der Währung sperrt einen Entwurf in anderer Währung weiter ([Paket Belege](docs/de/documents.md#fakten-des-belegs)).
 - Eine Datei im Eingang, die eine frühere Datei desselben Inhalts kopiert, im selben Ordner oder schon mit einer Entscheidung, ist kein eigener Fall: Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook tut, entsteht ein Fall und nicht zwei. Die Kopie bekommt einen Kommentar, der die frühere Datei nennt ([Paket Belege](docs/de/documents.md#welche-datei-ein-fall-ist)).
 
 ## [0.11.3] - 2026-12-11

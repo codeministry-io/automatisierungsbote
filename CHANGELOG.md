@@ -18,6 +18,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ### Changed
 
+- A file in the intake whose content is attached to a posted Purchase Invoice or Journal Entry of the company already, such as a receipt a person booked by hand, is filed away whatever it reads and never drafted as a second invoice; the comment names the posted document, and a draft or a cancelled document does not count. The check of the currency still blocks a draft in another currency ([Documents pack](docs/en/documents.md#facts-of-the-document)).
 - A file in the intake that copies an earlier file of the same content, in the same folder or with a decision already, is no case of its own: sending one document twice, as a webhook that fires again does, makes one case and not two. The copy gets a comment that names the earlier file ([Documents pack](docs/en/documents.md#which-file-is-a-case)).
 
 ## [0.11.3] - 2026-12-11

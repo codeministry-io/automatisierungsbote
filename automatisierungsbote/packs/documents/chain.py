@@ -103,6 +103,11 @@ STAGE_FACTS = (
 	Fact("supplier_match", FactType.CODE, "How the supplier was found, or why it was not", choices=_MATCHES),
 	Fact("duplicate_of", FactType.TEXT, "The document this one has been seen as before"),
 	Fact(
+		"posted_document",
+		FactType.TEXT,
+		"The posted document a file of the same content is attached to already",
+	),
+	Fact(
 		"refunded_invoice", FactType.TEXT, "The number of the invoice a credit note of the tax alone refunds"
 	),
 	Fact("document_record", FactType.TEXT, "The settled record of the document"),
@@ -135,6 +140,7 @@ FACTS = (*consensus_facts.FACTS, *STAGE_FACTS, *line_accounts.REQUEST_FACTS, *li
 """Every fact the chain declares: those of the consensus, of the stage, of the second request and of its gates."""
 
 COMPANY_FACT = "document_company"
+FILE_FACT = "document_file"
 RECEIVED_FACT = "document_received"
 BUNDLE_FILES_FACT = "bundle_files"
 BUNDLE_HOLD_FACT = "bundle_hold"
@@ -170,6 +176,10 @@ class Reads(Protocol):
 	def item_tax_templates(self, company: str) -> Sequence[site_values.ItemTaxTemplate]: ...
 
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]: ...
+
+	def posted_with(self, file: str, company: str) -> str | None:
+		"""The posted Purchase Invoice or Journal Entry of the company that a file of the same content as the File is
+		attached to, as its DocType and name, or None."""
 
 	def tax_rule_template(self, company: str, supplier_name: str, day: date) -> str | None:
 		"""The purchase tax template ERPNext's Tax Rules give the supplier on the day, or None."""
@@ -274,11 +284,18 @@ class Routed:
 
 
 def route_of(
-	result: consensus.Consensus, prepared: line_accounts.Prepared, seen: fixed_rules.Decision | None
+	result: consensus.Consensus,
+	prepared: line_accounts.Prepared,
+	seen: fixed_rules.Decision | None,
+	posted: str | None = None,
 ) -> Routed:
-	"""What becomes of the document, in this order: not settled is held; the type decides the rest. A document that
-	is no invoice is filed away; an invoice or credit note seen before is attached; a credit note of the tax alone is
-	a proposal at the invoice it names; anything else that is booked is booked unless the fixed rules hold it."""
+	"""What becomes of the document, in this order: a file that is attached to a posted document already (`posted`),
+	such as the receipt a person booked by hand, is filed away whatever it reads; not settled is held; the type decides
+	the rest. A document that is no invoice is filed away; an invoice or credit note seen before is attached; a credit
+	note of the tax alone is a proposal at the invoice it names; anything else that is booked is booked unless the
+	fixed rules hold it."""
+	if posted is not None:
+		return Routed(Route.FILE_AWAY)
 	if not result.settled or result.structure is None:
 		return Routed(Route.HOLD, result.reason.code if result.reason else consensus.NO_READING)
 	kind = schema_type(result.structure)
@@ -415,8 +432,14 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	if structure is not None:
 		match = supplier.match_supplier(schema.supplier_reading(structure), reads.suppliers())
 		seen = duplicates.find_duplicate(structure, reads.seen(company), match.supplier or "")
-	routed = route_of(result, prepared, seen)
-	target, ambiguous = addressee_company(structure, company, kind, reads.candidates() if structure else {})
+	file = facts.get(FILE_FACT)
+	posted = reads.posted_with(str(file), company) if file else None
+	routed = route_of(result, prepared, seen, posted)
+	target, ambiguous = (
+		(None, ())
+		if posted
+		else addressee_company(structure, company, kind, reads.candidates() if structure else {})
+	)
 	if target:
 		routed = Routed(Route.HOLD, MOVED)
 	elif ambiguous:
@@ -429,6 +452,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		"supplier": match.supplier,
 		"supplier_match": match.reason.value,
 		"duplicate_of": routed.duplicate_of,
+		"posted_document": posted,
 		"refunded_invoice": routed.refunded,
 		"document_record": record.dump(record.build(result, _bundle_files(facts))),
 	}

@@ -341,6 +341,9 @@ class SiteReads:
 	def seen(self, company: str) -> Sequence[duplicates.SeenDocument]:
 		return documents_site.seen_documents(company)
 
+	def posted_with(self, file: str, company: str) -> str | None:
+		return documents_site.posted_with(file, company)
+
 	def compute_invoice(self, preview: Mapping[str, object]) -> Mapping[str, object]:
 		"""What ERPNext works out for the invoice of a preview, nothing saved (`actions_site.erpnext_values`)."""
 		return actions_site.erpnext_values(preview)

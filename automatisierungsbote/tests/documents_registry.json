@@ -2756,6 +2756,14 @@
 						},
 						{
 							"type": "text",
+							"key": "posted_document",
+							"label": "The posted document a file of the same content is attached to already",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "text",
 							"key": "refunded_invoice",
 							"label": "The number of the invoice a credit note of the tax alone refunds",
 							"choices": [],
