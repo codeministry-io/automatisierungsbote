@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 2cd71fbe69782f815df2b5a0d3ad3f25b4e32957ef1a89e64fa775fc7397a13e -->
+<!-- translated from docs/en/documents.md sha256 4f5a67b55d56e66aaccdf60cf08a0343331e4c28dfdfc766e489986726c2c2b3 -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -25,6 +25,8 @@ Unter dem Eingangsordner gilt:
 ## Welche Datei ein Fall ist
 
 Ein File, das in den Eingangsordner eingefügt wird, startet über das Einfüge-Ereignis (`after_insert`, [Engine](engine.md#der-hook)) eine Auswertung. Der Filter des Auslösers liest nur die eigenen Felder der Datei: Sie ist ein Fall, wenn sie kein Ordner ist, an keinem Datensatz hängt und im Eingangsordner oder darunter liegt, aber nicht in To Clarify. Die App schreibt nie in den Eingangsordner; eine Seite, die sie erzeugt, oder eine Datei, die sie an einen Datensatz hängt, hängt dort oder liegt woanders und ist daher nie ein Fall. In einem Bündelordner fragt der Filter einmal die Datenbank, um zu erfahren, ob die Datei ihr Bündel anführt.
+
+Eine Datei, die ein Bündel aus einer Datei ist, ist kein Fall, wenn sie eine frühere Datei kopiert (`intake_site.copy_of`): eine Datei desselben Inhalts (ihr Inhalts-Hash), vor ihr angelegt, die ohne Anhang im selben Ordner liegt oder Gegenstand einer Entscheidung ist. Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook oder eine Person tut, die es noch einmal hochlädt, entsteht so ein Fall und nicht zwei. Die Kopie bleibt, wo sie ist, mit einem Kommentar, der die frühere Datei nennt, und der Nachlauf lässt sie liegen. Eine Kopie in einem anderen Ordner einer Datei ohne Entscheidung ist ein eigener Fall, damit dieselbe Datei in den Ordnern zweier Unternehmen beide erreicht.
 
 ## Unternehmen und Tag
 
@@ -76,7 +78,7 @@ Legen Sie für jedes Bündel von Belegen einen eigenen Unterordner an (das PDF u
 
 ## Was mit einer Datei geschieht
 
-1. Die Datei wird in den Eingangsordner eingefügt, durch ein Hochladen, durch den Dateimanager oder durch einen Patch. Lässt sich ihr Unternehmen nicht bestimmen, wird sie mit einem Kommentar nach To Clarify verschoben, und mehr geschieht nicht.
+1. Die Datei wird in den Eingangsordner eingefügt, durch ein Hochladen, durch den Dateimanager oder durch einen Patch. Kopiert sie eine frühere Datei, bekommt sie einen Kommentar, der diese Datei nennt, und mehr geschieht nicht. Lässt sich ihr Unternehmen nicht bestimmen, wird sie mit einem Kommentar nach To Clarify verschoben, und mehr geschieht nicht.
 2. Sonst plant der Hook die Auswertung für nach dem Commit ein, für das Unternehmen und den Tag, die wie oben berechnet sind, außer für ein Bündel, das eine Person angelegt hat und das sich erst setzen muss; der Durchlauf plant alle 15 Minuten die Dateien ein, die der Hook verpasst hat, und die Bündel, die sich gesetzt haben.
 3. Der Auftrag liest die Dateien des Bündels, gibt der Engine die obigen Fakten und wertet die Regeln des Unternehmens auf dem Auslöser `documents.file_received` aus.
 4. Ist für den Auslöser keine Regel freigegeben, ist das Ergebnis die Entscheidung `none` mit dem Grund `no_rule_matches`: eine saubere Entscheidung, kein Fehler. Sie wird einmal für die Datei festgehalten, und weder der Durchlauf noch ein zweiter Blick auf offene Entscheidungen hält eine weitere fest, solange sich nichts ändert.

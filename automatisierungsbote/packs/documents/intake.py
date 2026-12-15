@@ -67,6 +67,11 @@ QUEUE_COMPANY_UNKNOWN = (
 	"folder of its company."
 )
 """What the comment on an entry of the upload queue says when the rules cannot tell which company it belongs to."""
+COPY = (
+	"This file has the same content as the file {0}, which arrived before it. It is no case of its own: the rules read "
+	"one document once."
+)
+"""What the comment on a file says that is a copy of an earlier one, with the name of the earlier file as {0}."""
 UPLOAD_MESSAGES = {
 	"no_files": "Choose at least one file.",
 	"no_company": "Choose the company the documents belong to.",
@@ -76,7 +81,15 @@ UPLOAD_MESSAGES = {
 }
 """What an upload that is refused says, with the file name as {0} and the limit in megabytes as {1}."""
 TEXTS = frozenset(
-	{INTAKE_NAME, CLARIFY_NAME, TITLE, QUEUE_COMPANY_UNKNOWN, *REASONS.values(), *UPLOAD_MESSAGES.values()}
+	{
+		INTAKE_NAME,
+		CLARIFY_NAME,
+		TITLE,
+		QUEUE_COMPANY_UNKNOWN,
+		COPY,
+		*REASONS.values(),
+		*UPLOAD_MESSAGES.values(),
+	}
 )
 """The English texts of the intake that have a German row and are not the label of a fact or a text of a script."""
 

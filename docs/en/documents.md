@@ -25,6 +25,8 @@ Below the incoming folder:
 
 A File inserted into the incoming folder starts an evaluation through the insert event (`after_insert`, [Engine](engine.md#the-hook)). The filter of the trigger reads the file's own fields: it is a case when it is no folder, is not attached to a record, and lies in the incoming folder or below it but not in To Clarify. The app never writes into the incoming folder; a page it renders or a file it attaches to a record is attached or lies elsewhere, and so is never a case. In a bundle folder the filter asks the database once, to find out whether the file leads its bundle.
 
+A file that is a bundle of one is no case when it copies an earlier file (`intake_site.copy_of`): a file of the same content (its content hash), made before it, that lies unattached in the same folder or is the subject of a decision. Sending one document twice, as a webhook that fires again or a person who uploads it again does, so makes one case and not two. The copy stays where it is, with a comment that names the earlier file, and the sweep leaves it alone. A copy in another folder of a file that has no decision is a case of its own, so that the same file put into the folders of two companies reaches both.
+
 ## Company and day
 
 A File has no company and no date, so the trigger computes both. The pack is active for the companies whose settings allow model steps; those are the **candidates**.
@@ -75,7 +77,7 @@ Make one sub-folder for each bundle of documents (the PDF and the XML of an invo
 
 ## What happens to a file
 
-1. The file is inserted into the incoming folder, by an upload, by the file manager or by a patch. If its company cannot be told, it moves to To Clarify with a comment, and nothing more happens.
+1. The file is inserted into the incoming folder, by an upload, by the file manager or by a patch. If it copies an earlier file, it gets a comment that names that file, and nothing more happens. If its company cannot be told, it moves to To Clarify with a comment, and nothing more happens.
 2. Otherwise the hook schedules the evaluation for after the commit, for the company and the day computed as above, except for a bundle a person made, which waits to settle; the sweep schedules every 15 minutes the files the hook missed and the bundles that have settled.
 3. The job reads the files of the bundle, gives the facts above to the engine and evaluates the rules of the company on the trigger `documents.file_received`.
 4. With no rule released for the trigger, the result is the decision `none` with the reason `no_rule_matches`: a clean decision, not an error. It is recorded once for the file, and neither the sweep nor a second look at open decisions records another one while nothing changes.
