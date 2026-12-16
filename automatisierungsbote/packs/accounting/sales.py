@@ -29,15 +29,15 @@ FACTS = (
 	Fact("sales_invoice_date", FactType.DATE, "Day of the sales invoice"),
 	Fact("sales_invoice_is_return", FactType.BOOLEAN, "The sales invoice is a credit note"),
 	Fact("sales_invoice_pdfs", FactType.NUMBER, "PDF files attached to the sales invoice"),
-	Fact("sales_invoice_file", FactType.TEXT, "The one PDF attached to the sales invoice", document_type=FILE),
+	Fact(
+		"sales_invoice_file", FactType.TEXT, "The one PDF attached to the sales invoice", document_type=FILE
+	),
 )
 
 
 def applies(document: object) -> bool:
 	"""Whether a document is a submitted Sales Invoice; reads only the document."""
-	return (
-		getattr(document, "doctype", None) == DOCTYPE and getattr(document, "docstatus", None) == SUBMITTED
-	)
+	return getattr(document, "doctype", None) == DOCTYPE and getattr(document, "docstatus", None) == SUBMITTED
 
 
 def _text(value: object) -> str | None:

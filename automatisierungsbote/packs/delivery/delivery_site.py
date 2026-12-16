@@ -21,7 +21,7 @@ from contextlib import contextmanager, suppress
 from functools import partial
 from typing import Any
 
-from automatisierungsbote.packs.delivery import mailing, sending
+from automatisierungsbote.packs.delivery import mailing, outgoing, sending
 from automatisierungsbote.records.delivery import MAIL
 
 DECISION = "Automation Decision"
@@ -362,3 +362,77 @@ def undo_mail(reference: Mapping[str, Any], reason: str) -> None:
 	import frappe
 
 	raise Refused(frappe._(mailing.UNDO_REFUSED))
+
+
+def ensure_folder() -> None:
+	"""The private folder of the outgoing documents, made when it is missing: an upload into a folder that does not exist
+	fails."""
+	import frappe
+
+	if not frappe.db.exists(outgoing.FILE, outgoing.FOLDER):
+		frappe.get_doc(
+			{
+				"doctype": outgoing.FILE,
+				"file_name": outgoing.NAME,
+				"is_folder": 1,
+				"is_private": 1,
+				"folder": outgoing.HOME,
+			}
+		).insert(ignore_permissions=True)
+
+
+def remove_folder() -> None:
+	"""Takes the folder away when nothing lies in it; the documents of a person stay."""
+	import frappe
+
+	if frappe.db.exists(outgoing.FILE, outgoing.FOLDER) and not frappe.db.exists(
+		outgoing.FILE, {"folder": outgoing.FOLDER}
+	):
+		frappe.delete_doc(outgoing.FILE, outgoing.FOLDER, ignore_permissions=True, force=True)
+
+
+def _companies() -> list[str]:
+	import frappe
+
+	return frappe.get_all("Company", pluck="name", order_by="name asc")
+
+
+def company_of(document: Any) -> str | None:
+	"""The company of a file to deliver: that of the sub-folder it lies in, else the default company ERPNext gives the
+	person who placed it."""
+	import erpnext
+
+	return outgoing.company_in(document.folder, _companies()) or erpnext.get_default_company(
+		document.get("owner") or None
+	)
+
+
+def date_of(document: Any) -> Any:
+	"""The day the file was placed."""
+	return document.creation
+
+
+def missed(company: str, start: Any) -> Any:
+	"""The query of the files placed from `start`; the engine asks the company of each again."""
+	import frappe
+
+	table = frappe.qb.DocType(outgoing.FILE)
+	below = outgoing.FOLDER.replace("_", "\\_").replace("%", "\\%")
+	return (
+		frappe.qb.from_(table)
+		.where(table.is_folder == 0)
+		.where(table.creation >= start)
+		.where(table.attached_to_doctype.isnull() | (table.attached_to_doctype == ""))
+		.where((table.folder == outgoing.FOLDER) | table.folder.like(f"{below}/%"))
+	)
+
+
+def provide_file(document: Any) -> dict[str, object]:
+	"""The facts of a file to deliver, read from the database and its content."""
+	import frappe
+
+	values = frappe.db.get_value(outgoing.FILE, document.name, list(outgoing.FIELDS), as_dict=True)
+	if not values:
+		return {}
+	file = frappe.get_doc(outgoing.FILE, document.name)
+	return outgoing.facts(values, company=company_of(file), content=_content(file))

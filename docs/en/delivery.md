@@ -2,7 +2,7 @@
 
 [Deutsch](../de/delivery.md)
 
-The delivery pack (`automatisierungsbote/packs/delivery/`) has two actions: `delivery.send_file` (Send File via HTTP) sends one file of a case as a form over HTTP to a [delivery target](operation.md#delivery-targets), and `delivery.send_mail` (Send File by Mail) sends one as the attachment of a mail ([Sending by mail](#sending-by-mail)). Both post nothing in the books. The pack declares no trigger of its own; a rule of any trigger whose facts name a File may use the actions. What the actions are without Frappe is `sending.py` and `mailing.py`, covered to 100 % by the tests without a bench; what they do on a site is `delivery_site.py`.
+The delivery pack (`automatisierungsbote/packs/delivery/`) has two actions: `delivery.send_file` (Send File via HTTP) sends one file of a case as a form over HTTP to a [delivery target](operation.md#delivery-targets), and `delivery.send_mail` (Send File by Mail) sends one as the attachment of a mail ([Sending by mail](#sending-by-mail)). Both post nothing in the books. A rule of any trigger whose facts name a File may use the actions; the pack has one trigger of its own, for a document that is also booked ([Outgoing documents](#outgoing-documents)). What the actions are without Frappe is `sending.py` and `mailing.py`, covered to 100 % by the tests without a bench; what they do on a site is `delivery_site.py`.
 
 ## The action
 
@@ -67,3 +67,20 @@ Only a PDF or a TIFF is sent, judged by the content and not by the name, and alw
 Who settled it, when and why is kept in the mark, also after it was sent again, and as a comment on the decision.
 
 The mail goes straight over the connection of the email account and not through Frappe's queue, because the queue keeps the recipient in clear text and sends a mail again by itself that it lost sight of. A message of the mail server is reduced to its kind and its code, since a server repeats the address it refuses.
+
+## Outgoing documents
+
+The engine makes one decision per document, and two rules that match the same document only propose ([Outcomes](rules.md#outcomes)). A rule that sends a file of the intake would therefore stop the rules that book it, and in Shadow nobody would notice, because a rule in Shadow changes no other. So a document that is booked and sent is put on the site twice: into `Home/Incoming Documents`, where the rules that book read it, and into `Home/Outgoing Documents`, where only rules that send do.
+
+The trigger `delivery.file_placed` (`outgoing.py`) is the insert of a File that is not attached to a record in that folder or below it. The intake never takes such a file, and the trigger takes none of the intake, so no file is a case of both. A copy in the one folder is no copy of a file in the other ([Which file is a case](documents.md#which-file-is-a-case)). A sub-folder with the name of a company names the company; otherwise it is the default company of the person who placed the file. The app makes the folder on install and with a migration, and takes it away with the app when it is empty.
+
+| Fact | Type | Value |
+|---|---|---|
+| `delivery_file` | text, a File | the file |
+| `delivery_file_name` | text | its file name |
+| `delivery_company` | text, a Company | its company |
+| `delivery_date` | date | the day it was placed |
+| `delivery_kind` | code | `pdf`, `tiff`, `image` or `other`, by its content |
+| `delivery_digest` | code | the SHA-256 of its content |
+
+Frappe keeps equal content once for all its File records. Deleting or moving the one leaves the content of the other.

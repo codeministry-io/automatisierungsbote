@@ -1,9 +1,9 @@
-<!-- translated from docs/en/delivery.md sha256 4d099db3e3e547c067a1c8dd6152b4792886042b2242ddabb0af5cae92f92318 -->
+<!-- translated from docs/en/delivery.md sha256 5b4d38f87b8309bf6a38655198f755fc80cdb3794d4d7fdd27836e1dd166ee12 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
 
-Das Paket Lieferung (`automatisierungsbote/packs/delivery/`) hat zwei Aktionen: `delivery.send_file` (Datei per HTTP senden) sendet eine Datei eines Falls als Formular per HTTP an ein [Lieferziel](operation.md#lieferziele), und `delivery.send_mail` (Datei per Mail senden) sendet eine als Anhang einer Mail ([Senden per Mail](#senden-per-mail)). Beide buchen nichts. Das Paket erklärt keinen eigenen Auslöser; eine Regel jedes Auslösers, dessen Fakten eine Datei (File) nennen, kann die Aktionen verwenden. Was die Aktionen ohne Frappe sind, steht in `sending.py` und `mailing.py`, die die Tests ohne Bench zu 100 % abdecken; was sie auf einer Site tun, in `delivery_site.py`.
+Das Paket Lieferung (`automatisierungsbote/packs/delivery/`) hat zwei Aktionen: `delivery.send_file` (Datei per HTTP senden) sendet eine Datei eines Falls als Formular per HTTP an ein [Lieferziel](operation.md#lieferziele), und `delivery.send_mail` (Datei per Mail senden) sendet eine als Anhang einer Mail ([Senden per Mail](#senden-per-mail)). Beide buchen nichts. Eine Regel jedes Auslösers, dessen Fakten eine Datei (File) nennen, kann die Aktionen verwenden; einen eigenen Auslöser hat das Paket für einen Beleg, der auch gebucht wird ([Ausgehende Belege](#ausgehende-belege)). Was die Aktionen ohne Frappe sind, steht in `sending.py` und `mailing.py`, die die Tests ohne Bench zu 100 % abdecken; was sie auf einer Site tun, in `delivery_site.py`.
 
 ## Die Aktion
 
@@ -68,3 +68,20 @@ Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nac
 Wer sie geklärt hat, wann und warum, bleibt in der Markierung erhalten, auch nachdem noch einmal gesendet wurde, und als Kommentar an der Entscheidung.
 
 Die Mail geht direkt über die Verbindung des E-Mail-Kontos und nicht über die Warteschlange von Frappe, weil diese den Empfänger im Klartext speichert und eine Mail, die sie aus den Augen verloren hat, von selbst noch einmal sendet. Eine Meldung des Mailservers wird auf ihre Art und ihren Code gekürzt, weil ein Server die Adresse wiederholt, die er ablehnt.
+
+## Ausgehende Belege
+
+Die Engine trifft eine Entscheidung je Dokument, und zwei Regeln, die auf dasselbe Dokument passen, schlagen nur vor ([Ergebnisse](rules.md#ergebnisse)). Eine Regel, die eine Datei des Eingangs sendet, hielte deshalb die Regeln an, die sie buchen, und im Schatten fiele es niemandem auf, weil eine Regel im Schatten keine andere verändert. Ein Beleg, der gebucht und gesendet wird, liegt darum zweimal auf der Site: in `Home/Incoming Documents`, wo ihn die Regeln lesen, die buchen, und in `Home/Outgoing Documents`, wo es nur Regeln tun, die senden.
+
+Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Ein Unterordner mit dem Namen eines Unternehmens nennt das Unternehmen; sonst ist es das Standardunternehmen der Person, die die Datei abgelegt hat. Die App legt den Ordner bei der Installation und mit einer Migration an und nimmt ihn mit der App wieder weg, wenn er leer ist.
+
+| Fakt | Typ | Wert |
+|---|---|---|
+| `delivery_file` | Text, eine Datei (File) | die Datei |
+| `delivery_file_name` | Text | ihr Dateiname |
+| `delivery_company` | Text, ein Unternehmen | ihr Unternehmen |
+| `delivery_date` | Datum | der Tag, an dem sie abgelegt wurde |
+| `delivery_kind` | Code | `pdf`, `tiff`, `image` oder `other`, nach ihrem Inhalt |
+| `delivery_digest` | Code | der SHA-256 ihres Inhalts |
+
+Frappe speichert gleichen Inhalt für alle seine Datei-Datensätze einmal. Wird der eine gelöscht oder verschoben, behält der andere seinen Inhalt.

@@ -1,18 +1,29 @@
 """The delivery pack: two actions that send a file of a case to a delivery target and post nothing in the books, one over
-HTTP and one by mail, each with the check that what is sent where is known. It declares no trigger of its own; a rule
-of any trigger whose facts name a File may use them. What the actions are without Frappe is `sending` and `mailing`;
-what they do on a site is `delivery_site`, which imports Frappe inside its functions only."""
+HTTP and one by mail, each with the check that what is sent where is known. A rule of any trigger whose facts name a
+File may use them. Its own trigger is a file placed in the folder of the outgoing documents (`outgoing`), so that a
+document that is also booked has a case of its own for the delivery. What the actions are without Frappe is `sending`
+and `mailing`; what they do on a site is `delivery_site`, which imports Frappe inside its functions only."""
 
-from automatisierungsbote.core.registry import Action, Check, Registry
-from automatisierungsbote.packs.delivery import delivery_site, mailing, sending
+from automatisierungsbote.core.registry import Action, Check, FactProvider, Registry, Trigger
+from automatisierungsbote.packs.delivery import delivery_site, mailing, outgoing, sending
 
 NAME = "delivery"
 TITLE = "Delivery"
 
 
 def declarations() -> tuple[object, ...]:
-	"""The actions and their checks."""
+	"""The actions and their checks, and the trigger of the folder with its facts."""
 	return (
+		Trigger(
+			outgoing.TRIGGER,
+			outgoing.FILE,
+			"after_insert",
+			outgoing.applies,
+			company_of=delivery_site.company_of,
+			date_of=delivery_site.date_of,
+			missed=delivery_site.missed,
+		),
+		FactProvider(outgoing.PROVIDER, (outgoing.TRIGGER,), outgoing.FACTS, delivery_site.provide_file),
 		Action(
 			sending.SEND_FILE,
 			sending.build,

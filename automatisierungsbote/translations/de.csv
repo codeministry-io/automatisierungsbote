@@ -1953,3 +1953,10 @@ The sales invoice is a credit note,Die Ausgangsrechnung ist eine Gutschrift
 PDF files attached to the sales invoice,PDF-Dateien an der Ausgangsrechnung
 The one PDF attached to the sales invoice,Das eine PDF an der Ausgangsrechnung
 Sales Invoice,Ausgangsrechnung
+Outgoing Documents,Ausgehende Belege
+File to deliver,Zu liefernde Datei
+File name of the file to deliver,Dateiname der zu liefernden Datei
+Company of the file to deliver,Unternehmen der zu liefernden Datei
+Day the file to deliver was placed,"Tag, an dem die zu liefernde Datei abgelegt wurde"
+"Kind of the file to deliver: pdf, tiff, image or other","Art der zu liefernden Datei: pdf, tiff, image oder other"
+SHA-256 of the file to deliver,SHA-256 der zu liefernden Datei

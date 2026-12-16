@@ -8,6 +8,7 @@ arrived (`date_of`), and the sweep asks `missed` for the files of a company that
 from datetime import date, datetime
 from typing import Any
 
+from automatisierungsbote.packs.delivery import outgoing
 from automatisierungsbote.packs.documents import intake, pages
 
 FILE = "File"
@@ -136,10 +137,17 @@ def queue_entry_of(document: Any) -> str | None:
 	)
 
 
+def outgoing_folder(table: Any) -> Any:
+	"""The condition that a File lies in the folder of the outgoing documents or below it."""
+	return (table.folder == outgoing.FOLDER) | table.folder.like(f"{_like(outgoing.FOLDER)}/%")
+
+
 def copy_of(document: Any) -> str | None:
 	"""The earlier file a file copies, or None: a file of the same content, made before it (by time, then name), that
 	lies unattached in the same folder or is the subject of a decision. Sending one document twice, as a webhook that
-	fires again or a person who uploads it again does, makes such a copy; one document is one case."""
+	fires again or a person who uploads it again does, makes such a copy; one document is one case.
+	A file in the folder of the outgoing documents is never the one copied: the same document lies there to be sent,
+	whichever of the two arrived first."""
 	import frappe
 
 	digest = document.get("content_hash")
@@ -153,6 +161,7 @@ def copy_of(document: Any) -> str | None:
 		.where(table.content_hash == digest)
 		.where(table.is_folder == 0)
 		.where(table.name != document.name)
+		.where(table.folder.isnull() | ~outgoing_folder(table))
 		.where((table.creation < created) | ((table.creation == created) & (table.name < document.name)))
 		.orderby(table.creation)
 		.orderby(table.name)
