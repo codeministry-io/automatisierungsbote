@@ -147,18 +147,7 @@ class Session:
 
 class MailSiteTest(IntegrationTestCase):
 	def setUp(self):
-		self.account = frappe.get_doc(
-			{
-				"doctype": "Email Account",
-				"email_account_name": "Example Outgoing",
-				"email_id": "books@example.com",
-				"smtp_server": "smtp.example.com",
-				"enable_outgoing": 1,
-				"awaiting_password": 1,
-			}
-		)
-		self.account.flags.ignore_validate = True
-		self.account.insert(ignore_permissions=True, ignore_mandatory=True)
+		self.new_account()
 		self.target = self.new_target()
 		self.file = self.new_file(CONTENT)
 		self.preview = {
@@ -192,6 +181,20 @@ class MailSiteTest(IntegrationTestCase):
 				TARGET,
 			)
 		return [mailing.read_mark(row[0]) for row in rows]
+
+	def new_account(self):
+		account = frappe.get_doc(
+			{
+				"doctype": "Email Account",
+				"email_account_name": "Example Outgoing",
+				"email_id": "books@example.com",
+				"smtp_server": "smtp.example.com",
+				"enable_outgoing": 1,
+				"awaiting_password": 1,
+			}
+		)
+		account.flags.ignore_validate = True
+		account.insert(ignore_permissions=True, ignore_mandatory=True)
 
 	def new_target(self, **changes):
 		return frappe.get_doc(
@@ -260,6 +263,7 @@ class MailSiteTest(IntegrationTestCase):
 			self.send(Session(SystemExit()))
 		frappe.db.rollback()
 		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
+		self.new_account()  # the rollback of the dead worker took what this test made with it
 		self.target, self.file = self.new_target(), self.new_file(CONTENT)
 		session = Session()
 		text = self.refused(session, target=self.target.name, file=self.file.name)
@@ -290,7 +294,7 @@ class MailSiteTest(IntegrationTestCase):
 		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
 
 	def test_nothing_is_marked_or_sent_where_it_must_not_be(self):
-		photo = self.new_file(b"\xff\xd8\xff\xe0synthetic", "photo.jpg")
+		photo = self.new_file(b"\x89PNG\r\n\x1a\nsynthetic", "photo.png")
 		http = frappe.get_doc(
 			{"doctype": TARGET, "title": "Example Archive", "base_url": "https://archive.example.com"}
 		).insert(ignore_permissions=True)
