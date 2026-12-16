@@ -49,7 +49,7 @@ A delivery cannot be taken back here: Undo refuses, the decision stays executed,
 | `source_fact` | text, one line | the fact that names what is delivered, such as the invoice a file belongs to; without it the content of the file is the source |
 | `not_before` | text, `YYYY-MM-DD` | the first day on which anything is sent; without a day that reads, the proposal is never certain |
 
-Every parameter is the rule's alone: a person who reviews a proposal confirms or rejects it and cannot change where, when or as what it is sent. No condition of the rule may test the fact of the file ([Rule model](rules.md#hit-rate-gate)).
+Every parameter is the rule's alone: a person who reviews a proposal confirms or rejects it and cannot change where, when or as what it is sent. No condition of the rule may test the fact of the file or one of the three that go with it ([Rule model](rules.md#hit-rate-gate)).
 
 The fact of the file comes with two others of the same name: `<fact>_digest`, its SHA-256, and `<fact>_kind`; `<fact>_problem` may say why the file is not known. The preview names the target, the File, its SHA-256, the source and the first day, never the recipient. Four checks say in every mode, also in Shadow, what would keep it from being sent:
 
@@ -103,7 +103,7 @@ The answer is read as JSON: `count`, and in `results` one document with `id` and
 
 | Reason | What it means | What happens |
 |---|---|---|
-| `archive_unreachable` | no answer, or 408, 425, 429 or 5xx | passes by itself: the case stays an open proposal, and the [sweep](engine.md#the-sweep) asks again |
+| `archive_unreachable`, `archive_cut_short` | no answer, or 408, 425, 429 or 5xx; or a PDF that breaks off | passes by itself: the case stays an open proposal, and the [sweep](engine.md#the-sweep) asks again |
 | `archive_none`, `archive_several` | the archive holds no document of the file, or more than one | it is asked again as well, since the document may still come; after 60 days a person looks |
 | `archive_other` | the document it answered with does not carry the SHA-256 | a person corrects the field of the search |
 | `archive_no_pdf` | it hands out no PDF of a picture | a person looks at the archive |
@@ -116,7 +116,7 @@ A picture is sent as the PDF the archive made of it, of at most 25 MB; whether t
 
 The engine makes one decision per document, and two rules that match the same document only propose ([Outcomes](rules.md#outcomes)). A rule that sends a file of the intake would therefore stop the rules that book it, which is why no fact of the intake names a File and such a rule cannot be saved. So a document that is booked and sent is put on the site twice: into `Home/Incoming Documents`, where the rules that book read it, and into `Home/Outgoing Documents`, where only rules that send do.
 
-The trigger `delivery.file_placed` (`outgoing.py`) is the insert of a File that is not attached to a record in that folder or below it. The intake never takes such a file, and the trigger takes none of the intake, so no file is a case of both. What a file is stays as it was when it was first decided: a person who moves a file to be sent does not make it one to book, nor the other way round, and it keeps its company. A copy in the one folder is no copy of a file in the other ([Which file is a case](documents.md#which-file-is-a-case)).
+The trigger `delivery.file_placed` (`outgoing.py`) is the insert of a File that is not attached to a record in that folder or below it. The intake never takes such a file, and the trigger takes none of the intake, so no file is a case of both. What a file is stays as the first decision says that holds the facts of the file; until there is one, its folder says it: a person who moves a file to be sent does not make it one to book, nor the other way round, and it keeps its company. A copy in the one folder is no copy of a file in the other ([Which file is a case](documents.md#which-file-is-a-case)).
 
 A sub-folder with the name of a company names the company; for a file in the folder itself it is the default company of the person who placed it. A file in a sub-folder that names no company, or of a person without a default company, moves to `To Clarify` below the folder with a comment that says why, and is not sent for another company; a file of a company that does not evaluate it gets a comment as well. The app makes the folders on install and with a migration, and takes them away with the app when they are empty.
 

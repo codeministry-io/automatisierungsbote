@@ -436,7 +436,12 @@ def _exhausted(subject_type: str, subject: str, generation: int) -> bool:
 
 
 def _failed(subject_type: str, subject: str, generation: object, error: Exception) -> None:
+	"""Logs an evaluation that failed. The Error Log entry keeps the sweep from the document for a day; one that only lost
+	to another transaction gets none, so that the next sweep takes the document up."""
 	fields = {"subject": _key(subject_type, subject), "generation": generation, "error": type(error).__name__}
+	if isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError):
+		_log("evaluation_lost", **fields)
+		return
 	_log("evaluation_failed", **fields)
 	with suppress(Exception):
 		frappe.log_error(
@@ -1059,6 +1064,7 @@ def sweep() -> None:
 	for company in companies:
 		_sweep_company(registry, company)
 		_recheck_company(registry, company, until=until, keep=_keep)
+		_reopen_final(registry, company)
 		_evaluate_after_mode_change(registry, company)
 		_retry_provider(company)
 	try:
@@ -1410,7 +1416,7 @@ def _failed_with(codes: dict[str, tuple[str, ...]], condition=None):
 def _open_query(registry: Registry, company: str, *, recent: bool):
 	"""The query of the open decisions of a company without its select: those that wait (`_unhandled_query`) and are
 	not certain, without a model step and not held for a retry of their action. Left out are those a check says nothing
-	changes for by itself (`Check.final`), whatever their age, and until its day one that waits for a day
+	changes for by itself (`Check.final`), whatever their age (`_reopen_final` takes them to a new rule version), and until its day one that waits for a day
 	(`Check.waits`). With `recent` those whose document was first evaluated, or whose day came, within RECHECK_DAYS;
 	otherwise the older ones."""
 	decision = frappe.qb.DocType(DECISION)
@@ -1428,6 +1434,49 @@ def _open_query(registry: Registry, company: str, *, recent: bool):
 		query = query.where(decision.name.notin(_failed_with(waits, lambda row: row.detail > today)))
 		young = young | decision.name.isin(_failed_with(waits, lambda row: row.detail > oldest))
 	return query.where(young if recent else young.negate())
+
+
+def _released_names(company: str) -> list[str]:
+	"""The released rule versions of a company."""
+	return frappe.get_all(
+		RULE, {"company": company, "docstatus": 1, "state": STATES[RuleState.RELEASED]}, pluck="name"
+	)
+
+
+def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
+	"""Schedules the next evaluation of the decisions a check called final for a rule version that is released no more,
+	at most `limit`, the oldest first; returns how many. What was final for one version, such as a document older than
+	the day it names, need not be for the next. They go through the job and not through the second look, so that many of
+	them keep no other case waiting, and each once, because the new decision names the new version."""
+	final = registry.final_reasons()
+	if not final:
+		return 0
+	decision = frappe.qb.DocType(DECISION)
+	frappe.db.savepoint(SWEEP)
+	try:
+		if not _company_in_scope(company):
+			rows = []
+		else:
+			query, first = _unhandled_query(company)
+			rows = (
+				query.where(decision.name.isin(_failed_with(final)))
+				.where(decision.rule.notin(_released_names(company) or [""]))
+				.where(first.creation > _cutoff())
+				.select(*(decision[field] for field in OPEN_FIELDS))
+				.orderby(decision.creation)
+				.orderby(decision.name)
+				.limit(limit)
+				.run(as_dict=True)
+			)
+	except Exception as error:
+		rollback_to(SWEEP)
+		_log("sweep_failed", company=company, step="final", error=type(error).__name__)
+		return 0
+	frappe.db.release_savepoint(SWEEP)
+	for row in rows:
+		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
+	_log("final_reopened", company=company, count=len(rows))
+	return len(rows)
 
 
 def _final_count(registry: Registry, company: str) -> int:
@@ -1552,12 +1601,15 @@ def _recheck(registry: Registry, row) -> str:
 	holds, such as a person confirming it, is skipped; a case that would need a model step is left to a person,
 	and nothing asks a model."""
 	key = _key(row.subject_type, row.subject)
+	# The document first and then its decisions, as everywhere (`decisions._locked`).
+	if not frappe.db.exists("DocType", row.subject_type):
+		return SKIPPED
+	if not frappe.db.get_value(row.subject_type, row.subject, "name", for_update=True, skip_locked=True):
+		return SKIPPED
 	fields = frappe.db.get_value(
 		DECISION, row.name, list(RECHECK_FIELDS), as_dict=True, for_update=True, skip_locked=True
 	)
-	if not fields or not frappe.db.exists("DocType", row.subject_type):
-		return SKIPPED
-	if not frappe.db.get_value(row.subject_type, row.subject, "name", for_update=True, skip_locked=True):
+	if not fields:
 		return SKIPPED
 	rows = decisions.decisions_of(row.subject_type, row.subject)
 	if recheck_problem(fields, rows):
@@ -2070,6 +2122,7 @@ def run_sweep(company: str) -> dict:
 	registry = site_registry.registry()
 	enqueued = _sweep_company(registry, company)
 	rechecked_count, changed = _recheck_company(registry, company, until=CLOCK() + SWEEP_SECONDS, keep=_keep)
+	enqueued += _reopen_final(registry, company)
 	return {
 		"enqueued": enqueued,
 		"rechecked": rechecked_count,

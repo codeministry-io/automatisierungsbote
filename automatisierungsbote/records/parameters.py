@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from automatisierungsbote.core.canonical import CanonicalError, decimal_text, plain, written_json
 from automatisierungsbote.core.display import Formatter, text
-from automatisierungsbote.core.registry import LINK_TYPES, Fact, Parameter, ParameterType
+from automatisierungsbote.core.registry import COMPANIONS, LINK_TYPES, Fact, Parameter, ParameterType
 from automatisierungsbote.records.values import StoredValueError, parse_object
 
 NUMBER = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)?")
@@ -356,8 +356,11 @@ def fact_problems(
 				found.append(
 					ParameterProblem(parameter.key, "fact_not_of_type", value, parameter.fact_document_type)
 				)
-			elif parameter.untested and value in tested:
-				found.append(ParameterProblem(parameter.key, "fact_tested", value))
+			elif parameter.untested:
+				kept = (value, *(f"{value}_{name}" for name in COMPANIONS))
+				found += [
+					ParameterProblem(parameter.key, "fact_tested", key) for key in kept if key in tested
+				]
 		elif _stray_brace(value):
 			found.append(ParameterProblem(parameter.key, "brace_invalid", value))
 		else:

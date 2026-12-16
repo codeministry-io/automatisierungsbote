@@ -30,6 +30,8 @@ from automatisierungsbote.packs.delivery import archive, mailing, outgoing, send
 from automatisierungsbote.records.delivery import HTTP, MAIL
 
 DECISION = "Automation Decision"
+SENT_FACT, BOOKED_FACT = '"delivery_file":', '"bundle_files":'
+"""The fact by which a stored decision says that its file was placed to be sent, and that it arrived to be booked."""
 SLEEP = time.sleep
 """How the retry pauses; a test replaces it."""
 ASK_CONNECT, ASK_READ = 5, 20
@@ -554,6 +556,8 @@ def _pdf(question: Mapping[str, Any], answer: object) -> bytes:
 		kind = mailing.kind_of(content)
 		if kind is not mailing.Kind.PDF:
 			raise _Unanswered(archive.refusal("archive_no_pdf", kind.value))
+		if not mailing.is_whole(content):
+			raise _Unanswered(archive.refusal("archive_cut_short"))
 		versions[key] = content
 	return versions[key]
 
@@ -626,9 +630,10 @@ def remove_folder() -> None:
 
 
 def first_companies(names: Collection[str]) -> dict[str, str | None]:
-	"""What each of the files that has a decision was when it arrived, read from the first decision about it: the company
-	it was to be sent for, or None for a file that was to be booked. A file without a decision is left out. A person may
-	move a file afterwards; what it was stays."""
+	"""What each of the files that was decided was when it arrived, read from the first decision that says it: the
+	company it was to be sent for, or None for a file that was to be booked. A decision without the facts of the file,
+	as after a provider that failed, says neither and is passed over; a file no decision says it of is left out, and the
+	folder it lies in says it. A person may move a file afterwards; what it was stays."""
 	import frappe
 
 	found: dict[str, str | None] = {}
@@ -638,7 +643,9 @@ def first_companies(names: Collection[str]) -> dict[str, str | None]:
 		fields=["subject", "company", "facts"],
 		order_by="generation asc",
 	):
-		found.setdefault(row.subject, row.company if '"delivery_file":' in (row.facts or "") else None)
+		facts = row.facts or ""
+		if SENT_FACT in facts or BOOKED_FACT in facts:
+			found.setdefault(row.subject, row.company if SENT_FACT in facts else None)
 	return found
 
 
@@ -737,4 +744,8 @@ def provide_file(document: Any) -> dict[str, object]:
 	if not values:
 		return {}
 	file = frappe.get_doc(outgoing.FILE, document.name)
-	return outgoing.facts(values, company=company_of(file), content=_content(file))
+	try:
+		content = _content(file)
+	except OSError, frappe.ValidationError, frappe.DoesNotExistError:
+		content = None  # the case says that its content is not known, and is looked at again
+	return outgoing.facts(values, company=company_of(file), content=content)

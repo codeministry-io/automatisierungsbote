@@ -1,4 +1,4 @@
-<!-- translated from docs/en/delivery.md sha256 1ac50a14eb0525328169e8fad16e768607921a71b3a10b3703f7eb80b86c85e3 -->
+<!-- translated from docs/en/delivery.md sha256 86a6f429551a0937616cf0ed8f427a41563b637ff8c9672dc6b06d6e8e223e1d -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
@@ -50,7 +50,7 @@ Auch `delivery.send_mail` erklärt `posts=False` und `compared=False`. Ihre Para
 | `source_fact` | Text, eine Zeile | der Fakt, der nennt, was geliefert wird, etwa die Rechnung, zu der eine Datei gehört; ohne ihn ist der Inhalt der Datei die Quelle |
 | `not_before` | Text, `JJJJ-MM-TT` | der erste Tag, an dem etwas gesendet wird; ohne einen lesbaren Tag ist der Vorschlag nie sicher |
 
-Jeder Parameter gehört allein der Regel: Wer einen Vorschlag prüft, bestätigt ihn oder lehnt ihn ab und kann nicht ändern, wohin, wann oder als was gesendet wird. Keine Bedingung der Regel darf den Fakt der Datei prüfen ([Regelmodell](rules.md#trefferquoten-schwelle)).
+Jeder Parameter gehört allein der Regel: Wer einen Vorschlag prüft, bestätigt ihn oder lehnt ihn ab und kann nicht ändern, wohin, wann oder als was gesendet wird. Keine Bedingung der Regel darf den Fakt der Datei oder einen der drei prüfen, die zu ihm gehören ([Regelmodell](rules.md#trefferquoten-schwelle)).
 
 Zum Fakt der Datei gehören zwei weitere desselben Namens: `<Fakt>_digest`, ihr SHA-256, und `<Fakt>_kind`; `<Fakt>_problem` kann sagen, warum die Datei nicht bekannt ist. Die Vorschau nennt das Ziel, die Datei, ihren SHA-256, die Quelle und den ersten Tag, nie den Empfänger. Vier Prüfungen sagen in jedem Modus, auch im Schatten, was das Senden verhindern würde:
 
@@ -104,7 +104,7 @@ Die Antwort wird als JSON gelesen: `count` und in `results` ein Dokument mit `id
 
 | Grund | Was er bedeutet | Was geschieht |
 |---|---|---|
-| `archive_unreachable` | keine Antwort, oder 408, 425, 429 oder 5xx | vergeht von selbst: Der Fall bleibt ein offener Vorschlag, und der [Durchlauf](engine.md#der-durchlauf) fragt erneut |
+| `archive_unreachable`, `archive_cut_short` | keine Antwort, oder 408, 425, 429 oder 5xx; oder ein PDF, das abbricht | vergeht von selbst: Der Fall bleibt ein offener Vorschlag, und der [Durchlauf](engine.md#der-durchlauf) fragt erneut |
 | `archive_none`, `archive_several` | das Archiv hat kein Dokument zu der Datei oder mehr als eines | auch dann wird erneut gefragt, weil das Dokument noch kommen kann; nach 60 Tagen sieht eine Person nach |
 | `archive_other` | das Dokument der Antwort trägt den SHA-256 nicht | eine Person berichtigt das Feld der Suche |
 | `archive_no_pdf` | es gibt kein PDF eines Bildes heraus | eine Person sieht im Archiv nach |
@@ -117,7 +117,7 @@ Ein Bild wird als das PDF gesendet, das das Archiv daraus gemacht hat, höchsten
 
 Die Engine trifft eine Entscheidung je Dokument, und zwei Regeln, die auf dasselbe Dokument passen, schlagen nur vor ([Ergebnisse](rules.md#ergebnisse)). Eine Regel, die eine Datei des Eingangs sendet, hielte deshalb die Regeln an, die sie buchen; darum nennt kein Fakt des Eingangs eine Datei (File), und eine solche Regel lässt sich nicht speichern. Ein Beleg, der gebucht und gesendet wird, liegt darum zweimal auf der Site: in `Home/Incoming Documents`, wo ihn die Regeln lesen, die buchen, und in `Home/Outgoing Documents`, wo es nur Regeln tun, die senden.
 
-Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Was eine Datei ist, bleibt, wie es bei ihrer ersten Entscheidung war: Wer eine zu sendende Datei verschiebt, macht sie nicht zu einer zu buchenden und umgekehrt, und sie behält ihr Unternehmen.
+Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Was eine Datei ist, bleibt, wie es die erste Entscheidung sagt, die die Fakten der Datei enthält; bis es eine gibt, sagt es ihr Ordner: Wer eine zu sendende Datei verschiebt, macht sie nicht zu einer zu buchenden und umgekehrt, und sie behält ihr Unternehmen.
 
 Ein Unterordner mit dem Namen eines Unternehmens nennt das Unternehmen; für eine Datei im Ordner selbst ist es das Standardunternehmen der Person, die sie abgelegt hat. Eine Datei in einem Unterordner, der kein Unternehmen nennt, oder von einer Person ohne Standardunternehmen wandert nach `To Clarify` unter dem Ordner, mit einem Kommentar, der den Grund sagt, und wird nicht für ein anderes Unternehmen gesendet; auch eine Datei eines Unternehmens, das sie nicht auswertet, bekommt einen Kommentar. Die App legt die Ordner bei der Installation und mit einer Migration an und nimmt sie mit der App wieder weg, wenn sie leer sind.
 

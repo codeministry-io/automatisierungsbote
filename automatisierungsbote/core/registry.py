@@ -102,6 +102,10 @@ LINK_TYPES = frozenset({ParameterType.LINK, ParameterType.LINKS})
 """The types of a parameter whose values name documents."""
 
 
+COMPANIONS = ("digest", "kind", "problem")
+"""What the facts that go with the fact of a file end in, after the key of that fact and an underscore: the SHA-256 of
+its content, its kind, and why it is not known."""
+
 RESERVED_PARAMETERS = frozenset({"rule", "cross_check"})
 """The parameters of a rule that are the engine's: `rule` it passes to every action itself (`evaluation.with_rule`),
 and `cross_check` declares the rule a cross-check of a proposal (`rules.ModelStep.cross_check`); an action declares
@@ -495,8 +499,8 @@ class Parameter:
 
 	`rule_only=True` keeps the parameter to the rule: a person who changes a proposal cannot give it another value for
 	the one document, such as where something is sent. `untested=True`, for a parameter that names a fact, refuses a
-	rule whose conditions test that fact: a document whose fact is not known yet would then match no rule and be
-	nowhere, where it should be a proposal that says what is missing."""
+	rule whose conditions test that fact or one that goes with it (`COMPANIONS`): a document whose fact is not known yet
+	would then match no rule and be nowhere, where it should be a proposal that says what is missing."""
 
 	key: str
 	type: ParameterType

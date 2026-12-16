@@ -100,6 +100,7 @@ SENTENCES = {
 	"archive_several": "The archive holds several documents of this file, or it does not know the field of the search.",
 	"archive_other": "The archive answered with a document that does not carry the SHA-256 asked for; check the field of the search.",
 	"archive_no_pdf": "The archive has no PDF of this picture ({detail}).",
+	"archive_cut_short": "The PDF the archive handed out breaks off before its end. It is asked again by itself.",
 	"archive_unreadable": "The answer of the archive does not read.",
 	"archive_unreachable": "The archive does not answer. {detail} It is asked again by itself.",
 	"archive_refused": "The archive refused the question ({detail}); check its target and secret.",

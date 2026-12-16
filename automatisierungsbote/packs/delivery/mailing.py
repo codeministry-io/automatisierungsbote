@@ -241,6 +241,11 @@ def kind_of(content: bytes) -> Kind:
 	return next((kind for signature, kind in SIGNATURES if content.startswith(signature)), Kind.OTHER)
 
 
+def is_whole(content: bytes) -> bool:
+	"""Whether a PDF has its end: an answer that broke off without saying its length ends somewhere before it."""
+	return b"%%EOF" in content[-1024:]
+
+
 def source_of(content: bytes) -> str:
 	"""The source of a file: the SHA-256 of its original content."""
 	return hashlib.sha256(content).hexdigest()

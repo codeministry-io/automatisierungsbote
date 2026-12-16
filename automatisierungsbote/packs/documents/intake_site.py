@@ -8,7 +8,7 @@ arrived (`date_of`), and the sweep asks `missed` for the files of a company that
 from datetime import date, datetime
 from typing import Any
 
-from automatisierungsbote.packs.delivery import delivery_site
+from automatisierungsbote.packs.delivery import delivery_site, outgoing
 from automatisierungsbote.packs.documents import intake, pages
 
 FILE = "File"
@@ -161,12 +161,18 @@ def copy_of(document: Any) -> str | None:
 		.orderby(table.name)
 		.run(as_dict=True)
 	)
-	known = delivery_site.first_companies([row.name for row in earlier])
-	booked = [row for row in earlier if not known.get(row.name)]
+	names = [row.name for row in earlier] or [""]
+	known = delivery_site.first_companies(names)
+	decided = set(frappe.get_all(DECISION, {"subject_type": FILE, "subject": ["in", names]}, pluck="subject"))
+	booked = [
+		row
+		for row in earlier
+		if (known[row.name] is None if row.name in known else not outgoing.holds(row.folder))
+	]
 	for row in booked:
 		if row.folder == document.folder and not row.attached_to_doctype:
 			return row.name
-	return next((row.name for row in booked if row.name in known), None)
+	return next((row.name for row in booked if row.name in decided), None)
 
 
 def applies(document: Any) -> bool:

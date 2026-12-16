@@ -625,8 +625,12 @@ def _as(user: str) -> Iterator[None]:
 
 def _locked(decision: str):
 	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
-	handles decisions."""
+	handles decisions. Its document is locked before it, in the order of the engine's job, which holds the document while
+	it records a decision: two that lock in opposite orders would stop each other."""
 	access.only_reviewers()
+	subject = frappe.db.get_value(DECISION, decision, ["subject_type", "subject"])
+	if subject and subject[0] and frappe.db.exists("DocType", subject[0]):
+		frappe.db.get_value(subject[0], subject[1], "name", for_update=True)
 	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
 	return frappe.get_doc(DECISION, decision)
