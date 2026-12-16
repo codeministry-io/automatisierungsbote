@@ -600,6 +600,7 @@ class OptionsTest(RuleTestCase):
 			[
 				"bank.statement_inserted",
 				"bank.transaction_submitted",
+				"delivery.file_placed",
 				"documents.file_received",
 				"sales.invoice_submitted",
 			],

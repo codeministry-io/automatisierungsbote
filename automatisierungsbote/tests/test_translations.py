@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
 from automatisierungsbote.packs.delivery import mailing as delivery_mailing
+from automatisierungsbote.packs.delivery import outgoing as delivery_outgoing
 from automatisierungsbote.packs.delivery import sending as delivery_sending
 from automatisierungsbote.packs.documents import checks as documents_checks
 from automatisierungsbote.packs.documents import comparison as documents_comparison
@@ -212,7 +213,7 @@ class TranslationsTest(TestCase):
 		self.assertEqual(sorted({text.value for text in SETTINGS_TEXTS} - self.german.keys()), [])
 
 	def test_every_text_of_the_intake_of_documents(self):
-		self.assertEqual(sorted(set(intake.TEXTS) - self.german.keys()), [])
+		self.assertEqual(sorted(({*intake.TEXTS, *delivery_outgoing.TEXTS}) - self.german.keys()), [])
 		self.assertEqual(
 			[self.german[text] for text in (intake.INTAKE_NAME, intake.CLARIFY_NAME, intake.TITLE)],
 			["Belegeingang", "Zu klären", "Belege"],
@@ -331,6 +332,7 @@ class TranslationsTest(TestCase):
 			| presentation_texts()
 			| report_texts()
 			| set(intake.TEXTS)
+			| set(delivery_outgoing.TEXTS)
 		)
 		self.assertEqual(sorted(self.german.keys() - known), [])
 

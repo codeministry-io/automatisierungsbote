@@ -1,6 +1,93 @@
 {
 	"entries": [
 		{
+			"kind": "trigger",
+			"name": "delivery.file_placed",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Trigger",
+				"name": "delivery.file_placed",
+				"document_type": "File",
+				"event": "after_insert",
+				"applies": "applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": null,
+				"identity": null,
+				"pending": null,
+				"pending_fields": [],
+				"company_of": "company_of",
+				"date_of": "date_of",
+				"missed": "missed",
+				"reroute": null
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "delivery.file",
+			"pack": "delivery",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "delivery.file",
+				"triggers": [
+					"delivery.file_placed"
+				],
+				"facts": [
+					{
+						"type": "text",
+						"key": "delivery_file",
+						"label": "File to deliver",
+						"choices": [],
+						"document_type": "File",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "delivery_file_name",
+						"label": "File name of the file to deliver",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "delivery_company",
+						"label": "Company of the file to deliver",
+						"choices": [],
+						"document_type": "Company",
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "delivery_date",
+						"label": "Day the file to deliver was placed",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "delivery_kind",
+						"label": "Kind of the file to deliver: pdf, tiff, image or other",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "delivery_digest",
+						"label": "SHA-256 of the file to deliver",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide_file",
+				"observe": null,
+				"with_proposal": null
+			}
+		},
+		{
 			"kind": "action",
 			"name": "delivery.send_file",
 			"pack": "delivery",
