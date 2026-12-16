@@ -1,4 +1,4 @@
-<!-- translated from docs/en/delivery.md sha256 72ef3f42f6a589841c55fc284d2f810339c086cb0f2f1546c873505d94978528 -->
+<!-- translated from docs/en/delivery.md sha256 4d099db3e3e547c067a1c8dd6152b4792886042b2242ddabb0af5cae92f92318 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
@@ -59,5 +59,12 @@ Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nac
 - Der Server hat die Mail angenommen: Die Markierung sagt es, und die Entscheidung hält den Namen des Anhangs und die Message-ID fest.
 - Der Server hat sie abgelehnt, oder es kam keine Verbindung zustande: Nichts ist hinausgegangen, keine Markierung bleibt, und sie kann später gesendet werden.
 - Die Verbindung brach ab, nachdem die Mail übergeben war, oder der Worker starb: Sie kann angekommen sein. Die Markierung bleibt, und die Lieferung wird von da an mit dem Tag des Versuchs abgelehnt. Von selbst wird sie nie noch einmal gesendet.
+
+**Eine Person klärt eine Mail, deren Ausgang nicht bekannt ist.** Eine Viertelstunde nachdem eine solche Mail übergeben wurde, sagt es das Formular ihrer Entscheidung einem Prüfer und bietet unter Mail zwei Schaltflächen an, jede mit einem Grund (`deliveries.py`):
+
+- **Sie ist angekommen**: Die Markierung gilt von da an als gesendet, und die Lieferung wird als schon gesendet abgelehnt. Der Vorschlag selbst wird abgelehnt wie jeder andere.
+- **Sie ist nicht angekommen**: Die Markierung wird freigegeben. Gesendet wird dadurch nichts; die nächste Bestätigung des Vorschlags sendet die Mail noch einmal, und von zwei Workern wieder nur einer.
+
+Wer sie geklärt hat, wann und warum, bleibt in der Markierung erhalten, auch nachdem noch einmal gesendet wurde, und als Kommentar an der Entscheidung.
 
 Die Mail geht direkt über die Verbindung des E-Mail-Kontos und nicht über die Warteschlange von Frappe, weil diese den Empfänger im Klartext speichert und eine Mail, die sie aus den Augen verloren hat, von selbst noch einmal sendet. Eine Meldung des Mailservers wird auf ihre Art und ihren Code gekürzt, weil ein Server die Adresse wiederholt, die er ablehnt.

@@ -1938,3 +1938,11 @@ A mail cannot be taken back: ask the recipient to remove the file. The decision 
 Fact of the source,Fakt der Quelle
 "The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.","Der erste Tag, an dem etwas gesendet wird, als JJJJ-MM-TT; ohne ihn wird nichts gesendet."
 Not before,Nicht vor
+There is no mail of this decision whose end is not known.,"Zu dieser Entscheidung gibt es keine Mail, deren Ausgang nicht bekannt ist."
+This mail may still be on its way out; try again a quarter of an hour after it was sent.,Diese Mail kann noch unterwegs sein; versuchen Sie es eine Viertelstunde nach dem Senden noch einmal.
+The mail with {0} is kept as sent: {1},Die Mail mit {0} gilt als gesendet: {1}
+The mail with {0} did not arrive and is sent once more when this proposal is confirmed: {1},"Die Mail mit {0} ist nicht angekommen und wird noch einmal gesendet, wenn dieser Vorschlag bestätigt wird: {1}"
+"Give a reason, such as how you know whether the mail arrived.","Geben Sie einen Grund an, etwa woher Sie wissen, ob die Mail angekommen ist."
+It Arrived,Sie ist angekommen
+It Did Not Arrive,Sie ist nicht angekommen
+"The mail with {0} was handed over on {1}, and it is not known whether it arrived. Check at the recipient.","Die Mail mit {0} wurde am {1} übergeben, und ob sie angekommen ist, ist nicht bekannt. Prüfen Sie es beim Empfänger."

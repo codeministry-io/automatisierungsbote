@@ -13,10 +13,11 @@ import re
 import smtplib
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formatdate
 from enum import StrEnum
+from typing import Any
 
 from automatisierungsbote.core.display import ProposalView, Sentence
 from automatisierungsbote.core.registry import Parameter, ParameterType
@@ -101,6 +102,23 @@ UNDO_REFUSED = (
 	"A mail cannot be taken back: ask the recipient to remove the file. The decision stays executed."
 )
 
+SENDING, SENT, RELEASED = "sending", "sent", "released"
+STATES = (SENDING, SENT, RELEASED)
+"""How far a delivery came: handed over with an end that is not known, taken by the server or said to have arrived by a
+person, or released by a person, so that the next confirmation sends it once more."""
+SETTLE_AFTER = timedelta(minutes=15)
+"""How long after a mail was handed over a person may settle it: until then a worker may still wait for the server."""
+SETTLE_PROBLEMS = {
+	"settled_already": "There is no mail of this decision whose end is not known.",
+	"still_sending": "This mail may still be on its way out; try again a quarter of an hour after it was sent.",
+}
+
+KEPT_AS_SENT = "The mail with {0} is kept as sent: {1}"
+MAY_BE_SENT_AGAIN = (
+	"The mail with {0} did not arrive and is sent once more when this proposal is confirmed: {1}"
+)
+REASON_MISSING = "Give a reason, such as how you know whether the mail arrived."
+
 TEXTS = (
 	TITLE,
 	SUMMARY,
@@ -121,11 +139,12 @@ TEXTS = (
 	SENT_BEFORE,
 	UNSETTLED,
 	UNDO_REFUSED,
+	*SETTLE_PROBLEMS.values(),
+	KEPT_AS_SENT,
+	MAY_BE_SENT_AGAIN,
+	REASON_MISSING,
 )
 """Every English text of the action, for the test of the translations."""
-
-SENDING, SENT = "sending", "sent"
-STATES = (SENDING, SENT)
 
 
 class Kind(StrEnum):
@@ -300,15 +319,42 @@ def mark(state: str, *, target: str, file: str, source: str, rule_key: str) -> s
 	return json.dumps({"state": state, "target": target, "file": file, "source": source, "rule": rule_key})
 
 
-def read_mark(text: object) -> dict[str, str]:
-	"""A mark as written; one that does not read is taken as a delivery whose end is not known, never as none."""
+def read_mark(text: object) -> dict[str, Any]:
+	"""A mark as written, with what persons settled about it; one that does not read is taken as a delivery whose end is
+	not known, never as none."""
 	try:
 		found = json.loads(text) if isinstance(text, str) else None
 	except ValueError:
 		found = None
 	if not isinstance(found, dict) or found.get("state") not in STATES:
-		return {"state": SENDING}
-	return {key: str(value) for key, value in found.items()}
+		return {"state": SENDING, "settled": []}
+	settled = found.pop("settled", None)
+	return {key: str(value) for key, value in found.items()} | {
+		"settled": settled if isinstance(settled, list) else []
+	}
+
+
+def follow(earlier: object, text: str) -> str:
+	"""A new mark in place of an earlier one, which keeps what persons settled about it."""
+	return json.dumps(read_mark(text) | {"settled": read_mark(earlier)["settled"]})
+
+
+def settle_problem(text: object, handed_over: datetime | None, now: datetime) -> str | None:
+	"""Why a person cannot settle a delivery, one of `SETTLE_PROBLEMS`, or None when they can."""
+	if text is None or read_mark(text)["state"] != SENDING:
+		return "settled_already"
+	if handed_over is not None and now - handed_over < SETTLE_AFTER:
+		return "still_sending"
+	return None
+
+
+def settle(text: str, arrived: bool, *, by: str, at: str, reason: str) -> str:
+	"""The mark after a person said that the mail arrived, or released it, with who, when and why. Neither sends."""
+	found = read_mark(text)
+	if found["state"] != SENDING:
+		raise ValueError("only a delivery whose end is not known can be settled")
+	entry = {"arrived": arrived, "by": by, "at": at, "reason": reason}
+	return json.dumps(found | {"state": SENT if arrived else RELEASED, "settled": [*found["settled"], entry]})
 
 
 def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:

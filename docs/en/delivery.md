@@ -59,4 +59,11 @@ Only a PDF or a TIFF is sent, judged by the content and not by the name, and alw
 - The server refused it, or no connection was made: nothing left, no mark stays, and it can be sent later.
 - The connection broke after the mail was handed over, or the worker died: it may have arrived. The mark stays, and the delivery is refused from then on, with the day of the attempt. It is never sent again by itself.
 
+**A person settles a mail whose end is not known.** A quarter of an hour after such a mail was handed over, the form of its decision says so to a reviewer and offers two buttons under Mail, each with a reason (`deliveries.py`):
+
+- **It Arrived**: the mark counts as sent from then on, and the delivery is refused as sent already. The proposal itself is rejected as any other.
+- **It Did Not Arrive**: the mark is released. Nothing is sent by that; the next confirmation of the proposal sends the mail once more, and of two workers again only one.
+
+Who settled it, when and why is kept in the mark, also after it was sent again, and as a comment on the decision.
+
 The mail goes straight over the connection of the email account and not through Frappe's queue, because the queue keeps the recipient in clear text and sends a mail again by itself that it lost sight of. A message of the mail server is reduced to its kind and its code, since a server repeats the address it refuses.
