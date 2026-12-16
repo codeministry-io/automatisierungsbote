@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 192c8fe05503cba98dbb18dbccf85e1e6f093f124721d583e3b8f6f88f617494 -->
+<!-- translated from docs/en/accounting.md sha256 1e565bb6bf3ed8223094b771ae3765d372c664c93fbd18bf0fbfe97823004718 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -307,7 +307,7 @@ Ein Fakt, dessen Feld leer ist, fehlt und ist damit unbekannt. Der Transport sch
 
 ### Ausgangsrechnungen
 
-Das Paket erklärt einen Auslöser auf das Einreichen einer Ausgangsrechnung (Sales Invoice), `sales.invoice_submitted` (`sales.py`, auf der Site gelesen von `sales_site.py`); er bucht nichts und hat keine eigene Aktion, damit eine Regel auf ihm zum Beispiel die Rechnung mit dem [Paket Lieferung](delivery.md#senden-per-mail) mailen kann. Auch eine Gutschrift ist ein Fall; ein Entwurf und eine stornierte Rechnung sind keiner.
+Das Paket erklärt einen Auslöser auf das Einreichen einer Ausgangsrechnung (Sales Invoice), `sales.invoice_submitted` (`sales.py`, auf der Site gelesen von `sales_site.py`); er bucht nichts und hat keine eigene Aktion, damit eine Regel auf ihm zum Beispiel die Rechnung mit dem [Paket Lieferung](delivery.md#senden-per-mail) mailen kann. Auch eine Gutschrift ist ein Fall; ein Entwurf und eine stornierte Rechnung sind keiner. Eine Rechnung ist nur ein Fall, solange eine freigegebene Regel ihres Unternehmens auf dem Auslöser nicht aus ist; ein Unternehmen ohne eine solche Regel hat keine Entscheidungen über seine Rechnungen.
 
 Der Faktenlieferant `sales.invoice` gibt:
 
@@ -319,9 +319,11 @@ Der Faktenlieferant `sales.invoice` gibt:
 | `sales_invoice_date` | Datum | ihr Buchungsdatum |
 | `sales_invoice_is_return` | ja oder nein | ob sie eine Gutschrift ist |
 | `sales_invoice_pdfs` | Zahl | wie viele PDF-Dateien an ihr hängen |
-| `sales_invoice_file` | Text, eine Datei (File) | das angehängte PDF, nur wenn es genau eines ist |
+| `sales_invoice_file` | Text, eine Datei (File) | das PDF, das die Site beim Einreichen aus der Rechnung erzeugt hat |
+| `sales_invoice_file_kind`, `sales_invoice_file_digest` | Code | was dieses PDF nach seinem Inhalt ist, und sein SHA-256 |
+| `sales_invoice_file_problem` | Code | warum dieses PDF nicht bekannt ist: `file_missing`, `file_several` oder `file_unidentified` |
 
-Die App druckt keine Rechnung: Sie sendet die Datei, die die Site angehängt hat, damit der Empfänger die bekommt, die in den Büchern liegt. Wird sie erst nach dem Einreichen angehängt, ist die Datei zunächst unbekannt, der Fall ist ein offener Vorschlag, und der Nachlauf nimmt ihn auf, sobald die Datei da ist ([Zweiter Blick auf offene Entscheidungen](engine.md#zweiter-blick-auf-offene-entscheidungen)). Bei mehreren PDF-Dateien sagt niemand, welche die Rechnung ist, also bleibt die Datei unbekannt, und eine Person entscheidet. Wird eine Rechnung nach dem Senden storniert, ändert das beim Empfänger nichts; von selbst wird dann nichts gesendet.
+Die App druckt keine Rechnung: Sie sendet die Datei, die die Site angehängt hat, damit der Empfänger die bekommt, die in den Büchern liegt. Erkannt wird diese Datei an ihrem Namen, dem der Rechnung, mit sechs Stellen des Inhalts dahinter, wo der Name vergeben war, und an ihrem Ordner, `Home/Sales Invoice` oder darunter. Jedes andere PDF ist nicht die Rechnung: eines, das eine Person angehängt hat, und das, das eine berichtigte Rechnung von der stornierten mitbringt. Eine Site, die die Dateien anders benennt, bekommt für jede Rechnung einen Vorschlag und sendet keine. Wird die Datei erst nach dem Einreichen angehängt, ist sie zunächst unbekannt, der Fall ist ein offener Vorschlag, und der Nachlauf nimmt ihn auf, sobald die Datei da ist ([Zweiter Blick auf offene Entscheidungen](engine.md#zweiter-blick-auf-offene-entscheidungen)). Bei mehreren, die es sein könnten, sagt niemand, welche es ist, also bleibt die Datei unbekannt, und eine Person entscheidet. Lassen Sie die Regel `sales_invoice` oder den Tag prüfen, nie die Datei: Dann sagt der Vorschlag, was fehlt. Wird eine Rechnung nach dem Senden storniert, ändert das beim Empfänger nichts; von selbst wird dann nichts gesendet.
 
 Die Auswertung wird für die Zeit nach dem Festschreiben des Einreichens eingeplant, ein PDF, das dieselbe Anfrage anhängt, ist also da, gleich welcher Hook zuerst läuft. Eines, das später angehängt wird, von einem Job oder einer Person, lässt den offenen Fall sofort erneut auswerten (`sales_site.on_file_inserted`, `engine.look_again`); fällt das zwischen das Lesen einer Auswertung und ihr Festschreiben, findet es der Durchlauf bei einem seiner nächsten Läufe. Nachdem die Rechnung gesendet wurde, ändert ein neu angehängtes PDF nichts. Ein Fall, der nach den 60 Tagen des Durchlaufs noch offen ist, bleibt offen und wird vom Zustand der Engine gezählt (`left_for_person`).
 

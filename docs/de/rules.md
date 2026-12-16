@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 cbd5fa6517db1442b66e7ff608e591c3db66ec1e9b3faecdb78a472a59eb17af -->
+<!-- translated from docs/en/rules.md sha256 7fe508331b2e76a31ef7c46973fa5f6dfe440ddb5dbf4ad32aaf6c6c786bebfa -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -171,3 +171,5 @@ Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatische
 Die Parameter können als Argumente übergeben werden. Das Urteil nennt für jede nicht erfüllte Bedingung einen Grund, mit den Zahlen, auf denen es beruht.
 
 Eine Aktion, die nichts bucht (`Action.posts=False`), etwa eine, die eine Datei an ein anderes System übergibt, wird nie verglichen: Es gibt keine Buchung, mit der die Arbeit eines Menschen übereinstimmen könnte, also könnte eine Regel mit ihr die Schwelle nie bestehen. Ihr Wechsel vom Schatten- in den automatischen Modus fragt die Schwelle deshalb nicht; der Verwalter nimmt ihn weiter vor, mit Grund, und die Regel handelt nur automatisch, solange das Unternehmen es erlaubt (Automatische Ausführung erlauben), wie jede Regel. Modus ändern sagt das unter der Auswahl. Eine Aktion bucht, solange sie nichts anderes sagt; von den Paketen der App bucht nur die Aktion des [Pakets Lieferung](delivery.md) nichts.
+
+Zwei Erklärungen eines Parameters schützen eine solche Aktion. `Parameter.rule_only` behält seinen Wert der Regel vor: Ändern an einer Entscheidung kann ihn nicht für ein einzelnes Dokument ersetzen, und der Server lehnt es ab. `Parameter.untested`, für einen Parameter, der einen Fakt nennt, lehnt eine Regel ab, deren Bedingungen diesen Fakt prüfen, weil ein Dokument ohne ihn auf keine Regel passte und niemand es sähe; mit einer anderen Bedingung sagt der Vorschlag, was fehlt.

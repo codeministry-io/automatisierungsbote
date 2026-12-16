@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 59ef7ddb6cf36201c57ae1b42c9203ddac2e6bcb4e0a1592a360c3d5dd2e2cd9 -->
+<!-- translated from docs/en/engine.md sha256 fbfa345e70f5f2eeec7651bf487f2b8dc85de57f4a74df9b55c146dc6043f256 -->
 # Engine
 
 [English](../en/engine.md)
@@ -119,6 +119,18 @@ Die Sache einer Entscheidung ist der Teil ihrer kanonischen Form, nach dem eine 
 Nicht dazu gehören das Format, das Dokument, die Generation, die Fakten und vom Modellschritt das Modell, die gesendeten Fakten, die Frage, die Lesungen, die Rohantwort und die Dauer. Fakten, die sich ändern, ohne das Ergebnis zu ändern, sind also keine Änderung, und Beträge werden genau in ihrer kanonischen Form verglichen (`7.50` und `7.5` sind dasselbe). Eine gespeicherte Entscheidung, deren kanonische Form sich nicht lesen lässt, bleibt, wie sie ist.
 
 Eine neue Generation folgt ganz den Regeln einer ersten Auswertung: dem Modus der Regel, Automatische Ausführung erlauben des Unternehmens, jeder Prüfung, der Sperrliste und der Betragsgrenze. In Automatisch wird ein sicherer Fall von der Auswertung des Durchlaufs als handelnder Benutzer ausgeführt, und für ein Dokument mit einer ausgeführten, nicht rückgängig gemachten Entscheidung wird nichts ausgeführt. Die Entscheidung davor bleibt, wie sie war, und wird als ersetzt gezeigt; einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern, und die Meldung nennt die neuere Entscheidung. Zwei Worker, die im selben Moment durchgehen, halten höchstens eine neue Generation fest: Der zweite überspringt, was der erste hält, und der eindeutige Index des Entscheidungsprotokolls lehnt eine zweite Entscheidung derselben Generation ab. Ein Fehler bei einem Dokument wird wie eine fehlgeschlagene Auswertung protokolliert, mit seinem Eintrag im Error Log, und der Durchlauf macht mit den anderen weiter.
+
+Manche offenen Entscheidungen bleiben in Ruhe, weil ein erneuter Blick nichts ändert. Das sagt eine Prüfung (`Check`, `core/registry.py`): `final` nennt ihre Gründe, nach denen sich von selbst nichts ändert, etwa ein zu altes Dokument, und `waits` den Grund, dessen Detail der Tag (`JJJJ-MM-TT`) ist, vor dem sich nichts ändert. Eine Entscheidung mit einer gescheiterten Prüfung der ersten Art sieht der Durchlauf nie an, und der Zustand zählt sie (`final_by_check`); eine Person kann sie jederzeit erneut auswerten lassen. Eine der zweiten Art wird ab ihrem Tag angesehen, 60 Tage lang, gleich wie alt das Dokument dann ist.
+
+Ein Durchlauf beginnt nach 90 Sekunden (`SWEEP_SECONDS`) keinen zweiten Blick mehr, über alle Unternehmen zusammen, weil eine Prüfung auf ein anderes System warten kann und der Job des Durchlaufs nach 300 Sekunden beendet wird. Was jeder Blick ergab, wird festgeschrieben, bevor der nächste beginnt; ein beendeter Durchlauf verliert davon nichts, und der nächste macht dort weiter.
+
+`engine.look_again(subject_type, subject)` plant die nächste Auswertung eines Dokuments ein, dessen neueste Entscheidung offen ist, für ein Paket, das eine Änderung gesehen hat.
+
+### Wenn eine Aktion nicht beginnen kann oder nicht darf
+
+Eine Aktion sagt in Worten, dass sie nichts getan hat (`core/refusal.py`). `ActionRefused` ist eine Ablehnung: für eine Person, die bestätigt, eine Meldung, für die Engine der Grund `execution_failed`, der nie erneut versucht wird. `ActionUnavailable` sagt, dass nicht erreichbar war, was die Aktion braucht, und dass nichts die Site verlassen hat. Der Vorschlag nennt dann `execution_waiting` mit seinem Versuch, und der Durchlauf versucht es nach 15, 30, 60, 120 und 240 Minuten erneut; nach dem sechsten Versuch nennt er `execution_exhausted` und wartet auf eine Person. Der zweite Blick lässt beide in Ruhe, und der Zustand zählt sie (`waiting_to_execute`, `execution_given_up`).
+
+Eine Aktion, die sich nicht zurücknehmen lässt, erklärt `fresh_facts=True`. Unmittelbar bevor sie ausgeführt wird, von der Engine oder von einer Person, wird das Dokument erneut gelesen und gesperrt (`fresh.py`): Sein Auslöser muss es noch nehmen, und jeder Fakt seiner Anbieter muss der sein, auf dem die Entscheidung beruht. Sonst geschieht nichts. Die Engine hält den Grund `facts_changed` fest und sieht erneut hin; eine Person liest, was sich geändert hat.
 
 ### Wenn der Anbieter des Modells nicht erreichbar ist
 

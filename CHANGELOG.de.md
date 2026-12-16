@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 a8df2939b5d9c1664a41776020d47a3c39367a58365cac80a346b64d0750feec -->
+<!-- translated from CHANGELOG.md sha256 fbecaff13407d6dc72f310a2f0fe56aaa7743b1377aa278382db021ed5f7029a -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -21,9 +21,17 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Der Ordner Ausgehende Belege mit einem Auslöser des Pakets Lieferung auf eine darin abgelegte Datei (`delivery.file_placed`): Ein Beleg, der gebucht und gesendet wird, liegt darin und im Eingang und ist je ein Fall, weil zwei Regeln, die auf dasselbe Dokument passen, nur vorschlagen. Eine Datei darin gilt nie als Original einer Datei im Eingang ([Paket Lieferung](docs/de/delivery.md#ausgehende-belege)).
 - Datei per Mail senden kann ein Archiv fragen, ob eine Datei fällig ist, nach ihrem SHA-256 und dem Zeitpunkt, zu dem das Archiv sie aufgenommen hat, und das PDF senden, das das Archiv aus einem Bild gemacht hat. Ein Archiv, das nicht antwortet, lässt den Fall offen und wird von selbst erneut gefragt; ein Dokument, das es nicht kennt, ist ein eigener Grund ([Paket Lieferung](docs/de/delivery.md#ein-archiv-fragen)).
 - Ein PDF, das an eine eingereichte Ausgangsrechnung angehängt wird, lässt den offenen Fall der Rechnung sofort erneut auswerten, nicht erst mit dem nächsten Durchlauf ([Paket Buchhaltung](docs/de/accounting.md#ausgangsrechnungen)).
+- Für eine Aktion, die sich nicht zurücknehmen lässt, werden die Fakten ihres Dokuments unmittelbar vor dem Ausführen noch einmal gefragt (`Action.fresh_facts`), damit eine stornierte Rechnung oder eine andere Datei nicht auf einen alten Vorschlag hin gesendet wird ([Engine](docs/de/engine.md#wenn-eine-aktion-nicht-beginnen-kann-oder-nicht-darf)).
+- Eine Aktion, die nicht begann, weil nicht erreichbar war, was sie braucht, wird bis zu fünfmal mit wachsender Pause erneut versucht (`core/refusal.py`).
+- Eine Prüfung kann Gründe nennen, nach denen sich von selbst nichts ändert, und einen Tag, vor dem es das nicht tut (`Check.final`, `Check.waits`); der Durchlauf lässt solche Entscheidungen in Ruhe und nimmt die zweite Art an ihrem Tag auf.
+- Ein Parameter kann der Regel allein gehören (`Parameter.rule_only`) und seinen Fakt als Bedingung ausschließen (`Parameter.untested`); ein Auslöser kann seine Dokumente nur dort zu Fällen machen, wo eine Regel sie will (`Trigger.only_with_rule`).
+- Dateien werden nur von einer Site per Mail gesendet, deren Konfiguration sie selbst unter `automatisierungsbote_mail_site` nennt, über eine Verbindung, deren Zertifikat geprüft wird ([Paket Lieferung](docs/de/delivery.md#senden-per-mail)).
 
 ### Geändert
 
+- Ändern an einem Vorschlag von Datei per HTTP senden nimmt kein anderes Ziel, keine andere Datei und keinen anderen Pfad mehr an; die setzt nur die Regel.
+- Ein Lieferziel mit dem Transport HTTP ohne Basis-URL lehnt der Server ab, auch über die API und einen Import.
+- Der Durchlauf beginnt nach 90 Sekunden keinen zweiten Blick mehr und schreibt fest, was jeder Blick ergab ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
 - Eine Datei im Eingang, deren Inhalt schon an einer eingereichten Eingangsrechnung oder einem eingereichten Buchungssatz der Firma hängt, etwa ein Beleg, den eine Person von Hand gebucht hat, wird abgelegt, was sie auch liest, und nie als zweite Rechnung entworfen; der Kommentar nennt den gebuchten Beleg, ein Entwurf oder ein stornierter Beleg zählt nicht. Die Prüfung der Währung sperrt einen Entwurf in anderer Währung weiter ([Paket Belege](docs/de/documents.md#fakten-des-belegs)).
 - Eine Datei im Eingang, die eine frühere Datei desselben Inhalts kopiert, im selben Ordner oder schon mit einer Entscheidung, ist kein eigener Fall: Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook tut, entsteht ein Fall und nicht zwei. Die Kopie bekommt einen Kommentar, der die frühere Datei nennt ([Paket Belege](docs/de/documents.md#welche-datei-ein-fall-ist)).
 

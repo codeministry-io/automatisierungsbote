@@ -20,9 +20,17 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The folder Outgoing Documents with a trigger of the delivery pack on a file placed in it (`delivery.file_placed`): a document that is booked and sent lies in it and in the intake, and is one case of each, because two rules that match the same document only propose. A file in it is never taken for the original of one in the intake ([Delivery pack](docs/en/delivery.md#outgoing-documents)).
 - Send File by Mail may ask an archive whether a file is due, by its SHA-256 and the moment the archive took it in, and send the PDF the archive made of a picture. An archive that does not answer leaves the case open and is asked again by itself; a document it does not know is a reason of its own ([Delivery pack](docs/en/delivery.md#asking-an-archive)).
 - A PDF attached to a submitted Sales Invoice has the open case of the invoice evaluated again at once, not only with the next sweep ([Accounting pack](docs/en/accounting.md#sales-invoices)).
+- An action that cannot be taken back has the facts of its document asked once more right before it is carried out (`Action.fresh_facts`), so a cancelled invoice or another file is not sent on an old proposal ([Engine](docs/en/engine.md#when-an-action-cannot-begin-or-must-not)).
+- An action that did not begin because what it needs could not be reached is tried again up to five times, with a growing wait (`core/refusal.py`).
+- A check may name reasons after which nothing changes by itself and a day before which nothing does (`Check.final`, `Check.waits`); the sweep leaves such decisions alone, and takes the second kind up on its day.
+- A parameter may be the rule's alone (`Parameter.rule_only`) and keep its fact from being a condition (`Parameter.untested`); a trigger may make its documents cases only where a rule wants them (`Trigger.only_with_rule`).
+- Files are sent by mail only from a site whose configuration names itself under `automatisierungsbote_mail_site`, over a connection whose certificate is checked ([Delivery pack](docs/en/delivery.md#sending-by-mail)).
 
 ### Changed
 
+- Change on a proposal of Send File via HTTP no longer takes another target, file or path; only the rule sets them.
+- A delivery target of the transport HTTP without a base URL is refused by the server, also through the API and an import.
+- The sweep begins no second look after 90 seconds and commits what each look came to ([Engine](docs/en/engine.md#second-look-at-open-decisions)).
 - A file in the intake whose content is attached to a posted Purchase Invoice or Journal Entry of the company already, such as a receipt a person booked by hand, is filed away whatever it reads and never drafted as a second invoice; the comment names the posted document, and a draft or a cancelled document does not count. The check of the currency still blocks a draft in another currency ([Documents pack](docs/en/documents.md#facts-of-the-document)).
 - A file in the intake that copies an earlier file of the same content, in the same folder or with a decision already, is no case of its own: sending one document twice, as a webhook that fires again does, makes one case and not two. The copy gets a comment that names the earlier file ([Documents pack](docs/en/documents.md#which-file-is-a-case)).
 

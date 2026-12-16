@@ -1,4 +1,4 @@
-<!-- translated from docs/en/delivery.md sha256 364b7394126bb4ebed2842a332dd386d22f7ec1f35f97ae840a23d8e075dbf09 -->
+<!-- translated from docs/en/delivery.md sha256 1ac50a14eb0525328169e8fad16e768607921a71b3a10b3703f7eb80b86c85e3 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
@@ -50,15 +50,30 @@ Auch `delivery.send_mail` erklärt `posts=False` und `compared=False`. Ihre Para
 | `source_fact` | Text, eine Zeile | der Fakt, der nennt, was geliefert wird, etwa die Rechnung, zu der eine Datei gehört; ohne ihn ist der Inhalt der Datei die Quelle |
 | `not_before` | Text, `JJJJ-MM-TT` | der erste Tag, an dem etwas gesendet wird; ohne einen lesbaren Tag ist der Vorschlag nie sicher |
 
-Die Vorschau nennt das Ziel, die Datei, die Quelle und den ersten Tag, nie den Empfänger, und die Prüfung `delivery.mail_complete` (Was wohin gemailt wird, ist bekannt) scheitert mit dem Ersten, was fehlt.
+Jeder Parameter gehört allein der Regel: Wer einen Vorschlag prüft, bestätigt ihn oder lehnt ihn ab und kann nicht ändern, wohin, wann oder als was gesendet wird. Keine Bedingung der Regel darf den Fakt der Datei prüfen ([Regelmodell](rules.md#trefferquoten-schwelle)).
+
+Zum Fakt der Datei gehören zwei weitere desselben Namens: `<Fakt>_digest`, ihr SHA-256, und `<Fakt>_kind`; `<Fakt>_problem` kann sagen, warum die Datei nicht bekannt ist. Die Vorschau nennt das Ziel, die Datei, ihren SHA-256, die Quelle und den ersten Tag, nie den Empfänger. Vier Prüfungen sagen in jedem Modus, auch im Schatten, was das Senden verhindern würde:
+
+| Prüfung | Scheitert, wenn |
+|---|---|
+| `delivery.mail_complete` | in der Regel oder den Fakten etwas fehlt oder die Datei von einer Art ist, die nie gesendet wird |
+| `delivery.started` | der erste Tag noch nicht gekommen ist; der Fall wird an diesem Tag von selbst aufgenommen |
+| `delivery.ready` | das Ziel, sein Konto oder sein Empfänger nicht verwendbar ist, das Konto weder SSL noch STARTTLS nutzt, die Site nicht sendet oder die Quelle schon an die Adresse gesendet wurde |
+| `delivery.archived` | das Archiv der Regel es sagt ([Ein Archiv fragen](#ein-archiv-fragen)) |
+
+**Welche Site sendet.** Eine Site sendet Dateien nur dann per Mail, wenn ihre Konfiguration sie selbst nennt: `bench --site <Site> set-config automatisierungsbote_mail_site <Site>`. Der Schlüssel liegt neben der Datenbank, sodass die Daten, in eine andere Site zurückgespielt, dort nicht senden. Eine vollständige Kopie einer Site unter demselben Namen samt Konfiguration wird nicht erkannt: Nehmen Sie den Schlüssel dort heraus. `mute_emails` wird ebenfalls beachtet.
+
+**Die Verbindung.** Die Mail geht über SSL oder STARTTLS, und das Zertifikat des Servers wird gegen die Zertifizierungsstellen des Systems geprüft. Die Verbindung von Frappe prüft es nicht, deshalb öffnet das Paket eine eigene mit Server und Anmeldung des Kontos.
+
+**Unmittelbar vor dem Senden** werden Dokument und Datei erneut gelesen ([Engine](engine.md#wenn-eine-aktion-nicht-beginnen-kann-oder-nicht-darf)). Eine stornierte Rechnung, eine fehlende Datei, eine andere Datei oder anderer Inhalt wird abgelehnt. Ein nicht erreichbarer Mailserver wird bis zu fünfmal erneut versucht, nur solange nichts übergeben wurde.
 
 Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nach dem Namen, und immer unverändert; jede andere Datei wird abgelehnt, und nichts wird umgewandelt. Für ein Bild kann stattdessen das PDF gesendet werden, das ein Archiv daraus gemacht hat ([Ein Archiv fragen](#ein-archiv-fragen)). Die Mail hat einen Empfänger und einen Anhang, dessen Name die Quelle trägt: den Namen des Dokuments oder die ersten 16 Stellen des SHA-256 der Datei.
 
 **Eine Quelle erreicht eine Adresse einmal.** Der Schlüssel einer Lieferung ist der SHA-256 aus Adresse und Quelle. Er folgt weder den gesendeten Bytes, sodass eine neu gedruckte Rechnung dieselbe Lieferung ist, noch der Regel oder dem Lieferziel, sodass eine andere Regel oder ein neu angelegtes Ziel nicht ein zweites Mal sendet. Bevor die Mail übergeben wird, wird eine Markierung mit diesem Schlüssel über eine eigene Datenbankverbindung geschrieben und sofort festgeschrieben; ihr Name ist der Primärschlüssel ihrer Tabelle, sodass von zwei Workern nur einer sendet. Die Markierung ist ein Kommentar (Comment), der auf den DocType der Lieferziele verweist und Zustand, Ziel, Datei, Quelle und Regel enthält, aber keine Adresse. Wird die App entfernt, verschwinden die Markierungen.
 
 - Der Server hat die Mail angenommen: Die Markierung sagt es, und die Entscheidung hält den Namen des Anhangs und die Message-ID fest.
-- Der Server hat sie abgelehnt, oder es kam keine Verbindung zustande: Nichts ist hinausgegangen, keine Markierung bleibt, und sie kann später gesendet werden.
-- Die Verbindung brach ab, nachdem die Mail übergeben war, oder der Worker starb: Sie kann angekommen sein. Die Markierung bleibt, und die Lieferung wird von da an mit dem Tag des Versuchs abgelehnt. Von selbst wird sie nie noch einmal gesendet.
+- Der Server hat sie abgelehnt, nach dem Senden der Nachricht mit einem Code von 400 bis 599, oder es kam keine Verbindung zustande: Nichts ist hinausgegangen, keine Markierung bleibt, und sie kann später gesendet werden.
+- Die Verbindung brach ab, nachdem die Mail übergeben war, die Antwort war weder ein Ja noch eine klare Ablehnung, oder der Worker starb: Sie kann angekommen sein. Die Markierung bleibt, und die Lieferung wird von da an mit dem Tag des Versuchs abgelehnt. Von selbst wird sie nie noch einmal gesendet.
 
 **Eine Person klärt eine Mail, deren Ausgang nicht bekannt ist.** Eine Viertelstunde nachdem eine solche Mail übergeben wurde, sagt es das Formular ihrer Entscheidung einem Prüfer und bietet unter Mail zwei Schaltflächen an, jede mit einem Grund (`deliveries.py`):
 
@@ -73,7 +88,7 @@ Die Mail geht direkt über die Verbindung des E-Mail-Kontos und nicht über die 
 
 ## Ein Archiv fragen
 
-Eine Datei kann lange nach ihrem Eingang auf die Site kommen, etwa wenn eine Site neu gefüllt wird; der Tag, an dem sie hier ankam, sagt deshalb nicht, ob sie noch zu senden ist. Eine Regel mit `delivery.send_mail` kann ein Archiv nennen, das nach dem Dokument mit dem SHA-256 der Datei gefragt wird und danach, wann es dieses aufgenommen hat (`archive.py`). Die Regel braucht den Fakt `delivery_digest`, ist also eine auf den Ordner der [ausgehenden Belege](#ausgehende-belege).
+Eine Datei kann lange nach ihrem Eingang auf die Site kommen, etwa wenn eine Site neu gefüllt wird; der Tag, an dem sie hier ankam, sagt deshalb nicht, ob sie noch zu senden ist. Eine Regel mit `delivery.send_mail` kann ein Archiv nennen, das nach dem Dokument mit dem SHA-256 der Datei gefragt wird und danach, wann es dieses aufgenommen hat (`archive.py`).
 
 | Parameter | Typ | Bedeutung |
 |---|---|---|
@@ -85,22 +100,26 @@ Eine Datei kann lange nach ihrem Eingang auf die Site kommen, etwa wenn eine Sit
 | `archive_left_out` | Zeilen | der SHA-256 jeder Datei, die nie gesendet wird |
 | `archive_taken_in` | Zeilen | der SHA-256 jeder Datei, die gesendet wird, obwohl das Archiv sie vorher aufgenommen hat |
 
-Die Antwort wird als JSON gelesen: `count` und in `results` ein Dokument mit `id` und `added`. Die Prüfung `delivery.archived` fragt bei jeder Auswertung des Falls, liest nur, folgt keiner Weiterleitung und wartet höchstens 5 Sekunden auf die Verbindung und 20 auf die Antwort. Ihre Gründe sind danach getrennt, was aus dem Fall wird:
+Die Antwort wird als JSON gelesen: `count` und in `results` ein Dokument mit `id` und `added`, das den SHA-256 in einem seiner Werte trägt. Ein Archiv, das das Feld der Suche nicht kennt, antwortet mit irgendeinem Dokument; dem wird nicht geglaubt. Die Prüfung `delivery.archived` fragt bei jeder Auswertung des Falls, liest nur, folgt keiner Weiterleitung und wartet höchstens 5 Sekunden auf die Verbindung und 20 auf die Antwort, die 8 MB groß sein darf. Ein Archiv, das zwei Fragen eines Jobs nicht beantwortet hat, wird in ihm nicht mehr gefragt. Ihre Gründe sind danach getrennt, was aus dem Fall wird:
 
 | Grund | Was er bedeutet | Was geschieht |
 |---|---|---|
 | `archive_unreachable` | keine Antwort, oder 408, 425, 429 oder 5xx | vergeht von selbst: Der Fall bleibt ein offener Vorschlag, und der [Durchlauf](engine.md#der-durchlauf) fragt erneut |
-| `archive_none`, `archive_several` | das Archiv hat kein Dokument zu der Datei oder mehr als eines | eine Person sieht im Archiv nach |
+| `archive_none`, `archive_several` | das Archiv hat kein Dokument zu der Datei oder mehr als eines | auch dann wird erneut gefragt, weil das Dokument noch kommen kann; nach 60 Tagen sieht eine Person nach |
+| `archive_other` | das Dokument der Antwort trägt den SHA-256 nicht | eine Person berichtigt das Feld der Suche |
+| `archive_no_pdf` | es gibt kein PDF eines Bildes heraus | eine Person sieht im Archiv nach |
 | `archive_refused`, `archive_unreadable`, `archive_target_unusable` | es hat die Anfrage abgelehnt, seine Antwort lässt sich nicht lesen, oder das Ziel ist nicht verwendbar | eine Person berichtigt das Ziel oder die Regel |
-| `archive_not_due`, `archive_left_out` | vor dem Zeitpunkt aufgenommen oder von der Regel ausgelassen | es wird nicht gesendet |
+| `archive_not_due`, `archive_left_out` | vor dem Zeitpunkt aufgenommen oder von der Regel ausgelassen | es wird nicht gesendet und nicht erneut angesehen; um es trotzdem zu senden, nennen Sie es in `archive_taken_in` einer neuen Version der Regel und drücken Erneut auswerten |
 
-Ein Bild wird als das PDF gesendet, das das Archiv daraus gemacht hat; geholt wird es beim Senden. Geliefert wird weiterhin das Bild: Der Schlüssel und der Name des Anhangs folgen dem SHA-256 des Bildes, sodass ein PDF, das das Archiv mit anderen Bytes neu erzeugt, nicht ein zweites Mal gesendet wird.
+Ein Bild wird als das PDF gesendet, das das Archiv daraus gemacht hat, höchstens 25 MB groß; ob es eines gibt, zeigt schon die Prüfung. Geliefert wird weiterhin das Bild: Der Schlüssel und der Name des Anhangs folgen dem SHA-256 des Bildes, sodass ein PDF, das das Archiv mit anderen Bytes neu erzeugt, nicht ein zweites Mal gesendet wird.
 
 ## Ausgehende Belege
 
 Die Engine trifft eine Entscheidung je Dokument, und zwei Regeln, die auf dasselbe Dokument passen, schlagen nur vor ([Ergebnisse](rules.md#ergebnisse)). Eine Regel, die eine Datei des Eingangs sendet, hielte deshalb die Regeln an, die sie buchen; darum nennt kein Fakt des Eingangs eine Datei (File), und eine solche Regel lässt sich nicht speichern. Ein Beleg, der gebucht und gesendet wird, liegt darum zweimal auf der Site: in `Home/Incoming Documents`, wo ihn die Regeln lesen, die buchen, und in `Home/Outgoing Documents`, wo es nur Regeln tun, die senden.
 
-Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Ein Unterordner mit dem Namen eines Unternehmens nennt das Unternehmen; sonst ist es das Standardunternehmen der Person, die die Datei abgelegt hat. Die App legt den Ordner bei der Installation und mit einer Migration an und nimmt ihn mit der App wieder weg, wenn er leer ist.
+Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Was eine Datei ist, bleibt, wie es bei ihrer ersten Entscheidung war: Wer eine zu sendende Datei verschiebt, macht sie nicht zu einer zu buchenden und umgekehrt, und sie behält ihr Unternehmen.
+
+Ein Unterordner mit dem Namen eines Unternehmens nennt das Unternehmen; für eine Datei im Ordner selbst ist es das Standardunternehmen der Person, die sie abgelegt hat. Eine Datei in einem Unterordner, der kein Unternehmen nennt, oder von einer Person ohne Standardunternehmen wandert nach `To Clarify` unter dem Ordner, mit einem Kommentar, der den Grund sagt, und wird nicht für ein anderes Unternehmen gesendet; auch eine Datei eines Unternehmens, das sie nicht auswertet, bekommt einen Kommentar. Die App legt die Ordner bei der Installation und mit einer Migration an und nimmt sie mit der App wieder weg, wenn sie leer sind.
 
 | Fakt | Typ | Wert |
 |---|---|---|
@@ -108,7 +127,7 @@ Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Dat
 | `delivery_file_name` | Text | ihr Dateiname |
 | `delivery_company` | Text, ein Unternehmen | ihr Unternehmen |
 | `delivery_date` | Datum | der Tag, an dem sie abgelegt wurde |
-| `delivery_kind` | Code | `pdf`, `tiff`, `image` oder `other`, nach ihrem Inhalt |
-| `delivery_digest` | Code | der SHA-256 ihres Inhalts |
+| `delivery_file_kind` | Code | `pdf`, `tiff`, `image` oder `other`, nach ihrem Inhalt |
+| `delivery_file_digest` | Code | der SHA-256 ihres Inhalts |
 
 Frappe speichert gleichen Inhalt für alle seine Datei-Datensätze einmal. Wird der eine gelöscht oder verschoben, behält der andere seinen Inhalt.
