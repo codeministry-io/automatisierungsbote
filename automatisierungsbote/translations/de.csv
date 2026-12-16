@@ -1894,3 +1894,9 @@ Number of the statement,Nummer des Kontoauszugs
 Day the statement arrived,"Tag, an dem der Kontoauszug ankam"
 File of the statement,Datei des Kontoauszugs
 File name of the statement,Dateiname des Kontoauszugs
+"The transport is HTTP or Mail.","Der Transport ist HTTP oder Mail."
+"A target of the transport Mail sends from an email account: clear the base URL, the header name and the secret.","Ein Ziel mit dem Transport Mail sendet von einem E-Mail-Konto: Leeren Sie die Basis-URL, den Header-Namen und das Geheimnis."
+"A target of the transport HTTP sends to its base URL: clear the email account and the recipient.","Ein Ziel mit dem Transport HTTP sendet an seine Basis-URL: Leeren Sie das E-Mail-Konto und den Empfänger."
+"A target of the transport Mail needs the outgoing email account it sends from.","Ein Ziel mit dem Transport Mail braucht das ausgehende E-Mail-Konto, von dem es sendet."
+"A target of the transport Mail needs the address it sends to in the field Recipient.","Ein Ziel mit dem Transport Mail braucht die Adresse, an die es sendet, im Feld Empfänger."
+"The recipient is one mail address without a name, such as inbox@example.com.","Der Empfänger ist eine E-Mail-Adresse ohne Namen, etwa inbox@example.com."

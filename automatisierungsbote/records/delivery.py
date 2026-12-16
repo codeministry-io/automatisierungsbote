@@ -1,5 +1,6 @@
-"""Where the app may send a file: a delivery target of the site, Automation Delivery Target, with its base URL and the
-header and secret it sends there. A base URL is an http or https address with a host; it names no user, because the
+"""Where the app may send a file: a delivery target of the site, Automation Delivery Target. A target of the transport
+HTTP has its base URL and the header and secret it sends there; a target of the transport Mail has the outgoing email
+account it sends from and the address in its field Recipient, which Frappe keeps encrypted like the secret. A base URL is an http or https address with a host; it names no user, because the
 secret belongs into its own field, which Frappe keeps encrypted, and no query or fragment, because what is sent is
 addressed below it. Each check returns a code that messages.py words, or None."""
 
@@ -12,6 +13,11 @@ SCHEMES = frozenset({"http", "https"})
 UNSAFE = re.compile(r"[\s\x00-\x1f\x7f\\]")
 # The name of an HTTP header: a token of RFC 9110, section 5.6.2.
 TOKEN = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+# One mail address without a display name: a local part and a domain with a dot, without spaces, brackets, commas,
+# semicolons or quotes, so that the field holds exactly one recipient.
+ADDRESS = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+")
+HTTP, MAIL = "HTTP", "Mail"
+TRANSPORTS = (HTTP, MAIL)
 PROBLEMS = (
 	"base_url_invalid",
 	"base_url_scheme",
@@ -22,6 +28,12 @@ PROBLEMS = (
 	"header_name_invalid",
 	"secret_without_header",
 	"header_without_secret",
+	"transport_invalid",
+	"mail_with_http",
+	"http_with_mail",
+	"email_account_missing",
+	"recipient_missing",
+	"recipient_invalid",
 )
 
 
@@ -49,10 +61,35 @@ def base_url_problem(url: str) -> str | None:
 	return None
 
 
-def target_problem(base_url: str, header_name: str, has_secret: bool) -> str | None:
-	"""Why a delivery target cannot be saved, or None when it can: its base URL first, then its header, which comes
-	together with a secret or not at all. A missing base URL is left to the desk, which refuses a required field that
-	is empty with a message of its own."""
+def target_problem(
+	base_url: str,
+	header_name: str,
+	has_secret: bool,
+	*,
+	transport: str = HTTP,
+	email_account: str = "",
+	recipient: str | None = None,
+	has_recipient: bool = False,
+) -> str | None:
+	"""Why a delivery target cannot be saved, or None when it can. A target of the transport HTTP: its base URL first,
+	then its header, which comes together with a secret or not at all; a missing base URL is left to the desk, which
+	refuses a required field that is empty with a message of its own. A target of the transport Mail: an outgoing
+	account and one recipient address, and none of the fields of HTTP. `recipient` is the address as entered, or None
+	when the desk hands over the mask of a stored one, which is not read back to be checked again."""
+	if transport not in TRANSPORTS:
+		return "transport_invalid"
+	if transport == MAIL:
+		if base_url or header_name or has_secret:
+			return "mail_with_http"
+		if not email_account:
+			return "email_account_missing"
+		if not has_recipient:
+			return "recipient_missing"
+		if recipient is not None and not ADDRESS.fullmatch(recipient):
+			return "recipient_invalid"
+		return None
+	if email_account or has_recipient:
+		return "http_with_mail"
 	problem = base_url_problem(base_url) if base_url else None
 	if problem:
 		return problem

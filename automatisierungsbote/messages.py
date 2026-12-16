@@ -142,6 +142,13 @@ DELIVERY_TARGET_PROBLEMS = {
 	"colons, such as Authorization.",
 	"secret_without_header": "A secret needs the header that carries it: enter the header name, or clear the secret.",
 	"header_without_secret": "A header name needs the secret it carries: enter the secret, or clear the header name.",
+	"transport_invalid": "The transport is HTTP or Mail.",
+	"mail_with_http": "A target of the transport Mail sends from an email account: clear the base URL, the header name "
+	"and the secret.",
+	"http_with_mail": "A target of the transport HTTP sends to its base URL: clear the email account and the recipient.",
+	"email_account_missing": "A target of the transport Mail needs the outgoing email account it sends from.",
+	"recipient_missing": "A target of the transport Mail needs the address it sends to in the field Recipient.",
+	"recipient_invalid": "The recipient is one mail address without a name, such as inbox@example.com.",
 }
 
 # The problems of a rule against the registry (core.rules.RuleProblem), with what it is about as {0}; a problem of
