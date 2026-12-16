@@ -1,16 +1,19 @@
 """The action of the delivery pack on a site: the file of a case sent to a delivery target with the header and secret of
 the target, read only when it is sent, without following a redirect; the answer as a note; the short retry while
 nothing reached the target; and the refusals before anything is sent. The target is never reached: `requests.post` is
-replaced in every test. Every name, address and value is invented."""
+replaced in every test. The same for a mail: sent once per address and source, with a mark that outlives a crash, a
+second worker and the target itself; the mail server is never reached either. Every name, address and value is invented."""
 
 import hashlib
+import smtplib
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
-from automatisierungsbote.packs.delivery import delivery_site, sending
+from automatisierungsbote.packs.delivery import delivery_site, mailing, sending
 from automatisierungsbote.tests import documents_files as files
 from automatisierungsbote.tests import helpers
 
@@ -121,3 +124,189 @@ class DeliverySiteTest(IntegrationTestCase):
 	def test_a_delivery_is_not_taken_back(self):
 		with self.assertRaises(delivery_site.Refused):
 			delivery_site.undo({"doctype": "File", "name": self.file.name}, "wrong target")
+
+
+RECIPIENT = "inbox@example.net"
+
+
+class Session:
+	"""A connection to a mail server that keeps what it is handed, or fails as told."""
+
+	def __init__(self, error: BaseException | None = None):
+		self.error, self.sent, self.closed = error, [], False
+
+	def send_message(self, message, from_addr, to_addrs):
+		self.sent.append((message, from_addr, to_addrs))
+		if self.error is not None:
+			raise self.error
+
+	def quit(self):
+		self.closed = True
+
+
+class MailSiteTest(IntegrationTestCase):
+	def setUp(self):
+		self.account = frappe.get_doc(
+			{
+				"doctype": "Email Account",
+				"email_account_name": "Example Outgoing",
+				"email_id": "books@example.com",
+				"smtp_server": "smtp.example.com",
+				"enable_outgoing": 1,
+				"awaiting_password": 1,
+			}
+		)
+		self.account.flags.ignore_validate = True
+		self.account.insert(ignore_permissions=True, ignore_mandatory=True)
+		self.target = self.new_target()
+		self.file = self.new_file(CONTENT)
+		self.preview = {
+			"action": mailing.SEND_MAIL,
+			"target": self.target.name,
+			"file": self.file.name,
+			"source": "INV-0001",
+			"not_before": "2020-01-01",
+			"rule_key": "invoice.mail",
+			"blockers": [],
+		}
+		# The marks are committed on a connection of their own, so a rollback leaves them.
+		self.addCleanup(self.remove_marks)
+		self.remove_marks()
+
+	def tearDown(self):
+		frappe.db.rollback()
+		super().tearDown()
+
+	def remove_marks(self):
+		with delivery_site._own_connection() as own:
+			own.sql(
+				"delete from `tabComment` where reference_doctype = 'DocType' and reference_name = %s", TARGET
+			)
+			own.commit()
+
+	def marks(self) -> list[dict]:
+		with delivery_site._own_connection() as own:
+			rows = own.sql(
+				"select content from `tabComment` where reference_doctype = 'DocType' and reference_name = %s",
+				TARGET,
+			)
+		return [mailing.read_mark(row[0]) for row in rows]
+
+	def new_target(self, **changes):
+		return frappe.get_doc(
+			{
+				"doctype": TARGET,
+				"title": "Example Inbox",
+				"transport": "Mail",
+				"email_account": "Example Outgoing",
+				"recipient": RECIPIENT,
+			}
+			| changes
+		).insert(ignore_permissions=True)
+
+	def new_file(self, content: bytes, name: str = "invoice.pdf"):
+		return frappe.get_doc(
+			{"doctype": "File", "file_name": name, "content": content, "is_private": 1}
+		).insert(ignore_permissions=True)
+
+	def send(self, session: Session, **changes):
+		server = SimpleNamespace(session=session)
+		with patch(
+			"frappe.email.doctype.email_account.email_account.EmailAccount.get_smtp_server",
+			return_value=server,
+		):
+			return delivery_site.send_mail(self.preview | changes)
+
+	def refused(self, session: Session, **changes) -> str:
+		with self.assertRaises(delivery_site.Refused) as raised:
+			self.send(session, **changes)
+		self.assertNotIn(RECIPIENT, str(raised.exception))
+		return str(raised.exception)
+
+	def test_the_file_goes_unchanged_to_the_recipient_and_the_note_names_no_address(self):
+		session = Session()
+		reference = self.send(session)
+		[(message, sender, recipients)] = session.sent
+		self.assertEqual((sender, recipients, message["To"]), ("books@example.com", [RECIPIENT], RECIPIENT))
+		[attachment] = message.iter_attachments()
+		self.assertEqual((attachment.get_filename(), attachment.get_content()), ("INV-0001.pdf", CONTENT))
+		self.assertTrue(session.closed)
+		self.assertEqual((reference["doctype"], reference["name"]), ("File", self.file.name))
+		self.assertIn("INV-0001.pdf", reference["note"])
+		self.assertIn(message["Message-ID"], reference["note"])
+		self.assertNotIn(RECIPIENT, reference["note"])
+		[mark] = self.marks()
+		self.assertEqual((mark["state"], mark["source"]), ("sent", "INV-0001"))
+		self.assertNotIn(RECIPIENT, str(mark))
+		self.assertFalse(frappe.db.exists("Email Queue Recipient", {"recipient": RECIPIENT}))
+
+	def test_it_is_sent_once_also_from_another_file_another_rule_and_a_target_made_again(self):
+		self.send(Session())
+		again = self.new_file(files.pdf(["Printed once more"]), "again.pdf")
+		frappe.delete_doc(TARGET, self.target.name, force=True, ignore_permissions=True)
+		target = self.new_target(recipient="Inbox@Example.net")
+		for changes in ({}, {"file": again.name}, {"rule_key": "other"}):
+			with self.subTest(changes=changes):
+				session = Session()
+				self.assertIn("already", self.refused(session, target=target.name, **changes))
+				self.assertEqual(session.sent, [])
+		other = Session()
+		self.send(other, target=target.name, source="INV-0002")
+		self.assertEqual(len(other.sent), 1)
+
+	def test_a_worker_that_dies_while_sending_leaves_a_mark_and_nothing_is_sent_again(self):
+		with self.assertRaises(SystemExit):
+			self.send(Session(SystemExit()))
+		frappe.db.rollback()
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
+		self.target, self.file = self.new_target(), self.new_file(CONTENT)
+		session = Session()
+		text = self.refused(session, target=self.target.name, file=self.file.name)
+		self.assertIn("not known whether it arrived", text)
+		self.assertEqual(session.sent, [])
+
+	def test_of_two_workers_one_sends(self):
+		first = Session()
+
+		def second_meanwhile(message, from_addr, to_addrs):
+			first.sent.append(message)
+			self.assertIn("not known", self.refused(second))
+
+		second = Session()
+		first.send_message = second_meanwhile
+		self.send(first)
+		self.assertEqual((len(first.sent), second.sent), (1, []))
+
+	def test_a_refusal_of_the_server_leaves_no_mark_so_that_it_can_be_sent_later(self):
+		error = smtplib.SMTPRecipientsRefused({RECIPIENT: (550, f"{RECIPIENT} unknown".encode())})
+		self.assertIn("550", self.refused(Session(error)))
+		self.assertEqual(self.marks(), [])
+		self.send(Session())
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sent"])
+
+	def test_an_end_that_is_not_known_keeps_the_mark(self):
+		self.assertIn("may have arrived", self.refused(Session(smtplib.SMTPServerDisconnected("gone"))))
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
+
+	def test_nothing_is_marked_or_sent_where_it_must_not_be(self):
+		photo = self.new_file(b"\xff\xd8\xff\xe0synthetic", "photo.jpg")
+		http = frappe.get_doc(
+			{"doctype": TARGET, "title": "Example Archive", "base_url": "https://archive.example.com"}
+		).insert(ignore_permissions=True)
+		disabled = self.new_target(title="Example Old", disabled=1)
+		for changes, word in (
+			({"not_before": "2999-01-01"}, "2999-01-01"),
+			({"not_before": None}, "before"),
+			({"file": photo.name}, "neither a PDF nor a TIFF"),
+			({"target": http.name}, "transport Mail"),
+			({"target": disabled.name}, "disabled"),
+			({"blockers": [{"code": "x"}]}, "does not say completely"),
+		):
+			with self.subTest(changes=changes):
+				session = Session()
+				self.assertIn(word, self.refused(session, **changes))
+				self.assertEqual((session.sent, self.marks()), ([], []))
+
+	def test_a_mail_is_not_taken_back(self):
+		with self.assertRaises(delivery_site.Refused):
+			delivery_site.undo_mail({"doctype": "File", "name": self.file.name}, "wrong recipient")

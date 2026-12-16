@@ -141,6 +141,9 @@ def check_the_site_without_the_app():
 		assert not frappe.db.table_exists(doctype), doctype
 		assert not frappe.db.exists("Version", {"ref_doctype": doctype}), doctype
 		assert not frappe.db.exists("Comment", {"reference_doctype": doctype}), doctype
+		assert not frappe.db.exists("Comment", {"reference_doctype": "DocType", "reference_name": doctype}), (
+			doctype
+		)
 	for field in CUSTOM_FIELDS:
 		assert not frappe.db.exists("Custom Field", field), field
 	for index in BANK_ACCOUNT_INDEXES:

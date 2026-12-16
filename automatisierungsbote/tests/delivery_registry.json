@@ -85,6 +85,78 @@
 			}
 		},
 		{
+			"kind": "action",
+			"name": "delivery.send_mail",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Action",
+				"name": "delivery.send_mail",
+				"build": "build",
+				"execute": "send_mail",
+				"undo": "undo_mail",
+				"compared": false,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "target",
+						"label": "Delivery target",
+						"help": "Where the file is sent: a target of the transport Mail, with its email account and its recipient.",
+						"placeholders": [],
+						"document_type": "Automation Delivery Target",
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
+					},
+					{
+						"type": "text",
+						"key": "file_fact",
+						"label": "Fact of the file",
+						"help": "The fact of the trigger that names the File to send.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": "File"
+					},
+					{
+						"type": "text",
+						"key": "source_fact",
+						"label": "Fact of the source",
+						"help": "The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once even if its file is made anew; the content of the file if empty.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
+					},
+					{
+						"type": "text",
+						"key": "not_before",
+						"label": "Not before",
+						"help": "The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null
+					}
+				],
+				"describe": "describe",
+				"summary": "Sends a file of the case as the attachment of a mail to a delivery target, once, and posts nothing.",
+				"title": "Send File by Mail",
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null,
+				"suggest_parameters": null,
+				"draft": null,
+				"posts": false
+			}
+		},
+		{
 			"kind": "check",
 			"name": "delivery.complete",
 			"pack": "delivery",
@@ -96,6 +168,23 @@
 					"delivery.send_file"
 				],
 				"title": "What is sent where is known",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.mail_complete",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.mail_complete",
+				"evaluate": "complete",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "What is mailed where is known",
 				"explain": "explain",
 				"confirmation_only": false,
 				"remedy": null

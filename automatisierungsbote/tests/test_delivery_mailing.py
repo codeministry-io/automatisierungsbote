@@ -7,7 +7,9 @@ import smtplib
 from datetime import UTC, date, datetime, timedelta, timezone
 from unittest import TestCase
 
-from automatisierungsbote.packs.delivery import mailing
+from automatisierungsbote.core.display import ProposalView, Reference, Sentence, Term
+from automatisierungsbote.core.registry import ParameterType
+from automatisierungsbote.packs.delivery import mailing, sending
 from automatisierungsbote.packs.delivery.mailing import Found, Kind, NotFound
 
 PDF = b"%PDF-1.7\nsynthetic"
@@ -16,6 +18,23 @@ JPEG = b"\xff\xd8\xff\xe1synthetic"
 PNG = b"\x89PNG\r\n\x1a\nsynthetic"
 DIGEST = hashlib.sha256(JPEG).hexdigest()
 SINCE = datetime(2030, 1, 1, 8, 0, tzinfo=UTC)
+FACTS = {"invoice": "INV-0001", "invoice_file": "FILE-1", "empty": None}
+PARAMETERS = {
+	"target": "TARGET-1",
+	"file_fact": "invoice_file",
+	"source_fact": "invoice",
+	"not_before": "2030-01-01",
+	"rule": {"key": "invoice.mail", "version": 1, "company": "Example GmbH"},
+}
+
+
+def built(**changes) -> dict:
+	parameters = {key: value for key, value in (PARAMETERS | changes).items() if value is not None}
+	return mailing.build(FACTS, parameters)
+
+
+def codes(**changes) -> list[tuple[str, str]]:
+	return [(item["code"], item["detail"]) for item in built(**changes)["blockers"]]
 
 
 def answer(*documents: dict) -> dict:
@@ -243,3 +262,160 @@ class OutcomeTest(TestCase):
 		):
 			with self.subTest(error=type(error).__name__):
 				self.assertTrue(mailing.may_have_arrived(error, handed_over=True))
+
+
+class BuildTest(TestCase):
+	def test_the_preview_names_the_target_the_file_the_source_and_the_day_and_no_address(self):
+		self.assertEqual(
+			built(),
+			{
+				"action": "delivery.send_mail",
+				"target": "TARGET-1",
+				"file": "FILE-1",
+				"source": "INV-0001",
+				"not_before": "2030-01-01",
+				"rule_key": "invoice.mail",
+				"blockers": [],
+			},
+		)
+
+	def test_without_a_fact_of_the_source_the_content_of_the_file_is_it(self):
+		for value in (None, ""):
+			with self.subTest(value=value):
+				self.assertEqual((built(source_fact=value)["source"], codes(source_fact=value)), (None, []))
+
+	def test_what_is_missing_keeps_it_from_being_certain(self):
+		cases = (
+			({"target": None}, ("target_missing", "")),
+			({"target": " "}, ("target_missing", "")),
+			({"file_fact": None}, ("file_fact_missing", "")),
+			({"file_fact": "empty"}, ("file_unknown", "empty")),
+			({"file_fact": "other"}, ("file_unknown", "other")),
+			({"source_fact": "empty"}, ("source_unknown", "empty")),
+			({"source_fact": 7}, ("source_unknown", "7")),
+			({"not_before": None}, ("start_invalid", "")),
+			({"not_before": "1.1.2030"}, ("start_invalid", "1.1.2030")),
+			({"not_before": "2030-02-30"}, ("start_invalid", "2030-02-30")),
+			({"rule": None}, ("rule_unknown", "")),
+		)
+		for changes, blocker in cases:
+			with self.subTest(changes=changes):
+				self.assertEqual(codes(**changes), [blocker])
+
+	def test_each_blocker_reads_as_a_sentence(self):
+		for code in mailing.SENTENCES:
+			with self.subTest(code=code):
+				self.assertIsInstance(mailing.explain(code, "x"), Sentence)
+		self.assertIsNone(mailing.explain("unknown", ""))
+
+
+class ParametersTest(TestCase):
+	def test_the_target_the_facts_and_the_day(self):
+		self.assertEqual(
+			[(item.key, item.type) for item in mailing.PARAMETERS],
+			[
+				("target", ParameterType.LINK),
+				("file_fact", ParameterType.TEXT),
+				("source_fact", ParameterType.TEXT),
+				("not_before", ParameterType.TEXT),
+			],
+		)
+		by_key = {item.key: item for item in mailing.PARAMETERS}
+		self.assertEqual(by_key["target"].document_type, "Automation Delivery Target")
+		self.assertEqual(by_key["file_fact"].fact_document_type, "File")
+		for item in mailing.PARAMETERS:
+			with self.subTest(parameter=item.key):
+				self.assertTrue(item.help)
+
+
+class CheckTest(TestCase):
+	def test_a_complete_preview_passes_and_the_first_blocker_is_the_reason(self):
+		passed = mailing.complete(FACTS, built())
+		self.assertEqual((passed.passed, passed.reason.code), (True, "delivery_complete"))
+		failed = mailing.complete(FACTS, built(target=None, rule=None))
+		self.assertEqual((failed.passed, failed.reason.code), (False, "target_missing"))
+
+	def test_a_preview_that_does_not_read_fails(self):
+		for preview in ({}, built() | {"blockers": "x"}, built() | {"file": None}, built() | {"target": ""}):
+			with self.subTest(preview=preview):
+				result = mailing.complete(FACTS, preview)
+				self.assertEqual((result.passed, result.reason.code), (False, "delivery_incomplete"))
+
+
+class ViewTest(TestCase):
+	def test_the_file_the_target_what_it_counts_as_and_the_day(self):
+		view = mailing.describe(built())
+		self.assertIsInstance(view, ProposalView)
+		self.assertEqual(view.what.text, sending.WHAT)
+		self.assertIsInstance(view.what.values["file"], Reference)
+		self.assertEqual(
+			[(sentence.text, dict(sentence.values)) for sentence in view.why],
+			[(mailing.AS_SOURCE, {"source": "INV-0001"}), (mailing.FROM_DAY, {"day": "2030-01-01"})],
+		)
+
+	def test_what_is_missing_is_said_below(self):
+		view = mailing.describe(built(target=None, file_fact="empty", source_fact=None, not_before=None))
+		self.assertEqual(
+			(view.what.values["file"], view.what.values["target"]),
+			(Term(sending.NO_FILE), Term(sending.NO_TARGET)),
+		)
+		self.assertEqual(
+			[sentence.text for sentence in view.why],
+			[
+				mailing.AS_CONTENT,
+				*(mailing.SENTENCES[code] for code in ("target_missing", "file_unknown", "start_invalid")),
+			],
+		)
+
+
+class ErrorTest(TestCase):
+	def test_an_error_is_named_without_the_address_or_the_text_of_the_server(self):
+		address = "inbox@example.net"
+		cases = {
+			smtplib.SMTPRecipientsRefused(
+				{address: (550, f"{address} unknown".encode())}
+			): "SMTPRecipientsRefused 550",
+			smtplib.SMTPSenderRefused(553, address.encode(), address): "SMTPSenderRefused 553",
+			smtplib.SMTPDataError(552, address.encode()): "SMTPDataError 552",
+			ConnectionRefusedError(address): "ConnectionRefusedError",
+			smtplib.SMTPRecipientsRefused({}): "SMTPRecipientsRefused",
+		}
+		for error, text in cases.items():
+			with self.subTest(text=text):
+				self.assertEqual(mailing.error_name(error), text)
+
+
+class MarkTest(TestCase):
+	def test_a_mark_holds_where_what_and_how_far_and_reads_back(self):
+		text = mailing.mark(
+			"sending", target="TARGET-1", file="FILE-1", source="INV-0001", rule_key="invoice.mail"
+		)
+		self.assertEqual(
+			mailing.read_mark(text),
+			{
+				"state": "sending",
+				"target": "TARGET-1",
+				"file": "FILE-1",
+				"source": "INV-0001",
+				"rule": "invoice.mail",
+			},
+		)
+
+	def test_a_mark_that_does_not_read_counts_as_one_whose_end_is_not_known(self):
+		for text in ("", "x", "[]", None, '{"state": "other"}'):
+			with self.subTest(text=text):
+				self.assertEqual(mailing.read_mark(text)["state"], "sending")
+
+	def test_only_the_known_states_can_be_written(self):
+		with self.assertRaises(ValueError):
+			mailing.mark("done", target="a", file="b", source="c", rule_key="d")
+
+
+class TextsTest(TestCase):
+	def test_every_text_is_listed_for_the_translation(self):
+		listed = set(mailing.TEXTS)
+		for name, value in vars(mailing).items():
+			if name.isupper() and isinstance(value, str) and " " in value and name not in ("NOT_IN_A_NAME",):
+				with self.subTest(name=name):
+					self.assertIn(value, listed)
+		self.assertLessEqual(set(mailing.SENTENCES.values()), listed)
