@@ -11,7 +11,7 @@ from unittest import mock
 import frappe
 from frappe.utils import add_days
 
-from automatisierungsbote import documents_rules, engine, flow_adapter
+from automatisierungsbote import documents_rules, engine, flow_adapter, rules
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import sales, statements
@@ -206,9 +206,9 @@ class RuleSetCase(MailSiteCase, IntakeTestCase):
 			mail | {"source_fact": "sales_invoice"},
 			"sales_invoice",
 		)
-		rules = frappe.get_all("Automation Rule", {"company": COMPANY, "docstatus": 1}, pluck="name")
-		self.assertEqual(len(rules), 8)
-		for rule in rules:
+		released = frappe.get_all("Automation Rule", {"company": COMPANY, "docstatus": 1}, pluck="name")
+		self.assertEqual(len(released), 8)
+		for rule in released:
 			set_mode(rule, "Automatic")
 		# The models of this test have no record of hits; without one the engine keeps a rule with a model step in Shadow.
 		proven = mock.patch.object(engine, "_proven", return_value=True)
@@ -229,6 +229,15 @@ class RuleSetCase(MailSiteCase, IntakeTestCase):
 			parameters=json.dumps({"file_fact": file_fact, **parameters}),
 			conditions=[{"condition_group": 1, "fact": tested, "operator": "is set", "value": ""}],
 		).name
+
+	def next_version(self, name: str, **parameters) -> str:
+		"""Releases the next version of a rule with some of its parameters changed; the one before retires with it."""
+		with as_user(user("manager")):
+			new = frappe.get_doc("Automation Rule", rules.amend(name))
+			new.parameters = json.dumps(json.loads(new.parameters) | parameters)
+			new.save()
+			new.submit()
+		return new.name
 
 	def replace_rule(self, name: str, tested: str, **parameters) -> str:
 		"""Another rule in place of one, with some of its parameters changed; the first is off."""

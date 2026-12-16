@@ -248,6 +248,8 @@ class SalesInvoiceCasesTest(SalesInvoiceCase):
 		for error, kept_away in ((frappe.QueryDeadlockError("lost"), 0), (ValueError("broken"), 1)):
 			with self.subTest(error=type(error).__name__):
 				invoice = self.submitted()
+				# the Error Log is not part of the transaction a test rolls back
+				self.addCleanup(frappe.db.delete, "Error Log", {"reference_name": invoice.name})
 				with mock.patch.object(engine, "_scope", side_effect=error):
 					self.assertIsNone(self.evaluated(invoice))
 				self.assertEqual(frappe.db.count("Error Log", {"reference_name": invoice.name}), kept_away)
@@ -421,17 +423,21 @@ class ReceiptCasesTest(RuleSetCase):
 	def test_what_was_final_for_one_version_of_the_rule_reaches_the_next_by_itself(self):
 		content = self.content()
 		name = self.place(f"{outgoing.FOLDER}/{COMPANY}", content)
-		self.replace_rule(self.receipts, "delivery_date", archive_since="2031-01-01T00:00:00Z")
-		[old] = frappe.get_all(RULE, {"rule_trigger": outgoing.TRIGGER, "mode": "Automatic"}, pluck="name")
+		old = self.next_version(self.receipts, archive_since="2031-01-01T00:00:00Z")
+		set_mode(old, "Automatic")
 		first = self.evaluated(name, content)
 		self.assertEqual((first.rule, first.executed), (old, 0))
 		registry = site_registry.registry()
 		with self.scheduled() as scheduled:
 			engine._reopen_final(registry, COMPANY)
 		self.assertEqual(scheduled, [])
-		self.replace_rule(old, "delivery_date", archive_since="2020-01-01T00:00:00Z")
 		with as_user(user("manager")):
-			rules.retire(old, "another day")
+			rules.change_state(old, "suspend", "for a while")
+		with self.scheduled() as scheduled:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [])
+		new = self.next_version(old, archive_since="2020-01-01T00:00:00Z")
+		set_mode(new, "Automatic")
 		self.assertNotIn(name, [row.subject for row in engine._open_decisions(registry, COMPANY, 100)])
 		with self.scheduled() as scheduled:
 			engine._reopen_final(registry, COMPANY)
