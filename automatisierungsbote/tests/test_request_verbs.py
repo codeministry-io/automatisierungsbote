@@ -31,6 +31,7 @@ WRITES = {
 	"decisions.change",
 	"decisions.reject",
 	"decisions.undo",
+	"deliveries.settle",
 	"documents_upload.upload_documents",
 }
 """The methods that change something or take a body: they allow POST only, which is also what keeps a request of a
@@ -42,6 +43,7 @@ INFORMATIONAL = {
 	("automation_rule_list.js", "rules.rule_options"),
 	("automation_company_settings.js", "model_setup.trial_result"),
 	("automation_decision.js", "decisions.later_decision"),
+	("automation_decision.js", "deliveries.unsettled"),
 	("automation_rule.js", "engine.evaluated_again"),
 	("purchase_invoice.js", "documents_upload.queue_prefill"),
 }
@@ -52,6 +54,7 @@ READ_AS_GET = {
 	("automation_rule_list.js", "model_setup.recent_changes"),
 	("automation_company_settings.js", "model_setup.trial_result"),
 	("automation_decision.js", "decisions.later_decision"),
+	("automation_decision.js", "deliveries.unsettled"),
 	("automation_rule.js", "engine.evaluated_again"),
 	("purchase_invoice.js", "documents_upload.queue_prefill"),
 }

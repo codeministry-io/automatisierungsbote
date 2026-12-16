@@ -385,30 +385,75 @@ class ErrorTest(TestCase):
 				self.assertEqual(mailing.error_name(error), text)
 
 
+MADE = datetime(2030, 1, 2, 9, 0)
+SETTLING = {"by": "reviewer@example.com", "at": "2030-01-02 10:00:00", "reason": "asked the recipient"}
+
+
+def mark(state: str = "sending", **changes) -> str:
+	values = {"target": "TARGET-1", "file": "FILE-1", "source": "INV-0001", "rule_key": "invoice.mail"}
+	return mailing.mark(state, **(values | changes))
+
+
 class MarkTest(TestCase):
 	def test_a_mark_holds_where_what_and_how_far_and_reads_back(self):
-		text = mailing.mark(
-			"sending", target="TARGET-1", file="FILE-1", source="INV-0001", rule_key="invoice.mail"
-		)
 		self.assertEqual(
-			mailing.read_mark(text),
+			mailing.read_mark(mark()),
 			{
 				"state": "sending",
 				"target": "TARGET-1",
 				"file": "FILE-1",
 				"source": "INV-0001",
 				"rule": "invoice.mail",
+				"settled": [],
 			},
 		)
 
 	def test_a_mark_that_does_not_read_counts_as_one_whose_end_is_not_known(self):
 		for text in ("", "x", "[]", None, '{"state": "other"}'):
 			with self.subTest(text=text):
-				self.assertEqual(mailing.read_mark(text)["state"], "sending")
+				self.assertEqual(mailing.read_mark(text), {"state": "sending", "settled": []})
 
 	def test_only_the_known_states_can_be_written(self):
 		with self.assertRaises(ValueError):
-			mailing.mark("done", target="a", file="b", source="c", rule_key="d")
+			mark("done")
+
+
+class SettleTest(TestCase):
+	def test_a_person_says_it_arrived_or_releases_it_with_who_when_and_why(self):
+		for arrived, state in ((True, "sent"), (False, "released")):
+			with self.subTest(arrived=arrived):
+				found = mailing.read_mark(mailing.settle(mark(), arrived, **SETTLING))
+				self.assertEqual((found["state"], found["source"]), (state, "INV-0001"))
+				self.assertEqual(found["settled"], [{"arrived": arrived, **SETTLING}])
+
+	def test_what_was_settled_stays_when_it_is_sent_again(self):
+		released = mailing.settle(mark(), False, **SETTLING)
+		for state in ("sending", "sent"):
+			with self.subTest(state=state):
+				found = mailing.read_mark(mailing.follow(released, mark(state, file="FILE-2")))
+				self.assertEqual((found["state"], found["file"], len(found["settled"])), (state, "FILE-2", 1))
+		twice = mailing.settle(mailing.follow(released, mark()), True, **SETTLING)
+		self.assertEqual([item["arrived"] for item in mailing.read_mark(twice)["settled"]], [False, True])
+
+	def test_only_a_mail_whose_end_is_not_known_can_be_settled(self):
+		now = MADE + timedelta(hours=1)
+		self.assertIsNone(mailing.settle_problem(mark(), MADE, now))
+		self.assertEqual(mailing.settle_problem(mark("sent"), MADE, now), "settled_already")
+		released = mailing.settle(mark(), False, **SETTLING)
+		self.assertEqual(mailing.settle_problem(released, MADE, now), "settled_already")
+		self.assertEqual(mailing.settle_problem(None, None, now), "settled_already")
+		with self.assertRaises(ValueError):
+			mailing.settle(released, True, **SETTLING)
+
+	def test_a_mail_that_may_still_be_on_its_way_out_is_not_settled_yet(self):
+		for minutes, problem in ((0, "still_sending"), (14, "still_sending"), (15, None)):
+			with self.subTest(minutes=minutes):
+				self.assertEqual(
+					mailing.settle_problem(mark(), MADE, MADE + timedelta(minutes=minutes)), problem
+				)
+
+	def test_each_problem_has_words(self):
+		self.assertEqual(set(mailing.SETTLE_PROBLEMS), {"settled_already", "still_sending"})
 
 
 class TextsTest(TestCase):
@@ -418,4 +463,4 @@ class TextsTest(TestCase):
 			if name.isupper() and isinstance(value, str) and " " in value and name not in ("NOT_IN_A_NAME",):
 				with self.subTest(name=name):
 					self.assertIn(value, listed)
-		self.assertLessEqual(set(mailing.SENTENCES.values()), listed)
+		self.assertLessEqual({*mailing.SENTENCES.values(), *mailing.SETTLE_PROBLEMS.values()}, listed)

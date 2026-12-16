@@ -13,6 +13,7 @@ import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
+from automatisierungsbote import deliveries
 from automatisierungsbote.packs.delivery import delivery_site, mailing, sending
 from automatisierungsbote.tests import documents_files as files
 from automatisierungsbote.tests import helpers
@@ -310,3 +311,102 @@ class MailSiteTest(IntegrationTestCase):
 	def test_a_mail_is_not_taken_back(self):
 		with self.assertRaises(delivery_site.Refused):
 			delivery_site.undo_mail({"doctype": "File", "name": self.file.name}, "wrong recipient")
+
+	def decision(self, **changes):
+		"""What the form hands over, without a decision of the engine."""
+		preview = frappe.as_json(self.preview | changes)
+		return SimpleNamespace(
+			name="DECISION-1", preview=preview, executed=0, check_permission=lambda _kind: None
+		)
+
+	def settle(self, arrived: int, decision=None):
+		with (
+			patch.object(deliveries, "_decision", return_value=decision or self.decision()),
+			patch.object(deliveries, "_remember") as remembered,
+		):
+			deliveries.settle("DECISION-1", arrived, "asked the recipient")
+		return remembered
+
+	def left_behind(self, minutes: int = 60):
+		"""A mail whose worker died, so long ago."""
+		self.refused(Session(smtplib.SMTPServerDisconnected("gone")))
+		with delivery_site._own_connection() as own:
+			own.sql(
+				"update `tabComment` set modified = date_sub(modified, interval %s minute) where "
+				"reference_doctype = 'DocType' and reference_name = %s",
+				(minutes, TARGET),
+			)
+			own.commit()
+
+	def test_a_person_finds_what_is_not_settled(self):
+		with patch.object(deliveries, "_decision", return_value=self.decision()):
+			self.assertIsNone(deliveries.unsettled("DECISION-1"))
+			self.left_behind()
+			found = deliveries.unsettled("DECISION-1")
+		self.assertEqual(found["source"], "INV-0001")
+		self.assertNotIn(RECIPIENT, str(found))
+
+	def test_said_to_have_arrived_it_counts_as_sent(self):
+		self.left_behind()
+		self.settle(1).assert_called_once()
+		[mark] = self.marks()
+		self.assertEqual((mark["state"], mark["settled"][0]["by"]), ("sent", frappe.session.user))
+		self.assertEqual(mark["settled"][0]["reason"], "asked the recipient")
+		session = Session()
+		self.assertIn("already", self.refused(session))
+		self.assertEqual(session.sent, [])
+
+	def test_released_it_is_not_sent_by_itself_but_once_more_when_a_person_confirms(self):
+		self.left_behind()
+		with patch.object(delivery_site, "send_mail") as sending_again:
+			self.settle(0)
+		sending_again.assert_not_called()
+		self.assertEqual([mark["state"] for mark in self.marks()], ["released"])
+		session = Session()
+		self.send(session)
+		self.assertEqual(len(session.sent), 1)
+		[mark] = self.marks()
+		self.assertEqual((mark["state"], len(mark["settled"])), ("sent", 1))
+		self.assertIn("already", self.refused(Session()))
+
+	def test_of_two_workers_one_takes_a_released_mark(self):
+		self.left_behind()
+		self.settle(0)
+		second = Session()
+		first = Session()
+
+		def second_meanwhile(message, from_addr, to_addrs):
+			first.sent.append(message)
+			self.assertIn("not known", self.refused(second))
+
+		first.send_message = second_meanwhile
+		self.send(first)
+		self.assertEqual((len(first.sent), second.sent), (1, []))
+
+	def test_a_mail_that_may_still_be_leaving_or_is_settled_cannot_be_settled(self):
+		self.left_behind(minutes=0)
+		with self.assertRaises(frappe.ValidationError):
+			self.settle(0)
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
+		self.remove_marks()
+		self.left_behind()
+		self.settle(1)
+		with self.assertRaises(frappe.ValidationError):
+			self.settle(0)
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sent"])
+
+	def test_only_a_reviewer_settles_and_only_with_a_reason(self):
+		self.left_behind()
+		with helpers.as_user("Guest"):
+			for call in (
+				lambda: deliveries.settle("DECISION-1", 1, "x"),
+				lambda: deliveries.unsettled("DECISION-1"),
+			):
+				with self.assertRaises(frappe.PermissionError):
+					call()
+		with (
+			patch.object(deliveries, "_decision", return_value=self.decision()),
+			self.assertRaises(frappe.ValidationError),
+		):
+			deliveries.settle("DECISION-1", 1, "  ")
+		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
