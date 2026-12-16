@@ -597,7 +597,12 @@ class OptionsTest(RuleTestCase):
 		)
 		self.assertEqual(
 			[item["value"] for item in options["triggers"]],
-			["bank.statement_inserted", "bank.transaction_submitted", "documents.file_received"],
+			[
+				"bank.statement_inserted",
+				"bank.transaction_submitted",
+				"documents.file_received",
+				"sales.invoice_submitted",
+			],
 		)
 		(fee,) = [item for item in options["actions"] if item["value"] == FEE]
 		self.assertEqual(fee, {"value": FEE, "label": "Bank fee", "description": views.SUMMARIES[FEE]})
