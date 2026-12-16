@@ -411,14 +411,16 @@ class DeliveryTargetDefinitionTest(TestCase):
 		)
 
 	def test_each_transport_shows_and_requires_only_its_own_fields(self):
-		"""HTTP shows the base URL and the header, Mail the account and the recipient; each requires only its own."""
+		"""HTTP shows the base URL and the header, Mail the account and the recipient; each requires only its own. A
+		field of the other transport that still holds a value stays visible, because the check asks to clear it."""
 		document = definition("Automation Delivery Target")
 		http, mail = "eval:doc.transport=='HTTP'", "eval:doc.transport=='Mail'"
 		shown = {field["fieldname"]: field.get("depends_on") for field in document["fields"]}
 		required = {field["fieldname"]: field.get("mandatory_depends_on") for field in document["fields"]}
-		self.assertEqual(
-			(shown["base_url"], shown["header_section"], shown["mail_section"]), (http, http, mail)
-		)
+		self.assertEqual(shown["base_url"], f"{http}||doc.base_url")
+		self.assertEqual(shown["header_section"], f"{http}||doc.header_name||doc.secret")
+		self.assertEqual(shown["mail_section"], f"{mail}||doc.email_account||doc.recipient")
+		self.assertEqual((shown["email_account"], shown["recipient"]), (None, None))
 		self.assertEqual(
 			(required["base_url"], required["email_account"], required["recipient"]), (http, mail, mail)
 		)
