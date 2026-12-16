@@ -439,10 +439,9 @@ def _failed(subject_type: str, subject: str, generation: object, error: Exceptio
 	"""Logs an evaluation that failed. The Error Log entry keeps the sweep from the document for a day; one that only lost
 	to another transaction gets none, so that the next sweep takes the document up."""
 	fields = {"subject": _key(subject_type, subject), "generation": generation, "error": type(error).__name__}
-	if isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError):
-		_log("evaluation_lost", **fields)
-		return
 	_log("evaluation_failed", **fields)
+	if isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError):
+		return
 	with suppress(Exception):
 		frappe.log_error(
 			title=ERROR_TITLE,
