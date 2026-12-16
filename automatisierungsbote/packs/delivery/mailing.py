@@ -18,11 +18,114 @@ from email.message import EmailMessage
 from email.utils import formatdate
 from enum import StrEnum
 
+from automatisierungsbote.core.display import ProposalView, Sentence
+from automatisierungsbote.core.registry import Parameter, ParameterType
+from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.packs.delivery import sending
+
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 NOT_IN_A_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 SHOWN = 16
 """How many digits of a SHA-256 the name of an attachment carries."""
+
+SEND_MAIL = "delivery.send_mail"
+COMPLETE = "delivery.mail_complete"
+TITLE = "Send File by Mail"
+SUMMARY = (
+	"Sends a file of the case as the attachment of a mail to a delivery target, once, and posts nothing."
+)
+CHECK_TITLE = "What is mailed where is known"
+PARAMETERS = (
+	Parameter(
+		"target",
+		ParameterType.LINK,
+		"Delivery target",
+		"Where the file is sent: a target of the transport Mail, with its email account and its recipient.",
+		document_type=sending.TARGET,
+	),
+	Parameter(
+		"file_fact",
+		ParameterType.TEXT,
+		"Fact of the file",
+		"The fact of the trigger that names the File to send.",
+		fact_document_type=sending.FILE,
+	),
+	Parameter(
+		"source_fact",
+		ParameterType.TEXT,
+		"Fact of the source",
+		"The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once "
+		"even if its file is made anew; the content of the file if empty.",
+	),
+	Parameter(
+		"not_before",
+		ParameterType.TEXT,
+		"Not before",
+		"The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.",
+	),
+)
+AS_SOURCE = "It counts as the delivery of {source}, which is sent to an address only once."
+AS_CONTENT = "It counts as the delivery of the content of the file, which is sent to an address only once."
+FROM_DAY = "Nothing is sent before {day}."
+SENTENCES = {
+	"delivery_complete": "The file, the target and the first day are known.",
+	"delivery_incomplete": sending.SENTENCES["delivery_incomplete"],
+	"target_missing": sending.SENTENCES["target_missing"],
+	"file_fact_missing": sending.SENTENCES["file_fact_missing"],
+	"file_unknown": sending.SENTENCES["file_unknown"],
+	"rule_unknown": sending.SENTENCES["rule_unknown"],
+	"source_unknown": "The fact {detail} names nothing that could be delivered for this document.",
+	"start_invalid": "The rule names no first day as YYYY-MM-DD, so nothing is sent: {detail}",
+}
+"""The sentence of each reason of the check, with the detail of the reason as `{detail}`."""
+
+NOTE = "Sent: the mail server took the mail with the attachment {0} as {1}."
+TOO_EARLY = "Nothing was sent: the rule sends nothing before {0}."
+TARGET_UNUSABLE = "Nothing was sent: the delivery target {0} does not exist, is disabled or is not one of the transport Mail."
+ACCOUNT_UNUSABLE = "Nothing was sent: the email account of the delivery target does not exist or is not enabled for outgoing mail."
+RECIPIENT_MISSING = "Nothing was sent: the delivery target holds no recipient."
+KIND_REFUSED = "Nothing was sent: the file {0} is neither a PDF nor a TIFF, and nothing is converted here."
+NOT_CONNECTED = "Nothing was sent: the mail server could not be used ({0})."
+REFUSED = "Nothing was sent: the mail server refused the mail ({0})."
+UNCERTAIN = (
+	"Sending failed after the mail was handed over ({0}). It may have arrived; check at the recipient. It is not sent "
+	"again until a person says whether it arrived."
+)
+SENT_BEFORE = "Nothing was sent: {0} was sent to this address already, on {1}."
+UNSETTLED = (
+	"Nothing was sent: {0} was being sent to this address on {1}, and it is not known whether it arrived. Check at the "
+	"recipient; it is not sent again until a person says whether it arrived."
+)
+UNDO_REFUSED = (
+	"A mail cannot be taken back: ask the recipient to remove the file. The decision stays executed."
+)
+
+TEXTS = (
+	TITLE,
+	SUMMARY,
+	CHECK_TITLE,
+	AS_SOURCE,
+	AS_CONTENT,
+	FROM_DAY,
+	*SENTENCES.values(),
+	NOTE,
+	TOO_EARLY,
+	TARGET_UNUSABLE,
+	ACCOUNT_UNUSABLE,
+	RECIPIENT_MISSING,
+	KIND_REFUSED,
+	NOT_CONNECTED,
+	REFUSED,
+	UNCERTAIN,
+	SENT_BEFORE,
+	UNSETTLED,
+	UNDO_REFUSED,
+)
+"""Every English text of the action, for the test of the translations."""
+
+SENDING, SENT = "sending", "sent"
+STATES = (SENDING, SENT)
 
 
 class Kind(StrEnum):
@@ -73,14 +176,19 @@ def attachment_name(source: str, kind: Kind) -> str:
 	return f"{shown}.{kind.value}"
 
 
+def _day(value: object) -> date | None:
+	if not isinstance(value, str) or not DAY.fullmatch(value):
+		return None
+	try:
+		return date.fromisoformat(value)
+	except ValueError:
+		return None
+
+
 def too_early(not_before: object, today: date) -> bool:
 	"""Whether nothing may leave yet; also when the day does not read as YYYY-MM-DD."""
-	if not isinstance(not_before, str) or not DAY.fullmatch(not_before):
-		return True
-	try:
-		return today < date.fromisoformat(not_before)
-	except ValueError:
-		return True
+	first = _day(not_before)
+	return first is None or today < first
 
 
 class NotFound(Exception):
@@ -175,3 +283,112 @@ def may_have_arrived(error: Exception, *, handed_over: bool) -> bool:
 	"""Whether a message may have arrived although sending it failed: only once it was handed to the connection, and
 	not when the server refused it."""
 	return handed_over and not isinstance(error, REFUSALS)
+
+
+def error_name(error: Exception) -> str:
+	"""An error of the mail server as a person may read it: its kind and the code of the server. Its text is left out,
+	because a server repeats the address it refuses, and the address of a target is kept like a password."""
+	answers = error.recipients.values() if isinstance(error, smtplib.SMTPRecipientsRefused) else ()
+	code = getattr(error, "smtp_code", None) or next((answer[0] for answer in answers), None)
+	return f"{type(error).__name__} {code}" if code else type(error).__name__
+
+
+def mark(state: str, *, target: str, file: str, source: str, rule_key: str) -> str:
+	"""What is kept of a delivery under its key: how far it came, and what was sent where, without the address."""
+	if state not in STATES:
+		raise ValueError(f"{state!r} is no state of a delivery")
+	return json.dumps({"state": state, "target": target, "file": file, "source": source, "rule": rule_key})
+
+
+def read_mark(text: object) -> dict[str, str]:
+	"""A mark as written; one that does not read is taken as a delivery whose end is not known, never as none."""
+	try:
+		found = json.loads(text) if isinstance(text, str) else None
+	except ValueError:
+		found = None
+	if not isinstance(found, dict) or found.get("state") not in STATES:
+		return {"state": SENDING}
+	return {key: str(value) for key, value in found.items()}
+
+
+def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
+	"""The preview of a delivery by mail: the target, the File the fact names, what it counts as the delivery of, the
+	first day, the key of the rule, and the blockers of what is not known. It holds no address."""
+	problems: list[tuple[str, str]] = []
+
+	def named(key: object) -> str | None:
+		found = facts.get(key) if isinstance(key, str) else None
+		return found if isinstance(found, str) and found.strip() else None
+
+	target = parameters.get("target")
+	if not isinstance(target, str) or not target.strip():
+		target = None
+		problems.append(("target_missing", ""))
+	file_fact = parameters.get("file_fact")
+	file = named(file_fact)
+	if not file_fact:
+		problems.append(("file_fact_missing", ""))
+	elif file is None:
+		problems.append(("file_unknown", str(file_fact)))
+	source_fact = parameters.get("source_fact")
+	source = named(source_fact) if source_fact else None
+	if source_fact and source is None:
+		problems.append(("source_unknown", str(source_fact)))
+	not_before = parameters.get("not_before")
+	if _day(not_before) is None:
+		problems.append(("start_invalid", str(not_before or "")))
+	rule = parameters.get("rule")
+	rule_key = rule.get("key") if isinstance(rule, Mapping) else None
+	if not isinstance(rule_key, str) or not rule_key:
+		rule_key = None
+		problems.append(("rule_unknown", ""))
+	return {
+		"action": SEND_MAIL,
+		"target": target,
+		"file": file,
+		"source": source,
+		"not_before": not_before,
+		"rule_key": rule_key,
+		"blockers": [{"code": code, "detail": detail} for code, detail in problems],
+	}
+
+
+def explain(code: str, detail: str) -> Sentence | None:
+	"""The sentence of a reason of the check, or None for a code it does not give."""
+	if code not in SENTENCES:
+		return None
+	return Sentence(SENTENCES[code], {"detail": detail})
+
+
+def complete(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes when the preview names a target and a file and has no blocker; fails with the first blocker."""
+	found = sending.blockers_of(preview)
+	if found:
+		first = found[0]
+		return CheckResult(COMPLETE, False, Reason(str(first.get("code")), str(first.get("detail") or "")))
+	if found is None or not preview.get("file") or not preview.get("target"):
+		return CheckResult(COMPLETE, False, Reason("delivery_incomplete"))
+	return CheckResult(COMPLETE, True, Reason("delivery_complete"))
+
+
+def describe(preview: Mapping[str, object]) -> ProposalView:
+	"""The file sent to the target, what it counts as the delivery of, the first day, and why it is not certain; never
+	the address, which the preview does not hold."""
+	what = Sentence(
+		sending.WHAT,
+		{
+			"file": sending.reference(preview.get("file"), sending.FILE, sending.NO_FILE),
+			"target": sending.reference(preview.get("target"), sending.TARGET, sending.NO_TARGET),
+		},
+	)
+	source, day = preview.get("source"), preview.get("not_before")
+	info = [Sentence(AS_SOURCE, {"source": source}) if isinstance(source, str) else Sentence(AS_CONTENT)]
+	if _day(day) is not None:
+		info.append(Sentence(FROM_DAY, {"day": day}))
+	blocked = [
+		sentence
+		for item in sending.blockers_of(preview) or ()
+		if (sentence := explain(str(item.get("code")), str(item.get("detail") or ""))) is not None
+	]
+	states = ("info",) * len(info) + ("failed",) * len(blocked)
+	return ProposalView(what, None, (*info, *blocked), what=what, why_states=states)

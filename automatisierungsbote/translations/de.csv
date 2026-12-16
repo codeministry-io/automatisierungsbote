@@ -1912,3 +1912,29 @@ File name of the statement,Dateiname des Kontoauszugs
 "A target of the transport Mail needs the outgoing email account it sends from.","Ein Ziel mit dem Transport Mail braucht das ausgehende E-Mail-Konto, von dem es sendet."
 "A target of the transport Mail needs the address it sends to in the field Recipient.","Ein Ziel mit dem Transport Mail braucht die Adresse, an die es sendet, im Feld Empfänger."
 "The recipient is one mail address without a name, such as inbox@example.com.","Der Empfänger ist eine E-Mail-Adresse ohne Namen, etwa inbox@example.com."
+Send File by Mail,Datei per Mail senden
+"Sends a file of the case as the attachment of a mail to a delivery target, once, and posts nothing.","Sendet eine Datei des Falls als Anhang einer Mail an ein Lieferziel, genau einmal, und bucht nichts."
+What is mailed where is known,"Was wohin gemailt wird, ist bekannt"
+"It counts as the delivery of {source}, which is sent to an address only once.","Das gilt als Lieferung von {source}, die an eine Adresse nur einmal gesendet wird."
+"It counts as the delivery of the content of the file, which is sent to an address only once.","Das gilt als Lieferung des Inhalts der Datei, der an eine Adresse nur einmal gesendet wird."
+Nothing is sent before {day}.,Vor dem {day} wird nichts gesendet.
+"The file, the target and the first day are known.","Die Datei, das Ziel und der erste Tag sind bekannt."
+The fact {detail} names nothing that could be delivered for this document.,"Der Fakt {detail} nennt für diesen Beleg nichts, was geliefert werden könnte."
+"The rule names no first day as YYYY-MM-DD, so nothing is sent: {detail}","Die Regel nennt keinen ersten Tag als JJJJ-MM-TT, deshalb wird nichts gesendet: {detail}"
+Sent: the mail server took the mail with the attachment {0} as {1}.,Gesendet: Der Mailserver hat die Mail mit dem Anhang {0} als {1} angenommen.
+Nothing was sent: the rule sends nothing before {0}.,Nichts wurde gesendet: Die Regel sendet vor dem {0} nichts.
+"Nothing was sent: the delivery target {0} does not exist, is disabled or is not one of the transport Mail.","Nichts wurde gesendet: Das Lieferziel {0} gibt es nicht, es ist deaktiviert, oder sein Transport ist nicht Mail."
+Nothing was sent: the email account of the delivery target does not exist or is not enabled for outgoing mail.,"Nichts wurde gesendet: Das E-Mail-Konto des Lieferziels gibt es nicht, oder es ist nicht für ausgehende Mails aktiviert."
+Nothing was sent: the delivery target holds no recipient.,Nichts wurde gesendet: Das Lieferziel hat keinen Empfänger.
+"Nothing was sent: the file {0} is neither a PDF nor a TIFF, and nothing is converted here.","Nichts wurde gesendet: Die Datei {0} ist weder PDF noch TIFF, und hier wird nichts umgewandelt."
+Nothing was sent: the mail server could not be used ({0}).,Nichts wurde gesendet: Der Mailserver war nicht nutzbar ({0}).
+Nothing was sent: the mail server refused the mail ({0}).,Nichts wurde gesendet: Der Mailserver hat die Mail abgelehnt ({0}).
+Sending failed after the mail was handed over ({0}). It may have arrived; check at the recipient. It is not sent again until a person says whether it arrived.,"Das Senden scheiterte, nachdem die Mail übergeben war ({0}). Sie kann angekommen sein; prüfen Sie es beim Empfänger. Sie wird erst wieder gesendet, wenn eine Person sagt, ob sie angekommen ist."
+"Nothing was sent: {0} was sent to this address already, on {1}.","Nichts wurde gesendet: {0} wurde schon an diese Adresse gesendet, am {1}."
+"Nothing was sent: {0} was being sent to this address on {1}, and it is not known whether it arrived. Check at the recipient; it is not sent again until a person says whether it arrived.","Nichts wurde gesendet: {0} war am {1} auf dem Weg an diese Adresse, und ob es angekommen ist, ist nicht bekannt. Prüfen Sie es beim Empfänger; es wird erst wieder gesendet, wenn eine Person sagt, ob es angekommen ist."
+A mail cannot be taken back: ask the recipient to remove the file. The decision stays executed.,"Eine Mail lässt sich nicht zurücknehmen: Bitten Sie den Empfänger, die Datei zu entfernen. Die Entscheidung bleibt ausgeführt."
+"Where the file is sent: a target of the transport Mail, with its email account and its recipient.","Wohin die Datei gesendet wird: ein Ziel mit dem Transport Mail, mit seinem E-Mail-Konto und seinem Empfänger."
+"The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once even if its file is made anew; the content of the file if empty.","Der Fakt, der nennt, was geliefert wird, etwa die Rechnung, zu der eine Datei gehört, damit es nur einmal gesendet wird, auch wenn die Datei neu entsteht; leer gilt der Inhalt der Datei."
+Fact of the source,Fakt der Quelle
+"The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.","Der erste Tag, an dem etwas gesendet wird, als JJJJ-MM-TT; ohne ihn wird nichts gesendet."
+Not before,Nicht vor

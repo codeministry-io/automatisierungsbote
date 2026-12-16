@@ -84,6 +84,8 @@ def after_uninstall():
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
 		# Frappe keeps the values of password fields in __Auth and drops only the table of the DocType.
 		frappe.db.delete("__Auth", {"doctype": doctype})
+		# The marks of the mails a site has sent refer to the DocType itself (packs/delivery/delivery_site.py).
+		frappe.db.delete("Comment", {"reference_doctype": "DocType", "reference_name": doctype})
 	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
 		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)

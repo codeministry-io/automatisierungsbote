@@ -7,14 +7,22 @@ Sending is the very last step: everything that can refuse is asked before, the t
 either may have changed since the proposal. The secret of the target is read only then and never leaves the request:
 neither the preview, the note, a message nor a log names it. A delivery that may have arrived is never sent again
 here: a file the same rule has sent is refused, and the target recognises a repeated delivery by its
-`Idempotency-Key`."""
+`Idempotency-Key`.
+
+A mail has no such key, so the site remembers it: before a mail is handed over, a mark is written on a connection of its
+own and committed at once, because the decision is committed only after the action. The mark is a Comment whose name is
+the key of the delivery (`mailing.delivery_key`); the name is the primary key of the table, so of two workers one writes
+it and the other finds it. It refers to the DocType of the targets and not to one of them, since Frappe deletes the
+comments of a document with it. A mark that a crash leaves behind is never sent again by itself."""
 
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager, suppress
 from functools import partial
 from typing import Any
 
-from automatisierungsbote.packs.delivery import sending
+from automatisierungsbote.packs.delivery import mailing, sending
+from automatisierungsbote.records.delivery import MAIL
 
 DECISION = "Automation Decision"
 SLEEP = time.sleep
@@ -130,3 +138,167 @@ def undo(reference: Mapping[str, Any], reason: str) -> None:
 	import frappe
 
 	raise Refused(frappe._(sending.UNDO_REFUSED))
+
+
+@contextmanager
+def _own_connection() -> Iterator[Any]:
+	"""A second connection to the database of the site, whose commit leaves the transaction of the case alone."""
+	import frappe
+	from frappe.database import get_db
+
+	here = frappe.db
+	other = get_db(
+		socket=here.socket,
+		host=here.host,
+		user=here.user,
+		password=here.password,
+		port=here.port,
+		cur_db_name=here.cur_db_name,
+	)
+	try:
+		yield other
+	finally:
+		other.close()
+
+
+def claim(key: str, content: str) -> tuple[dict[str, str], Any] | None:
+	"""Writes the mark of a delivery and commits it; returns None when it is ours now, or the mark that is there
+	already with the time it was made."""
+	import frappe
+
+	with _own_connection() as own:
+		try:
+			own.sql(
+				"""insert into `tabComment` (name, creation, modified, modified_by, owner, docstatus, idx,
+				comment_type, reference_doctype, reference_name, content)
+				values (%(key)s, %(now)s, %(now)s, %(user)s, %(user)s, 0, 0, 'Info', 'DocType', %(target)s, %(content)s)""",
+				{
+					"key": key,
+					"now": frappe.utils.now_datetime(),
+					"user": frappe.session.user,
+					"target": sending.TARGET,
+					"content": content,
+				},
+			)
+			own.commit()
+			return None
+		except Exception as error:
+			if not own.is_duplicate_entry(error):
+				raise
+			own.rollback()
+			found = own.sql("select content, creation from `tabComment` where name = %s", key)
+			# A row between the two statements can only have been released by the worker that held it.
+			return (
+				(mailing.read_mark(found[0][0]), found[0][1]) if found else ({"state": mailing.SENDING}, None)
+			)
+
+
+def _remark(key: str, content: str) -> None:
+	with _own_connection() as own:
+		own.sql("update `tabComment` set content = %s, modified = now() where name = %s", (content, key))
+		own.commit()
+
+
+def _release(key: str) -> None:
+	"""Takes a mark away, only for a mail that certainly did not leave."""
+	with _own_connection() as own:
+		own.sql("delete from `tabComment` where name = %s", key)
+		own.commit()
+
+
+def _outgoing(target: Mapping[str, Any]) -> Any:
+	"""The email account of a target, enabled for outgoing mail."""
+	import frappe
+
+	name = target.get("email_account")
+	account = (
+		frappe.get_doc("Email Account", name) if name and frappe.db.exists("Email Account", name) else None
+	)
+	if account is None or not account.enable_outgoing:
+		raise Refused(frappe._(mailing.ACCOUNT_UNUSABLE))
+	return account
+
+
+def send_mail(preview: Mapping[str, Any]) -> dict[str, str]:
+	"""Sends the file of the preview to the recipient of its target, once, and returns the File with a note.
+
+	The mail goes straight over the connection of the email account and not through Frappe's queue: the queue keeps the
+	recipient in clear text, and it sends a mail again by itself that it lost sight of while sending."""
+	import frappe
+	from frappe.utils.password import get_decrypted_password
+
+	plain = sending.thaw(preview)
+	if plain.get("blockers") or not plain.get("file") or not plain.get("target") or not plain.get("rule_key"):
+		raise Refused(frappe._(sending.INCOMPLETE))
+	if mailing.too_early(plain.get("not_before"), frappe.utils.now_datetime().date()):
+		raise Refused(frappe._(mailing.TOO_EARLY).format(plain.get("not_before")))
+	target = frappe.db.get_value(
+		sending.TARGET, plain["target"], ["transport", "disabled", "email_account"], as_dict=True
+	)
+	if not target or target.disabled or target.transport != MAIL:
+		raise Refused(frappe._(mailing.TARGET_UNUSABLE).format(plain["target"]))
+	recipient = get_decrypted_password(sending.TARGET, plain["target"], "recipient", raise_exception=False)
+	if not recipient:
+		raise Refused(frappe._(mailing.RECIPIENT_MISSING))
+	account = _outgoing(target)
+	file = frappe.get_doc(sending.FILE, plain["file"])
+	content = file.get_content()
+	content = content.encode() if isinstance(content, str) else bytes(content)
+	kind = mailing.kind_of(content)
+	if not kind.sendable:
+		raise Refused(frappe._(mailing.KIND_REFUSED).format(file.file_name or file.name))
+	source = plain.get("source") or mailing.source_of(content)
+	key = mailing.delivery_key(recipient, source)
+	name = mailing.attachment_name(source, kind)
+	message_id = f"<{key}@{account.email_id.rpartition('@')[2]}>"
+	message = mailing.compose(
+		sender=account.email_id,
+		recipient=recipient,
+		name=name,
+		content=content,
+		kind=kind,
+		message_id=message_id,
+	)
+	marked = partial(
+		mailing.mark, target=plain["target"], file=file.name, source=source, rule_key=plain["rule_key"]
+	)
+	try:
+		session = account.get_smtp_server().session
+	except Exception as error:
+		raise Refused(frappe._(mailing.NOT_CONNECTED).format(mailing.error_name(error))) from None
+	try:
+		_hand_over(session, account.email_id, recipient, message, key, marked, plain.get("source") or name)
+	finally:
+		with suppress(Exception):
+			session.quit()
+	return {
+		"doctype": sending.FILE,
+		"name": file.name,
+		"note": frappe._(mailing.NOTE).format(name, message_id),
+	}
+
+
+def _hand_over(session, sender: str, recipient: str, message, key: str, marked, shown: str) -> None:
+	"""Marks the delivery, hands the mail over and marks it as sent. The mark goes only when the server refused."""
+	import frappe
+
+	found = claim(key, marked(mailing.SENDING))
+	if found is not None:
+		mark, at = found
+		text = mailing.SENT_BEFORE if mark["state"] == mailing.SENT else mailing.UNSETTLED
+		raise Refused(frappe._(text).format(shown, frappe.utils.format_datetime(at) if at else "?"))
+	try:
+		session.send_message(message, from_addr=sender, to_addrs=[recipient])
+	except Exception as error:
+		if mailing.may_have_arrived(error, handed_over=True):
+			raise Refused(frappe._(mailing.UNCERTAIN).format(mailing.error_name(error))) from None
+		_release(key)
+		raise Refused(frappe._(mailing.REFUSED).format(mailing.error_name(error))) from None
+	_remark(key, marked(mailing.SENT))
+
+
+def undo_mail(reference: Mapping[str, Any], reason: str) -> None:
+	"""Refuses: a mail cannot be taken back, and the decision stays executed."""
+	import frappe
+
+	raise Refused(frappe._(mailing.UNDO_REFUSED))
