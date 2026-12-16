@@ -51,13 +51,22 @@ class SourceTest(TestCase):
 	def test_the_source_of_a_file_is_the_sha_256_of_its_content(self):
 		self.assertEqual(mailing.source_of(JPEG), DIGEST)
 
-	def test_the_key_follows_the_source_and_the_target_and_nothing_else(self):
-		key = mailing.delivery_key("target-1", DIGEST)
-		self.assertEqual(key, mailing.delivery_key("target-1", DIGEST))
+	def test_the_key_follows_the_source_and_the_address_and_nothing_else(self):
+		key = mailing.delivery_key("inbox@example.net", DIGEST)
+		self.assertEqual(key, mailing.delivery_key("inbox@example.net", DIGEST))
 		self.assertEqual(len(key), 64)
-		others = {mailing.delivery_key("target-2", DIGEST), mailing.delivery_key("target-1", "INV-0001")}
+		others = {
+			mailing.delivery_key("other@example.net", DIGEST),
+			mailing.delivery_key("inbox@example.net", "INV-0001"),
+		}
 		self.assertNotIn(key, others)
 		self.assertEqual(len(others), 2)
+
+	def test_an_address_written_differently_is_the_same_address(self):
+		key = mailing.delivery_key("inbox@example.net", DIGEST)
+		for address in ("Inbox@Example.NET", " inbox@example.net "):
+			with self.subTest(address=address):
+				self.assertEqual(mailing.delivery_key(address, DIGEST), key)
 
 	def test_a_line_break_cannot_make_two_deliveries_one(self):
 		self.assertNotEqual(mailing.delivery_key("a\nb", "c"), mailing.delivery_key("a", "b\nc"))
