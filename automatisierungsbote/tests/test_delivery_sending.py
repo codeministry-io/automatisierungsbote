@@ -82,7 +82,13 @@ class DeclarationsTest(TestCase):
 		self.assertEqual(self.registry.names(Kind.ACTION), ("delivery.send_file", "delivery.send_mail"))
 		self.assertEqual(
 			self.registry.names(Kind.CHECK),
-			("delivery.archived", "delivery.complete", "delivery.mail_complete"),
+			(
+				"delivery.archived",
+				"delivery.complete",
+				"delivery.mail_complete",
+				"delivery.ready",
+				"delivery.started",
+			),
 		)
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("delivery.file_placed",))
 		self.assertEqual({entry.pack for entry in self.registry.entries()}, {"delivery"})
@@ -90,8 +96,18 @@ class DeclarationsTest(TestCase):
 		self.assertEqual(self.registry.checks_for("delivery.send_file")[0].name, "delivery.complete")
 		self.assertEqual(
 			{check.name for check in self.registry.checks_for("delivery.send_mail")},
-			{"delivery.mail_complete", "delivery.archived"},
+			{"delivery.mail_complete", "delivery.archived", "delivery.ready", "delivery.started"},
 		)
+		self.assertEqual(
+			self.registry.final_reasons(),
+			{
+				"delivery.archived": ("archive_not_due", "archive_left_out"),
+				"delivery.mail_complete": ("kind_not_sent",),
+				"delivery.ready": ("sent_before", "unsettled"),
+			},
+		)
+		self.assertEqual(self.registry.waiting_reasons(), {"delivery.started": "not_yet"})
+		self.assertTrue(self.registry.action("delivery.send_mail").fresh_facts)
 
 	def test_the_action_sends_and_posts_nothing_so_it_is_not_compared(self):
 		action = self.registry.action("delivery.send_file")
@@ -122,6 +138,9 @@ class DeclarationsTest(TestCase):
 		self.assertEqual(file_fact.fact_document_type, "File")
 		self.assertEqual(
 			[item.trigger_facts for item in action.parameters], [False, False, False, True, True]
+		)
+		self.assertEqual(
+			[item.key for item in action.parameters if item.rule_only], ["target", "file_fact", "path"]
 		)
 		self.assertIsNone(file_field.fact_document_type)
 		self.assertEqual((path.placeholders, fields.placeholders), ((), ()))

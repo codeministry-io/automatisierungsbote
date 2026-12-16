@@ -354,6 +354,9 @@ class RecheckTest(TestCase):
 		self.assertIsNone(recheck_problem(mine | {"outcome": "Candidate", "mode": "Shadow"}, [mine]))
 		later = {"name": "D-3", "generation": 3, "outcome": "Proposal", "executed": 0}
 		self.assertEqual(recheck_problem(mine, [earlier, mine, later]), "superseded")
+		for code in ("execution_waiting", "execution_exhausted"):
+			held = mine | {"reasons": f'[{{"code":"{code}","detail":""}}]'}
+			self.assertEqual(recheck_problem(held, [held]), "execution_held")
 		self.assertEqual(recheck_problem(mine, [earlier | {"executed": 1}, mine]), "subject_executed")
 		undone = earlier | {"executed": 1, "undone_at": datetime(2026, 11, 3, tzinfo=UTC)}
 		self.assertEqual(recheck_problem(mine, [undone, mine]), "subject_executed")

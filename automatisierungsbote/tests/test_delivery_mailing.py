@@ -18,7 +18,13 @@ JPEG = b"\xff\xd8\xff\xe1synthetic"
 PNG = b"\x89PNG\r\n\x1a\nsynthetic"
 DIGEST = hashlib.sha256(JPEG).hexdigest()
 SINCE = datetime(2030, 1, 1, 8, 0, tzinfo=UTC)
-FACTS = {"invoice": "INV-0001", "invoice_file": "FILE-1", "empty": None}
+FACTS = {
+	"invoice": "INV-0001",
+	"invoice_file": "FILE-1",
+	"invoice_file_digest": hashlib.sha256(PDF).hexdigest(),
+	"invoice_file_kind": "pdf",
+	"empty": None,
+}
 PARAMETERS = {
 	"target": "TARGET-1",
 	"file_fact": "invoice_file",
@@ -28,9 +34,9 @@ PARAMETERS = {
 }
 
 
-def built(**changes) -> dict:
+def built(facts=FACTS, **changes) -> dict:
 	parameters = {key: value for key, value in (PARAMETERS | changes).items() if value is not None}
-	return mailing.build(FACTS, parameters)
+	return mailing.build(facts, parameters)
 
 
 def codes(**changes) -> list[tuple[str, str]]:
@@ -42,7 +48,7 @@ def answer(*documents: dict) -> dict:
 
 
 def document(**changes) -> dict:
-	return {"id": 7, "added": "2030-01-02T09:30:00Z", **changes}
+	return {"id": 7, "added": "2030-01-02T09:30:00Z", "versions": [{"checksum": DIGEST.upper()}], **changes}
 
 
 class KindTest(TestCase):
@@ -114,7 +120,7 @@ class StartTest(TestCase):
 
 class ArchiveTest(TestCase):
 	def test_the_one_document_with_when_it_was_added(self):
-		found = mailing.found_in(answer(document()))
+		found = mailing.found_in(answer(document()), DIGEST)
 		self.assertEqual(found, Found("7", datetime(2030, 1, 2, 9, 30, tzinfo=UTC)))
 
 	def test_none_several_or_an_answer_that_does_not_read_is_no_document(self):
@@ -122,15 +128,16 @@ class ArchiveTest(TestCase):
 			"none": answer(),
 			"several": answer(document(), document(id=8)),
 			"unreadable": None,
+			"other": answer(document(versions=[{"checksum": "0" * 64}], title=7)),
 		}
 		for code, payload in cases.items():
 			with self.subTest(code=code), self.assertRaises(NotFound) as raised:
-				mailing.found_in(payload)
+				mailing.found_in(payload, DIGEST)
 			self.assertEqual(raised.exception.code, code)
 
 	def test_more_matches_than_the_page_shows_are_several(self):
 		with self.assertRaises(NotFound) as raised:
-			mailing.found_in({"count": 2, "results": [document()]})
+			mailing.found_in({"count": 2, "results": [document()]}, DIGEST)
 		self.assertEqual(raised.exception.code, "several")
 
 	def test_a_document_without_a_plain_id_or_a_time_with_a_zone_does_not_read(self):
@@ -144,7 +151,7 @@ class ArchiveTest(TestCase):
 			{"added": "2030-01-02T09:30:00"},
 		):
 			with self.subTest(changes=changes), self.assertRaises(NotFound) as raised:
-				mailing.found_in(answer(document(**changes)))
+				mailing.found_in(answer(document(**changes)), DIGEST)
 			self.assertEqual(raised.exception.code, "unreadable")
 		for payload in (
 			{"results": "x", "count": 1},
@@ -152,7 +159,7 @@ class ArchiveTest(TestCase):
 			{"results": [document()]},
 		):
 			with self.subTest(payload=payload), self.assertRaises(NotFound):
-				mailing.found_in(payload)
+				mailing.found_in(payload, DIGEST)
 
 
 class DueTest(TestCase):
@@ -259,6 +266,9 @@ class OutcomeTest(TestCase):
 			TimeoutError(),
 			ConnectionResetError(),
 			ValueError("unexpected"),
+			smtplib.SMTPDataError(-1, b"closed"),
+			smtplib.SMTPDataError(250, b"unclear"),
+			smtplib.SMTPResponseException(451, b"not while the message was sent"),
 		):
 			with self.subTest(error=type(error).__name__):
 				self.assertTrue(mailing.may_have_arrived(error, handed_over=True))
@@ -272,6 +282,8 @@ class BuildTest(TestCase):
 				"action": "delivery.send_mail",
 				"target": "TARGET-1",
 				"file": "FILE-1",
+				"digest": FACTS["invoice_file_digest"],
+				"kind": "pdf",
 				"source": "INV-0001",
 				"not_before": "2030-01-01",
 				"rule_key": "invoice.mail",
@@ -303,6 +315,36 @@ class BuildTest(TestCase):
 			with self.subTest(changes=changes):
 				self.assertEqual(codes(**changes), [blocker])
 
+	def test_why_the_file_is_not_known_is_said_where_the_facts_say_it(self):
+		for code in ("file_missing", "file_several", "file_unidentified"):
+			with self.subTest(code=code):
+				facts = {"invoice": "INV-0001", "invoice_file_problem": code}
+				self.assertEqual(built(facts)["blockers"], [{"code": code, "detail": ""}])
+		odd = built({"invoice": "INV-0001", "invoice_file_problem": "odd"})["blockers"]
+		self.assertEqual(odd, [{"code": "file_unknown", "detail": "invoice_file"}])
+
+	def test_a_file_that_is_never_sent_or_whose_content_is_not_known_shows_before_anything_is_sent(self):
+		archived = {
+			"archive": "ARCHIVE-1",
+			"archive_path": "search/",
+			"archive_field": "checksum",
+			"archive_file": "{id}/",
+			"archive_since": "2030-01-01T00:00:00Z",
+		}
+		for facts, changes, code in (
+			({"invoice_file_kind": "other"}, {}, ["kind_not_sent"]),
+			({"invoice_file_kind": None}, {}, ["kind_not_sent"]),
+			({"invoice_file_kind": "tiff"}, {}, []),
+			({"invoice_file_kind": "image"}, {}, ["picture_without_archive"]),
+			({"invoice_file_kind": "image"}, archived | {"archive_file": None}, ["picture_without_archive"]),
+			({"invoice_file_kind": "image"}, archived, []),
+			({"invoice_file_digest": None}, {}, ["digest_unknown"]),
+			({"invoice_file_digest": "x"}, {}, ["digest_unknown"]),
+		):
+			with self.subTest(facts=facts, changes=changes):
+				found = built(FACTS | facts, **changes)["blockers"]
+				self.assertEqual([item["code"] for item in found], code)
+
 	def test_each_blocker_reads_as_a_sentence(self):
 		for code in mailing.SENTENCES:
 			with self.subTest(code=code):
@@ -328,6 +370,31 @@ class ParametersTest(TestCase):
 		for item in mailing.PARAMETERS:
 			with self.subTest(parameter=item.key):
 				self.assertTrue(item.help)
+				self.assertTrue(item.rule_only)
+		self.assertTrue(by_key["file_fact"].untested)
+
+
+class StartedTest(TestCase):
+	def test_it_waits_for_the_first_day_and_names_it(self):
+		for today, passed, code, detail in (
+			(date(2029, 12, 31), False, "not_yet", "2030-01-01"),
+			(date(2030, 1, 1), True, "started", ""),
+			(date(2031, 1, 1), True, "started", ""),
+		):
+			with self.subTest(today=today):
+				result = mailing.started(built(), today)
+				self.assertEqual(
+					(result.passed, result.reason.code, result.reason.detail), (passed, code, detail)
+				)
+		self.assertEqual(
+			mailing.started(built(not_before="soon"), date(2030, 1, 1)).reason.code, "start_unknown"
+		)
+
+	def test_each_reason_of_the_site_reads_as_a_sentence(self):
+		for code in (*mailing.STARTED_SENTENCES, *mailing.READY_SENTENCES):
+			with self.subTest(code=code):
+				self.assertIsInstance(mailing.explain(code, "x"), Sentence)
+		self.assertEqual(set(mailing.READY_PROBLEMS) | {"ready"}, set(mailing.READY_SENTENCES))
 
 
 class CheckTest(TestCase):

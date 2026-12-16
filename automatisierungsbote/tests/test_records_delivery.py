@@ -83,10 +83,9 @@ class TargetTest(TestCase):
 	def test_the_base_url_is_checked_first(self):
 		self.assertEqual(target_problem("ftp://archive.example.com", "", has_secret=True), "base_url_scheme")
 
-	def test_a_missing_base_url_is_left_to_the_required_field(self):
-		"""The desk refuses a missing base URL with its own message for a required field."""
-		self.assertIsNone(target_problem("", HEADER, has_secret=True))
-		self.assertEqual(target_problem("", "", has_secret=True), "secret_without_header")
+	def test_a_target_of_http_without_a_base_url_is_refused_by_the_server(self):
+		self.assertEqual(target_problem("", HEADER, has_secret=True), "base_url_missing")
+		self.assertEqual(target_problem("", "", has_secret=False), "base_url_missing")
 
 
 ACCOUNT = "Outgoing"

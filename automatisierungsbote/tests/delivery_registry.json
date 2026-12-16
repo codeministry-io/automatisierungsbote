@@ -19,7 +19,8 @@
 				"company_of": "company_of",
 				"date_of": "date_of",
 				"missed": "missed",
-				"reroute": null
+				"reroute": null,
+				"only_with_rule": false
 			}
 		},
 		{
@@ -67,7 +68,7 @@
 					},
 					{
 						"type": "code",
-						"key": "delivery_kind",
+						"key": "delivery_file_kind",
 						"label": "Kind of the file to deliver: pdf, tiff, image or other",
 						"choices": [],
 						"document_type": null,
@@ -75,7 +76,7 @@
 					},
 					{
 						"type": "code",
-						"key": "delivery_digest",
+						"key": "delivery_file_digest",
 						"label": "SHA-256 of the file to deliver",
 						"choices": [],
 						"document_type": null,
@@ -109,7 +110,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -121,7 +124,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": "File"
+						"fact_document_type": "File",
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -133,7 +138,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -145,7 +152,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": true,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -157,7 +166,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": true,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe",
@@ -168,7 +179,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": false
+				"posts": false,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -193,7 +205,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -205,7 +219,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": "File"
+						"fact_document_type": "File",
+						"rule_only": true,
+						"untested": true
 					},
 					{
 						"type": "text",
@@ -217,7 +233,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -229,7 +247,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -241,7 +261,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -253,7 +275,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -265,7 +289,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -277,7 +303,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -289,7 +317,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -301,7 +331,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -313,7 +345,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					}
 				],
 				"describe": "describe",
@@ -324,7 +358,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": false
+				"posts": false,
+				"fresh_facts": true
 			}
 		},
 		{
@@ -341,7 +376,12 @@
 				"title": "The archive holds the file, and it is due",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [
+					"archive_not_due",
+					"archive_left_out"
+				],
+				"waits": null
 			}
 		},
 		{
@@ -358,7 +398,9 @@
 				"title": "What is sent where is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -375,7 +417,52 @@
 				"title": "What is mailed where is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [
+					"kind_not_sent"
+				],
+				"waits": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.ready",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.ready",
+				"evaluate": "ready",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "The site can send the file",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [
+					"sent_before",
+					"unsettled"
+				],
+				"waits": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.started",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.started",
+				"evaluate": "started",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "The first day has come",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [],
+				"waits": "not_yet"
 			}
 		}
 	]

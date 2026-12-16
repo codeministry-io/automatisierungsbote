@@ -165,6 +165,7 @@ class HooksTest(TestCase):
 				"after_insert": [
 					"automatisierungsbote.packs.documents.intake_site.on_file_inserted",
 					"automatisierungsbote.packs.accounting.sales_site.on_file_inserted",
+					"automatisierungsbote.packs.delivery.delivery_site.on_file_inserted",
 				]
 			},
 		)

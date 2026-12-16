@@ -5,12 +5,16 @@ from types import ModuleType
 from unittest import TestCase
 
 from automatisierungsbote.core.registry import (
+	Action,
+	Check,
 	DuplicateName,
 	Entry,
 	InvalidEntry,
 	Kind,
+	Parameter,
 	Registry,
 	RegistryError,
+	Trigger,
 	UnknownName,
 	build,
 )
@@ -164,3 +168,41 @@ class BuildTest(TestCase):
 
 	def test_no_pack_gives_an_empty_registry(self):
 		self.assertEqual(build([]).entries(), ())
+
+
+class WhatADeclarationSaysTest(TestCase):
+	"""What a trigger, a parameter, an action and a check say of themselves beyond what they do."""
+
+	@staticmethod
+	def nothing(*_given):
+		return None
+
+	def test_a_switch_is_true_or_false(self):
+		for wrong in (
+			lambda: Trigger("a.b", "File", "after_insert", self.nothing, only_with_rule=1),
+			lambda: Parameter("a", "text", "A", rule_only=1),
+			lambda: Parameter("a", "text", "A", untested=None),
+			lambda: Action("a.b", self.nothing, self.nothing, self.nothing, fresh_facts=1),
+		):
+			with self.subTest(), self.assertRaises(InvalidEntry):
+				wrong()
+
+	def test_only_a_fact_a_parameter_names_can_be_kept_from_being_tested(self):
+		with self.assertRaises(InvalidEntry):
+			Parameter("a", "text", "A", untested=True)
+		self.assertTrue(Parameter("a", "text", "A", fact_document_type="File", untested=True).untested)
+
+	def test_the_reasons_after_which_nothing_changes_and_the_one_that_waits_for_a_day(self):
+		for changes in (
+			{"final": "x"},
+			{"final": ("A b",)},
+			{"waits": "A b"},
+			{"final": ("x",), "waits": "x"},
+		):
+			with self.subTest(changes=changes), self.assertRaises(InvalidEntry):
+				Check("a.b", self.nothing, **changes)
+		registry = Registry()
+		registry.declare(Check("a.plain", self.nothing), pack="a")
+		registry.declare(Check("a.both", self.nothing, final=["old"], waits="not_yet"), pack="a")
+		self.assertEqual(registry.final_reasons(), {"a.both": ("old",)})
+		self.assertEqual(registry.waiting_reasons(), {"a.both": "not_yet"})

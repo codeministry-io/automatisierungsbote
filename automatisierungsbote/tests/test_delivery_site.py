@@ -6,6 +6,7 @@ second worker and the target itself; the mail server is never reached either. Ev
 
 import hashlib
 import smtplib
+import ssl
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -28,6 +29,15 @@ CONTENT = files.pdf(["Example statement"])
 class Response:
 	def __init__(self, status: int, content: bytes = b""):
 		self.status_code, self.content = status, content
+
+	def iter_content(self, size: int):
+		return (self.content[at : at + size] for at in range(0, len(self.content), size))
+
+	def __enter__(self):
+		return self
+
+	def __exit__(self, *_raised):
+		return None
 
 
 class DeliverySiteTest(IntegrationTestCase):
@@ -122,6 +132,26 @@ class DeliverySiteTest(IntegrationTestCase):
 			delivery_site.send_file(self.preview)
 		post.assert_not_called()
 
+	def test_a_target_of_http_without_a_base_url_is_refused_however_it_is_made(self):
+		"""The desk asks for it; the server refuses it as well, for an API, an import and a change of a target."""
+		from frappe.client import insert
+
+		values = {"doctype": TARGET, "title": "Example Nowhere", "transport": "HTTP"}
+		for base_url in (None, ""):
+			with self.subTest(base_url=base_url), self.assertRaises(frappe.ValidationError):
+				insert(values | {"base_url": base_url})
+		self.target.base_url = ""
+		with self.assertRaises(frappe.ValidationError):
+			self.target.save()
+
+	def test_a_target_made_before_the_transport_is_one_of_http_and_sends_as_before(self):
+		[column] = frappe.db.sql(f"show columns from `tab{TARGET}` like 'transport'", as_dict=True)
+		self.assertEqual(column.Default, "HTTP")
+		frappe.db.set_value(TARGET, self.target.name, "transport", None)
+		with patch("requests.post", return_value=Response(201)) as post:
+			delivery_site.send_file(self.preview)
+		post.assert_called_once()
+
 	def test_a_delivery_is_not_taken_back(self):
 		with self.assertRaises(delivery_site.Refused):
 			delivery_site.undo({"doctype": "File", "name": self.file.name}, "wrong target")
@@ -156,11 +186,14 @@ class MailSiteCase(IntegrationTestCase):
 			"action": mailing.SEND_MAIL,
 			"target": self.target.name,
 			"file": self.file.name,
+			"digest": hashlib.sha256(CONTENT).hexdigest(),
+			"kind": "pdf",
 			"source": "INV-0001",
 			"not_before": "2020-01-01",
 			"rule_key": "invoice.mail",
 			"blockers": [],
 		}
+		self.may_send()
 		# The marks are committed on a connection of their own, so a rollback leaves them.
 		self.addCleanup(self.remove_marks)
 		self.remove_marks()
@@ -168,6 +201,16 @@ class MailSiteCase(IntegrationTestCase):
 	def tearDown(self):
 		frappe.db.rollback()
 		super().tearDown()
+
+	def may_send(self):
+		"""Names the site as the one that sends and lets it mail, which the tests of a site never do."""
+		frappe.local.automatisierungsbote_archives = None
+		for patcher in (
+			patch.dict(frappe.local.conf, {mailing.SITE_KEY: frappe.local.site}),
+			patch.object(frappe, "are_emails_muted", return_value=False),
+		):
+			patcher.start()
+			self.addCleanup(patcher.stop)
 
 	def remove_marks(self):
 		with delivery_site._own_connection() as own:
@@ -192,6 +235,7 @@ class MailSiteCase(IntegrationTestCase):
 				"email_id": "books@example.com",
 				"smtp_server": "smtp.example.com",
 				"enable_outgoing": 1,
+				"use_tls": 1,
 				"awaiting_password": 1,
 			}
 		)
@@ -216,11 +260,11 @@ class MailSiteCase(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 
 	def send(self, session: Session, **changes):
-		server = SimpleNamespace(session=session)
-		with patch(
-			"frappe.email.doctype.email_account.email_account.EmailAccount.get_smtp_server",
-			return_value=server,
-		):
+		if "file" in changes and "digest" not in changes:
+			content = frappe.get_doc("File", changes["file"]).get_content()
+			content = content.encode() if isinstance(content, str) else content
+			changes["digest"] = hashlib.sha256(content).hexdigest()
+		with patch.object(delivery_site, "_connect", return_value=(session, "books@example.com")):
 			return delivery_site.send_mail(self.preview | changes)
 
 	def refused(self, session: Session, **changes) -> str:
@@ -307,6 +351,9 @@ class MailSiteTest(MailSiteCase):
 			({"not_before": "2999-01-01"}, "2999-01-01"),
 			({"not_before": None}, "before"),
 			({"file": photo.name}, "neither a PDF nor a TIFF"),
+			({"digest": "0" * 64}, "has changed"),
+			({"digest": None}, "does not say completely"),
+			({"file": "gone", "digest": "0" * 64}, "is gone"),
 			({"target": http.name}, "transport Mail"),
 			({"target": disabled.name}, "disabled"),
 			({"blockers": [{"code": "x"}]}, "does not say completely"),
@@ -315,6 +362,82 @@ class MailSiteTest(MailSiteCase):
 				session = Session()
 				self.assertIn(word, self.refused(session, **changes))
 				self.assertEqual((session.sent, self.marks()), ([], []))
+
+	def ready(self, **changes) -> tuple[str, str]:
+		result = delivery_site.ready({}, self.preview | changes)
+		self.assertNotIn(RECIPIENT, result.reason.detail)
+		return result.reason.code, result.reason.detail
+
+	def test_what_keeps_the_site_from_sending_shows_before_anything_is_sent(self):
+		self.assertEqual(self.ready(), ("ready", ""))
+		for changes, code in (
+			({"enable_outgoing": 0}, "account_unusable"),
+			({"use_tls": 0, "use_ssl_for_outgoing": 0}, "account_not_encrypted"),
+		):
+			with self.subTest(code=code):
+				frappe.db.set_value("Email Account", "Example Outgoing", changes)
+				self.assertEqual(self.ready()[0], code)
+				self.refused(Session())
+				frappe.db.set_value("Email Account", "Example Outgoing", {"enable_outgoing": 1, "use_tls": 1})
+		with patch.object(delivery_site, "_recipient", side_effect=delivery_site.Refused("none")):
+			self.assertEqual(self.ready()[0], "recipient_missing")
+		self.assertEqual(self.ready(target="gone"), ("target_unusable", "gone"))
+
+	def test_a_copy_of_the_site_and_a_muted_one_never_send(self):
+		for name in (None, "another.example.com"):
+			with self.subTest(name=name), patch.dict(frappe.local.conf, {mailing.SITE_KEY: name}):
+				session = Session()
+				self.assertEqual(self.ready()[0], "site_not_named")
+				self.assertIn(mailing.SITE_KEY, self.refused(session))
+				self.assertEqual((session.sent, self.marks()), ([], []))
+		with patch.object(frappe, "are_emails_muted", return_value=True):
+			session = Session()
+			self.assertEqual(self.ready()[0], "muted")
+			self.refused(session)
+			self.assertEqual((session.sent, self.marks()), ([], []))
+
+	def test_what_was_sent_or_is_not_settled_shows_as_well(self):
+		self.send(Session())
+		self.assertEqual(self.ready()[0], "sent_before")
+		self.assertEqual(self.ready(source="INV-0002")[0], "ready")
+		self.refused(Session(smtplib.SMTPServerDisconnected("gone")), source="INV-0002")
+		self.assertEqual(self.ready(source="INV-0002")[0], "unsettled")
+
+	def test_a_server_that_cannot_be_reached_leaves_no_mark_and_may_be_tried_again(self):
+		for error in (ConnectionRefusedError(), TimeoutError(), smtplib.SMTPAuthenticationError(535, b"no")):
+			with (
+				self.subTest(error=type(error).__name__),
+				patch.object(delivery_site, "_connect", side_effect=error),
+				self.assertRaises(delivery_site.Unavailable) as raised,
+			):
+				delivery_site.send_mail(self.preview)
+			self.assertNotIn(RECIPIENT, str(raised.exception))
+			self.assertEqual(self.marks(), [])
+
+	def test_the_connection_checks_the_certificate_of_the_server(self):
+		server = {
+			"server": "smtp.example.com",
+			"port": 587,
+			"login": "books",
+			"password": "x",
+			"use_oauth": 0,
+		}
+		for encrypted, opened in ((False, "SMTP"), (True, "SMTP_SSL")):
+			with (
+				self.subTest(opened=opened),
+				patch.object(smtplib, opened) as connection,
+				patch(
+					"frappe.email.doctype.email_account.email_account.EmailAccount.get_smtp_server",
+					return_value=SimpleNamespace(**server, use_ssl=encrypted),
+				),
+			):
+				session, sender = delivery_site._connect(self.target.name)
+			self.assertEqual((session, sender), (connection.return_value, "books@example.com"))
+			given = connection.call_args if encrypted else session.starttls.call_args
+			context = given.kwargs["context"]
+			self.assertTrue(context.check_hostname)
+			self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+			session.login.assert_called_once_with("books", "x")
 
 	def test_a_mail_is_not_taken_back(self):
 		with self.assertRaises(delivery_site.Refused):
@@ -486,7 +609,8 @@ class ArchiveSiteTest(MailSiteCase):
 		return result, get
 
 	def found(self, added: str = "2030-01-02T00:00:00Z", **changes) -> Response:
-		payload = {"count": 1, "results": [{"id": 7, "added": added}]} | changes
+		item = {"id": 7, "added": added, "versions": [{"checksum": self.preview["archive"]["digest"]}]}
+		payload = {"count": 1, "results": [item]} | changes
 		return Response(200, frappe.as_json(payload).encode())
 
 	def test_the_archive_is_asked_by_the_digest_with_the_secret_of_its_target(self):
@@ -510,8 +634,42 @@ class ArchiveSiteTest(MailSiteCase):
 			(self.found("2029-01-01T00:00:00Z"), "archive_not_due"),
 		):
 			with self.subTest(code=code):
+				frappe.local.automatisierungsbote_archives = None
 				result, _get = self.check(answer)
 				self.assertEqual((result.passed, result.reason.code), (False, code))
+
+	def test_an_archive_that_answers_with_another_document_is_not_believed(self):
+		"""One that does not know the field of the search answers with any document it has."""
+		other = [{"id": 9, "added": "2030-01-02T00:00:00Z", "versions": [{"checksum": "0" * 64}]}]
+		self.assertEqual(self.check(self.found(results=other))[0].reason.code, "archive_other")
+
+	def test_an_archive_that_hangs_is_asked_twice_in_a_job_and_then_left_alone(self):
+		slow = requests.exceptions.ReadTimeout("slow")
+		with patch("requests.get", side_effect=slow) as get:
+			codes = [delivery_site.archived({}, self.preview).reason.code for _time in range(5)]
+		self.assertEqual((get.call_count, set(codes)), (delivery_site.SILENT, {"archive_unreachable"}))
+		frappe.local.automatisierungsbote_archives = None
+		self.assertTrue(self.check(self.found())[0].passed)
+
+	def test_an_answer_that_is_too_large_or_too_slow_is_none(self):
+		with patch.object(delivery_site, "MAX_ANSWER", 10):
+			self.assertEqual(delivery_site._body(Response(200, b"x" * 11), delivery_site.MAX_ANSWER), None)
+		times = iter((0.0, 1.0, 100.0))
+		with patch.object(delivery_site, "CLOCK", lambda: next(times)):
+			self.assertIsNone(delivery_site._body(Response(200, b"x" * 200_000), 10**9))
+		self.assertEqual(delivery_site._body(Response(200, b"abc"), 3), b"abc")
+
+	def test_a_picture_without_a_pdf_in_the_archive_shows_before_anything_is_sent(self):
+		self.preview["kind"] = "image"
+		made = files.pdf(["Receipt as the archive made it"])
+		for answer, code in (
+			(Response(200, b"\x89PNG\r\n\x1a\nsynthetic"), "archive_no_pdf"),
+			(Response(404), "archive_refused"),
+			(Response(200, made), "archive_due"),
+		):
+			with self.subTest(code=code):
+				frappe.local.automatisierungsbote_archives = None
+				self.assertEqual(self.check(self.found(), answer)[0].reason.code, code)
 
 	def test_without_an_archive_or_with_one_that_is_disabled_nothing_is_asked(self):
 		disabled = self.preview["archive"]["target"]
@@ -537,7 +695,7 @@ class ArchiveSiteTest(MailSiteCase):
 		picture = b"\x89PNG\r\n\x1a\nsynthetic receipt"
 		file = self.new_file(picture, "receipt.png")
 		digest = hashlib.sha256(picture).hexdigest()
-		self.preview["archive"]["digest"] = digest
+		self.preview["archive"]["digest"] = self.preview["digest"] = digest
 		made = files.pdf(["Receipt as the archive made it"])
 		session = Session()
 		with patch("requests.get", side_effect=[self.found(), Response(200, made)]) as get:

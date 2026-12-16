@@ -11,7 +11,7 @@ from automatisierungsbote.packs.delivery import archive, mailing
 
 DIGEST = hashlib.sha256(b"original").hexdigest()
 OTHER = "0" * 64
-FACTS = {"delivery_digest": DIGEST}
+FACTS = {"file": "FILE-1", "file_digest": DIGEST, "file_kind": "pdf"}
 PARAMETERS = {
 	"archive": "ARCHIVE-1",
 	"archive_path": "api/documents/",
@@ -21,13 +21,16 @@ PARAMETERS = {
 }
 
 
-def built(facts=FACTS, **changes):
+def built(digest=DIGEST, **changes):
 	parameters = {key: value for key, value in (PARAMETERS | changes).items() if value is not None}
-	return archive.build(facts, parameters)
+	return archive.build(digest, parameters)
 
 
 def answer(added: str = "2030-01-02T09:30:00Z", count: int = 1) -> dict:
-	return {"count": count, "results": [{"id": 7, "added": added}] * count}
+	return {
+		"count": count,
+		"results": [{"id": 7, "added": added, "versions": [{"checksum": DIGEST}]}] * count,
+	}
 
 
 class BuildTest(TestCase):
@@ -72,7 +75,7 @@ class BuildTest(TestCase):
 		for changes, problem in cases:
 			with self.subTest(changes=changes):
 				self.assertEqual(built(**changes)[1], [problem])
-		self.assertEqual(built(facts={})[1], [("digest_unknown", "")])
+		self.assertEqual((built(digest=None)[0]["digest"], built(digest=None)[1]), (None, []))
 
 	def test_the_path_of_the_file_is_not_needed_for_what_is_sent_as_it_is(self):
 		self.assertEqual((built(archive_file=None)[0]["file"], built(archive_file=None)[1]), (None, []))
@@ -129,6 +132,7 @@ class JudgeTest(TestCase):
 			({"count": 0, "results": []}, "archive_none"),
 			(answer(count=2), "archive_several"),
 			({"detail": "x"}, "archive_unreadable"),
+			({"count": 1, "results": [{"id": 7, "added": "2030-01-02T09:30:00Z"}]}, "archive_other"),
 		):
 			with self.subTest(code=code):
 				self.assertEqual(self.judge(payload)[:2], (False, code))
@@ -167,7 +171,7 @@ class ActionTest(TestCase):
 			"not_before": "2030-01-01",
 			"rule": {"key": "receipt.mail"},
 		}
-		facts = FACTS | {"file": "FILE-1"}
+		facts = FACTS
 		preview = mailing.build(facts, parameters | PARAMETERS)
 		self.assertEqual((preview["archive"]["digest"], preview["blockers"]), (DIGEST, []))
 		self.assertIsNone(mailing.build(facts, parameters)["archive"])

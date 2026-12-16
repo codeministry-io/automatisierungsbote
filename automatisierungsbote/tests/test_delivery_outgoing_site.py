@@ -6,7 +6,6 @@ Every value is invented."""
 import hashlib
 import json
 import os
-from types import SimpleNamespace
 from unittest import mock
 
 import frappe
@@ -99,8 +98,8 @@ class OutgoingSiteTest(IntakeTestCase):
 		name = self.place(outgoing.FOLDER)
 		document = frappe.get_doc(FILE, name)
 		found = delivery_site.provide_file(document)
-		self.assertEqual((found["delivery_file"], found["delivery_kind"]), (name, "pdf"))
-		self.assertEqual(len(found["delivery_digest"]), 64)
+		self.assertEqual((found["delivery_file"], found["delivery_file_kind"]), (name, "pdf"))
+		self.assertEqual(len(found["delivery_file_digest"]), 64)
 		intake_site.ensure_folder(f"{outgoing.FOLDER}/{self.company}")
 		below = frappe.get_doc(FILE, self.place(f"{outgoing.FOLDER}/{self.company}"))
 		self.assertEqual(delivery_site.company_of(below), self.company)
@@ -142,10 +141,10 @@ class Models(Gateway):
 		return super().__call__(kwargs)
 
 
-class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
+class RuleSetCase(MailSiteCase, IntakeTestCase):
 	"""Every rule of a company that books its receipts, sends its bank statements to an archive and its receipts and
 	invoices by mail, all of them Automatic at once: a receipt gives one decision of the rules that book and one of the
-	rule that sends, and no two rules ever meet on one document."""
+	rule that sends, and no two rules ever meet on one document. Without tests of its own."""
 
 	def setUp(self):
 		IntakeTestCase.setUp(self)
@@ -171,7 +170,8 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 		make_custom_fields()
 		if frappe.db.exists(SETTINGS, COMPANY):
 			frappe.delete_doc(SETTINGS, COMPANY, ignore_permissions=True, force=True)
-		frappe.get_doc("User", user("acting")).add_roles("Accounts User", "Accounts Manager")
+		frappe.get_doc("User", user("acting")).add_roles("Accounts User")
+		self.addCleanup(frappe.clear_cache, user=user("acting"))  # its roles are cached beyond the rollback
 		self.make_settings(COMPANY, 1)
 		self.settings(COMPANY, model=make_flow_model(), automatic_allowed=1)
 		for folder in (f"{intake.INTAKE}/{COMPANY}", f"{outgoing.FOLDER}/{COMPANY}"):
@@ -195,10 +195,16 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 			"archive_since": "2020-01-01T00:00:00+00:00",
 		}
 		to_archive = {"target": self.archive.name, "path": "api/documents/", "file_field": "document"}
-		self.add_rule(statements.TRIGGER, sending.SEND_FILE, "statement_file", to_archive)
-		self.add_rule(outgoing.TRIGGER, mailing.SEND_MAIL, "delivery_file", mail | asked)
-		self.add_rule(
-			sales.TRIGGER, mailing.SEND_MAIL, "sales_invoice_file", mail | {"source_fact": "sales_invoice"}
+		self.add_rule(statements.TRIGGER, sending.SEND_FILE, "statement_file", to_archive, "bank_statement")
+		self.receipts = self.add_rule(
+			outgoing.TRIGGER, mailing.SEND_MAIL, "delivery_file", mail | asked, "delivery_date"
+		)
+		self.invoices = self.add_rule(
+			sales.TRIGGER,
+			mailing.SEND_MAIL,
+			"sales_invoice_file",
+			mail | {"source_fact": "sales_invoice"},
+			"sales_invoice",
 		)
 		rules = frappe.get_all("Automation Rule", {"company": COMPANY, "docstatus": 1}, pluck="name")
 		self.assertEqual(len(rules), 8)
@@ -212,7 +218,7 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 	def tearDown(self):
 		IntakeTestCase.tearDown(self)  # rolls back to its own savepoint, not the whole transaction
 
-	def add_rule(self, trigger: str, action: str, file_fact: str, parameters: dict) -> str:
+	def add_rule(self, trigger: str, action: str, file_fact: str, parameters: dict, tested: str) -> str:
 		return make_rule(
 			f"test.r{frappe.generate_hash(length=10)}",
 			release=True,
@@ -221,23 +227,39 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 			rule_trigger=trigger,
 			action=action,
 			parameters=json.dumps({"file_fact": file_fact, **parameters}),
-			conditions=[{"condition_group": 1, "fact": file_fact, "operator": "is set", "value": ""}],
+			conditions=[{"condition_group": 1, "fact": tested, "operator": "is set", "value": ""}],
 		).name
+
+	def replace_rule(self, name: str, tested: str, **parameters) -> str:
+		"""Another rule in place of one, with some of its parameters changed; the first is off."""
+		old = frappe.get_doc("Automation Rule", name)
+		values = json.loads(old.parameters) | parameters
+		set_mode(name, "Off")
+		new = self.add_rule(old.rule_trigger, old.action, values.pop("file_fact"), values, tested)
+		set_mode(new, "Automatic")
+		return new
+
+	@staticmethod
+	def in_archive(content: bytes, added: str = "2030-01-01T00:00:00Z") -> dict:
+		digest = hashlib.sha256(content).hexdigest()
+		return {"count": 1, "results": [{"id": 1, "added": added, "versions": [{"checksum": digest}]}]}
+
+	@staticmethod
+	def mail_server(session=None, **changes):
+		given = changes or {"return_value": (session, "books@example.com")}
+		return mock.patch.object(delivery_site, "_connect", **given)
 
 	def decide(self, reading: dict) -> tuple:
 		"""Places a receipt in both folders and evaluates both files; returns the two decisions and what was mailed."""
 		session = Session()
 		content = files.pdf([f"Receipt {frappe.generate_hash(length=8)}"])
-		found = {"count": 1, "results": [{"id": 1, "added": "2030-01-01T00:00:00Z"}]}
+		found = self.in_archive(content)
 		models = Models(schema.complete(reading), "4930")
 		with (
 			mock.patch.object(flow_adapter, "completion", side_effect=models),
 			mock.patch.object(flow_adapter, "_vision_accepted", return_value=True),
 			mock.patch("requests.get", return_value=Response(200, frappe.as_json(found).encode())),
-			mock.patch(
-				"frappe.email.doctype.email_account.email_account.EmailAccount.get_smtp_server",
-				return_value=SimpleNamespace(session=session),
-			),
+			self.mail_server(session),
 			as_user(user("accounts_user")),
 			self.scheduled(),
 		):
@@ -264,6 +286,8 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 		[mark] = self.marks()
 		self.assertEqual((mark["state"], mark["source"]), ("sent", hashlib.sha256(content).hexdigest()))
 
+
+class WholeRuleSetTest(RuleSetCase):
 	def test_an_invoice_of_a_known_supplier_is_booked_once_and_sent_once(self):
 		before = frappe.db.count("Purchase Invoice", {"company": COMPANY})
 		booked, sent, session, content = self.decide(self.receipt())
@@ -286,49 +310,6 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 				self.assertTrue(str(booked.rule).startswith(rule), (booked.rule, booked.reasons))
 				self.assert_sent_once(sent, session, content)
 
-	def test_an_invoice_waits_for_its_pdf_is_sent_once_and_a_pdf_attached_again_sends_nothing(self):
-		"""In the normal case nothing waits for the sweep: the PDF that is attached has the open case looked at again."""
-		session = Session()
-		invoice = frappe.get_doc(
-			{"doctype": sales.DOCTYPE, "company": COMPANY, "customer": "Example Customer", "docstatus": 1}
-		)
-		invoice.update({"name": f"INV-{frappe.generate_hash(length=8)}", "posting_date": str(DAY)})
-		invoice.db_insert()
-
-		def attach(name: str) -> list[tuple]:
-			with self.scheduled() as scheduled:
-				frappe.get_doc(
-					{
-						"doctype": FILE,
-						"file_name": name,
-						"content": files.pdf([name, frappe.generate_hash(length=8)]),
-						"is_private": 1,
-						"attached_to_doctype": sales.DOCTYPE,
-						"attached_to_name": invoice.name,
-					}
-				).insert(ignore_permissions=True)
-			return [each for each in scheduled if each[:2] == (sales.DOCTYPE, invoice.name)]
-
-		with mock.patch(
-			"frappe.email.doctype.email_account.email_account.EmailAccount.get_smtp_server",
-			return_value=SimpleNamespace(session=session),
-		):
-			first = frappe.get_doc(DECISION, engine.evaluate(sales.DOCTYPE, invoice.name))
-			self.assertEqual((first.executed, session.sent), (0, []))
-			[again] = attach("invoice.pdf")
-			self.assertEqual(again, (sales.DOCTYPE, invoice.name, 2))
-			second = frappe.get_doc(DECISION, engine.evaluate(*again))
-			self.assertEqual(
-				(second.outcome, second.executed, len(session.sent)), ("Certain", 1, 1), second.reasons
-			)
-			frappe.db.delete(FILE, {"attached_to_name": invoice.name})
-			self.assertEqual(attach("invoice again.pdf"), [])
-			engine._sweep_company(engine.site_registry.registry(), COMPANY)
-			self.assertEqual(len(session.sent), 1)
-			with self.assertRaises(delivery_site.Refused):
-				replaced = frappe.db.get_value(FILE, {"attached_to_name": invoice.name})
-				delivery_site.send_mail(json.loads(second.preview) | {"file": replaced})
-
 	def test_a_rule_that_sends_the_file_of_the_intake_itself_cannot_be_saved(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "does not name a File"):
 			self.add_rule(
@@ -336,6 +317,7 @@ class WholeRuleSetTest(MailSiteCase, IntakeTestCase):
 				mailing.SEND_MAIL,
 				"document_file",
 				{"target": self.target.name, "not_before": "2020-01-01"},
+				"document_company",
 			)
 
 	def test_two_rules_that_meet_on_the_file_to_book_are_noticed_here_and_the_other_file_is_sent_all_the_same(

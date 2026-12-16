@@ -19,7 +19,8 @@
 				"company_of": null,
 				"date_of": "date_of",
 				"missed": "missed",
-				"reroute": null
+				"reroute": null,
+				"only_with_rule": false
 			}
 		},
 		{
@@ -63,7 +64,8 @@
 				"company_of": null,
 				"date_of": null,
 				"missed": null,
-				"reroute": null
+				"reroute": null,
+				"only_with_rule": false
 			}
 		},
 		{
@@ -80,12 +82,15 @@
 				"date_field": "posting_date",
 				"describe": null,
 				"identity": null,
-				"pending": null,
-				"pending_fields": [],
+				"pending": "waits",
+				"pending_fields": [
+					"docstatus"
+				],
 				"company_of": null,
 				"date_of": null,
 				"missed": null,
-				"reroute": null
+				"reroute": null,
+				"only_with_rule": true
 			}
 		},
 		{
@@ -643,9 +648,33 @@
 					{
 						"type": "text",
 						"key": "sales_invoice_file",
-						"label": "The one PDF attached to the sales invoice",
+						"label": "The PDF made of the sales invoice when it was submitted",
 						"choices": [],
 						"document_type": "File",
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "sales_invoice_file_kind",
+						"label": "Kind of the PDF of the sales invoice, by its content",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "sales_invoice_file_digest",
+						"label": "SHA-256 of the PDF of the sales invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "sales_invoice_file_problem",
+						"label": "Why the PDF of the sales invoice is not known: file_missing, file_several or file_unidentified",
+						"choices": [],
+						"document_type": null,
 						"observed": false
 					}
 				],
@@ -712,7 +741,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -724,7 +755,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -736,7 +769,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -748,7 +783,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -797,7 +834,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -808,7 +847,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -833,7 +873,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -882,7 +924,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -893,7 +937,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -954,7 +999,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1003,7 +1050,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1014,7 +1063,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1039,7 +1089,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1051,7 +1103,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1063,7 +1117,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1075,7 +1131,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -1087,7 +1145,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1136,7 +1196,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1147,7 +1209,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1172,7 +1235,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1184,7 +1249,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1196,7 +1263,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1245,7 +1314,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1256,7 +1327,8 @@
 				"explain_decline": "explain_check",
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1281,7 +1353,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1293,7 +1367,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1305,7 +1381,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1317,7 +1395,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -1329,7 +1409,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1378,7 +1460,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1389,7 +1473,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1451,7 +1536,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1462,7 +1549,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1485,7 +1573,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1510,7 +1599,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -1522,7 +1613,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1571,7 +1664,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1582,7 +1677,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1607,7 +1703,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1619,7 +1717,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1631,7 +1731,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "lines",
@@ -1643,7 +1745,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "number",
@@ -1655,7 +1759,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -1704,7 +1810,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -1715,7 +1823,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -1772,7 +1881,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -1816,7 +1927,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -1860,7 +1973,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -1904,7 +2019,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -1948,7 +2065,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -1995,7 +2114,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -2042,7 +2163,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -2089,7 +2212,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -2136,7 +2261,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "link",
@@ -2180,7 +2307,9 @@
 						],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -2229,7 +2358,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -2240,7 +2371,8 @@
 				"explain_decline": null,
 				"suggest_parameters": "tax_account_suggestions",
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -2302,7 +2434,9 @@
 							]
 						],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_proposal",
@@ -2313,7 +2447,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -2330,7 +2465,9 @@
 				"title": "Account the rule may post to",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2357,7 +2494,9 @@
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2374,7 +2513,9 @@
 				"title": "Within the largest amount of the rule",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2401,7 +2542,9 @@
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2428,7 +2571,9 @@
 				"title": "May be posted without a person",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2445,7 +2590,9 @@
 				"title": "IBAN of the chosen party in the master data",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2462,7 +2609,9 @@
 				"title": "Counterparty's IBAN belongs to no other party",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2479,7 +2628,9 @@
 				"title": "Chosen party or account may be booked",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2506,7 +2657,9 @@
 				"title": "Company of the rule",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2523,7 +2676,9 @@
 				"title": "Counterparty's IBAN belongs to no other party",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2544,7 +2699,9 @@
 					"type": "Remedy",
 					"offer": "offer_iban",
 					"apply": "remember_iban"
-				}
+				},
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2571,7 +2728,9 @@
 				"title": "Posting certain",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2592,7 +2751,9 @@
 					"type": "Remedy",
 					"offer": "offer_iban",
 					"apply": "remember_iban"
-				}
+				},
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2609,7 +2770,9 @@
 				"title": "Party or account of the earlier bookings may be booked",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2626,7 +2789,9 @@
 				"title": "Invoices within the window of the payment",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2653,7 +2818,9 @@
 				"title": "No tax line",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2680,7 +2847,9 @@
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2707,7 +2876,9 @@
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2724,7 +2895,9 @@
 				"title": "Party enabled and not on hold",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2741,7 +2914,9 @@
 				"title": "Party of the counterparty in the master data",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2768,7 +2943,9 @@
 				"title": "Posting period open",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2795,7 +2972,9 @@
 				"title": "On or after the start date",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2822,7 +3001,9 @@
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2849,7 +3030,9 @@
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -2876,7 +3059,9 @@
 				"title": "Debit equals credit",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{

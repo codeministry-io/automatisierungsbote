@@ -16,7 +16,7 @@ VALUES = {
 	"posting_date": date(2030, 1, 2),
 	"is_return": 0,
 }
-PDF = {"name": "FILE-1", "file_name": "INV-0001.pdf"}
+PDF = {"name": "FILE-1", "file_name": "INV-0001.pdf", "folder": "Home/Sales Invoice/Example Customer"}
 
 
 class TriggerTest(TestCase):
@@ -29,6 +29,9 @@ class TriggerTest(TestCase):
 			(trigger.document_type, trigger.event, trigger.company_field, trigger.date_field),
 			("Sales Invoice", "on_submit", "company", "posting_date"),
 		)
+		self.assertTrue(trigger.only_with_rule)
+		self.assertEqual(trigger.pending_fields, ("docstatus",))
+		self.assertEqual([trigger.pending({"docstatus": each}) for each in (0, 1, 2)], [False, True, False])
 		self.assertIs(trigger.applies, sales.applies)
 		self.assertEqual(
 			{fact.key for fact in self.registry.facts("sales.invoice_submitted")},
@@ -52,31 +55,80 @@ class TriggerTest(TestCase):
 		self.assertEqual(facts["sales_invoice"].document_type, "Sales Invoice")
 
 
-class FactsTest(TestCase):
-	def test_the_invoice_its_company_customer_day_and_its_one_pdf(self):
+class MadeFileTest(TestCase):
+	"""The PDF of an invoice is the one the site made of it when it was submitted, and no other."""
+
+	def made(self, *files, invoice="INV-0001"):
+		file, problem = sales.made_file(invoice, files)
+		return file["name"] if file else None, problem
+
+	def test_the_pdf_under_the_name_of_the_invoice_in_the_folder_of_the_invoices(self):
+		for name, folder in (
+			("INV-0001.pdf", "Home/Sales Invoice"),
+			("INV-0001.pdf", "Home/Sales Invoice/Example Customer"),
+			("INV-00010a1b2c.pdf", "Home/Sales Invoice"),
+		):
+			with self.subTest(name=name, folder=folder):
+				self.assertEqual(
+					self.made({"name": "FILE-1", "file_name": name, "folder": folder}), ("FILE-1", None)
+				)
+		slashed = {"name": "FILE-1", "file_name": "INV-2030-1.pdf", "folder": "Home/Sales Invoice"}
+		self.assertEqual(self.made(slashed, invoice="INV/2030/1"), ("FILE-1", None))
+
+	def test_an_amended_invoice_is_not_sent_as_the_pdf_it_brought_along(self):
+		amended = PDF | {"name": "FILE-2", "file_name": "INV-0001-1.pdf"}
+		self.assertEqual(self.made(PDF, invoice="INV-0001-1"), (None, "file_unidentified"))
+		self.assertEqual(self.made(PDF, amended, invoice="INV-0001-1"), ("FILE-2", None))
+
+	def test_any_other_pdf_and_one_a_person_uploaded_under_the_name_are_not_the_invoice(self):
+		for changes in (
+			{"file_name": "Timesheet.pdf"},
+			{"file_name": "INV-0001 draft.pdf"},
+			{"file_name": "INV-0001x1b2c3.pdf"},
+			{"folder": "Home/Attachments"},
+			{"folder": "Home/Sales Invoice 2"},
+			{"folder": None},
+		):
+			with self.subTest(changes=changes):
+				self.assertEqual(self.made(PDF | changes), (None, "file_unidentified"))
+
+	def test_none_yet_and_several_that_could_be_it(self):
+		self.assertEqual(self.made(), (None, "file_missing"))
+		self.assertEqual(self.made({"name": "FILE-2", "file_name": "INV-0001.xml"}), (None, "file_missing"))
 		self.assertEqual(
-			sales.facts(VALUES, [PDF, {"name": "FILE-2", "file_name": "INV-0001.xml"}]),
+			self.made(PDF, PDF | {"name": "FILE-2", "file_name": "INV-0001a1b2c3.pdf"}),
+			(None, "file_several"),
+		)
+
+
+class FactsTest(TestCase):
+	def test_the_invoice_its_company_customer_day_and_the_pdf_made_of_it(self):
+		self.assertEqual(
+			sales.facts(
+				VALUES,
+				[PDF, {"name": "FILE-2", "file_name": "INV-0001.xml"}, PDF | {"file_name": "Timesheet.pdf"}],
+				kind="pdf",
+				digest="0" * 64,
+			),
 			{
 				"sales_invoice": "INV-0001",
 				"sales_invoice_company": "Example GmbH",
 				"sales_invoice_customer": "Example Customer",
 				"sales_invoice_date": date(2030, 1, 2),
 				"sales_invoice_is_return": False,
-				"sales_invoice_pdfs": 1,
+				"sales_invoice_pdfs": 2,
 				"sales_invoice_file": "FILE-1",
+				"sales_invoice_file_kind": "pdf",
+				"sales_invoice_file_digest": "0" * 64,
 			},
 		)
 
-	def test_no_pdf_yet_or_several_leave_the_file_unknown_and_say_how_many(self):
-		for files, count in (
-			([], 0),
-			([{"name": "FILE-2", "file_name": "INV-0001.xml"}], 0),
-			([PDF, {"name": "FILE-3", "file_name": "Timesheet.PDF"}], 2),
-		):
-			with self.subTest(count=count):
-				found = sales.facts(VALUES, files)
-				self.assertNotIn("sales_invoice_file", found)
-				self.assertEqual(found["sales_invoice_pdfs"], count)
+	def test_without_the_pdf_the_facts_say_why_and_name_no_content(self):
+		found = sales.facts(VALUES, [], kind="pdf", digest="0" * 64)
+		self.assertEqual(found["sales_invoice_file_problem"], "file_missing")
+		for key in ("sales_invoice_file", "sales_invoice_file_kind", "sales_invoice_file_digest"):
+			with self.subTest(key=key):
+				self.assertNotIn(key, found)
 
 	def test_a_credit_note_says_so_and_what_is_empty_is_unknown(self):
 		found = sales.facts({"name": "INV-0002", "is_return": 1, "customer": " "}, [PDF])

@@ -2,6 +2,7 @@
 only later. The invoices are written without their controller: the test reads what such an invoice holds, not how
 ERPNext posts it. Every value is invented."""
 
+import hashlib
 from unittest import mock
 
 import frappe
@@ -11,6 +12,7 @@ from automatisierungsbote import engine
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import sales, sales_site
+from automatisierungsbote.packs.documents import intake_site
 from automatisierungsbote.tests import documents_files as files
 from automatisierungsbote.tests.helpers import COMPANY, site_guard
 from automatisierungsbote.tests.test_engine import EngineTestCase
@@ -22,6 +24,8 @@ class SalesSiteTest(EngineTestCase):
 	def setUp(self):
 		super().setUp()
 		self.use_registry(build(PACKS))
+		intake_site.ensure_folder(sales.FOLDER)
+		self.folder = sales.FOLDER
 
 	def invoice(self, **changes):
 		document = frappe.get_doc(
@@ -45,6 +49,7 @@ class SalesSiteTest(EngineTestCase):
 					"doctype": "File",
 					"file_name": name,
 					"content": content,
+					"folder": self.folder,
 					"is_private": 1,
 					"attached_to_doctype": sales.DOCTYPE,
 					"attached_to_name": document.name,
@@ -60,7 +65,8 @@ class SalesSiteTest(EngineTestCase):
 		before = sales_site.provide(document)
 		self.assertEqual((before["sales_invoice_pdfs"], "sales_invoice_file" in before), (0, False))
 		self.attach(document, f"{document.name}.xml", b"<Invoice/>")
-		file = self.attach(document, f"{document.name}.pdf", files.pdf([f"Invoice {document.name}"]))
+		content = files.pdf([f"Invoice {document.name}"])
+		file = self.attach(document, f"{document.name}.pdf", content)
 		self.assertEqual(
 			sales_site.provide(document),
 			{
@@ -71,6 +77,8 @@ class SalesSiteTest(EngineTestCase):
 				"sales_invoice_is_return": False,
 				"sales_invoice_pdfs": 1,
 				"sales_invoice_file": file,
+				"sales_invoice_file_kind": "pdf",
+				"sales_invoice_file_digest": hashlib.sha256(content).hexdigest(),
 			},
 		)
 
@@ -96,17 +104,3 @@ class SalesSiteTest(EngineTestCase):
 			look_again.assert_not_called()
 			self.attach(document, "invoice.pdf", files.pdf(["Invoice"]))
 		look_again.assert_called_once_with(sales.DOCTYPE, document.name)
-
-	def test_the_pdf_of_the_submit_itself_is_there_whichever_hook_runs_first(self):
-		"""The evaluation is scheduled for after the commit, so what the request attaches is there in either order."""
-		for attach_first in (True, False):
-			with self.subTest(attach_first=attach_first), self.scheduled() as scheduled:
-				document = self.invoice()
-				steps = [
-					lambda doc=document: self.attach(doc, "invoice.pdf", files.pdf([doc.name])),
-					lambda doc=document: engine.on_document_event(doc, "on_submit"),
-				]
-				for step in steps if attach_first else reversed(steps):
-					step()
-				self.assertIn((sales.DOCTYPE, document.name, 1), scheduled)
-				self.assertEqual(sales_site.provide(document)["sales_invoice_pdfs"], 1)

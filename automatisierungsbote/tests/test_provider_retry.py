@@ -66,3 +66,20 @@ class VerdictTest(TestCase):
 
 	def test_a_case_without_such_a_failure_waits_for_nothing(self):
 		self.assertIsNone(retry.verdict((Reason("model_provider_error"),), 1, AT))
+
+
+class ActionTest(TestCase):
+	"""An action that did not begin because what it needs could not be reached waits with reasons of its own."""
+
+	def test_it_waits_with_its_attempt_and_after_the_last_one_waits_no_more(self):
+		first = retry.action_verdict(1, AT, "refused")
+		self.assertEqual(first.code, "execution_waiting")
+		self.assertEqual(first.detail, "attempt 1 of 6, next at 2026-12-01 10:15: refused")
+		last = retry.action_verdict(retry.ATTEMPTS, AT, "refused")
+		self.assertEqual(last.code, "execution_exhausted")
+		self.assertEqual(last.detail, "6 attempts, the last at 2026-12-01 10:00: refused")
+
+	def test_the_attempts_of_an_action_and_of_a_model_are_counted_apart(self):
+		earlier = [["execution_waiting"], ["execution_waiting"], ["model_provider_waiting"]]
+		self.assertEqual(retry.attempt_of(earlier, retry.ACTION_WAITING), 3)
+		self.assertEqual(retry.attempt_of(earlier), 1)

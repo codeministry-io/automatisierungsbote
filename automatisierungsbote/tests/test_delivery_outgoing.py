@@ -24,7 +24,7 @@ class TriggerTest(TestCase):
 		registry = build(PACKS)
 		trigger = registry.get(Kind.TRIGGER, "delivery.file_placed").declaration
 		self.assertEqual((trigger.document_type, trigger.event), ("File", "after_insert"))
-		self.assertIs(trigger.applies, outgoing.applies)
+		self.assertIs(trigger.applies, delivery_site.applies)
 		self.assertIs(trigger.company_of, delivery_site.company_of)
 		self.assertIs(trigger.date_of, delivery_site.date_of)
 		self.assertIs(trigger.missed, delivery_site.missed)
@@ -45,6 +45,8 @@ class TriggerTest(TestCase):
 			file(attached_to_name="PINV-0001"),
 			file("Home"),
 			file(f"{outgoing.FOLDER} 2"),
+			file(outgoing.CLARIFY),
+			file(f"{outgoing.CLARIFY}/Example GmbH"),
 			file(None),
 		):
 			with self.subTest(values=values):
@@ -91,8 +93,8 @@ class FactsTest(TestCase):
 				"delivery_file_name": "receipt.pdf",
 				"delivery_company": "Example GmbH",
 				"delivery_date": date(2030, 1, 2),
-				"delivery_kind": "pdf",
-				"delivery_digest": hashlib.sha256(PDF).hexdigest(),
+				"delivery_file_kind": "pdf",
+				"delivery_file_digest": hashlib.sha256(PDF).hexdigest(),
 			},
 		)
 
