@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 758b7529667048264d4db7ba7943fa069cc0f7cdf5dc1ea3bdca79ac88b7dae7 -->
+<!-- translated from docs/en/accounting.md sha256 192c8fe05503cba98dbb18dbccf85e1e6f093f124721d583e3b8f6f88f617494 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -322,6 +322,8 @@ Der Faktenlieferant `sales.invoice` gibt:
 | `sales_invoice_file` | Text, eine Datei (File) | das angehängte PDF, nur wenn es genau eines ist |
 
 Die App druckt keine Rechnung: Sie sendet die Datei, die die Site angehängt hat, damit der Empfänger die bekommt, die in den Büchern liegt. Wird sie erst nach dem Einreichen angehängt, ist die Datei zunächst unbekannt, der Fall ist ein offener Vorschlag, und der Nachlauf nimmt ihn auf, sobald die Datei da ist ([Zweiter Blick auf offene Entscheidungen](engine.md#zweiter-blick-auf-offene-entscheidungen)). Bei mehreren PDF-Dateien sagt niemand, welche die Rechnung ist, also bleibt die Datei unbekannt, und eine Person entscheidet. Wird eine Rechnung nach dem Senden storniert, ändert das beim Empfänger nichts; von selbst wird dann nichts gesendet.
+
+Die Auswertung wird für die Zeit nach dem Festschreiben des Einreichens eingeplant, ein PDF, das dieselbe Anfrage anhängt, ist also da, gleich welcher Hook zuerst läuft. Eines, das später angehängt wird, von einem Job oder einer Person, lässt den offenen Fall sofort erneut auswerten (`sales_site.on_file_inserted`, `engine.look_again`); fällt das zwischen das Lesen einer Auswertung und ihr Festschreiben, findet es der Durchlauf bei einem seiner nächsten Läufe. Nachdem die Rechnung gesendet wurde, ändert ein neu angehängtes PDF nichts. Ein Fall, der nach den 60 Tagen des Durchlaufs noch offen ist, bleibt offen und wird vom Zustand der Engine gezählt (`left_for_person`).
 
 ### Die Partei der Gegenseite
 

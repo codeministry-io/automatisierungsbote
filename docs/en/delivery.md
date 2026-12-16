@@ -51,7 +51,7 @@ A delivery cannot be taken back here: Undo refuses, the decision stays executed,
 
 The preview names the target, the File, the source and the first day, never the recipient, and the check `delivery.mail_complete` (What is mailed where is known) fails with the first thing that is missing.
 
-Only a PDF or a TIFF is sent, judged by the content and not by the name, and always unchanged; any other file is refused, and nothing is converted. The mail has one recipient and one attachment, whose name carries the source: the name of the document, or the first 16 digits of the SHA-256 of the file.
+Only a PDF or a TIFF is sent, judged by the content and not by the name, and always unchanged; any other file is refused, and nothing is converted. For a picture the PDF an archive made of it may be sent instead ([Asking an archive](#asking-an-archive)). The mail has one recipient and one attachment, whose name carries the source: the name of the document, or the first 16 digits of the SHA-256 of the file.
 
 **A source reaches an address once.** The key of a delivery is the SHA-256 of the address and the source. It follows neither the bytes that are sent, so that an invoice printed anew is the same delivery, nor the rule or the delivery target, so that another rule or a target made again does not send a second time. Before the mail is handed over, a mark with this key is written on a database connection of its own and committed at once; its name is the primary key of its table, so of two workers only one sends. The mark is a Comment that refers to the DocType of the delivery targets and holds the state, the target, the File, the source and the rule, but no address. Removing the app removes the marks.
 
@@ -62,15 +62,42 @@ Only a PDF or a TIFF is sent, judged by the content and not by the name, and alw
 **A person settles a mail whose end is not known.** A quarter of an hour after such a mail was handed over, the form of its decision says so to a reviewer and offers two buttons under Mail, each with a reason (`deliveries.py`):
 
 - **It Arrived**: the mark counts as sent from then on, and the delivery is refused as sent already. The proposal itself is rejected as any other.
-- **It Did Not Arrive**: the mark is released. Nothing is sent by that; the next confirmation of the proposal sends the mail once more, and of two workers again only one.
+- **It Did Not Arrive**: the mark is released. Nothing is sent by that; the next confirmation of the proposal sends the mail once more, and of two workers again only one. The form says that the recipient has the document twice if it did arrive after all.
+
+Of two reviewers who settle the same mail at the same time one does; the other is told that it is settled.
 
 Who settled it, when and why is kept in the mark, also after it was sent again, and as a comment on the decision.
 
 The mail goes straight over the connection of the email account and not through Frappe's queue, because the queue keeps the recipient in clear text and sends a mail again by itself that it lost sight of. A message of the mail server is reduced to its kind and its code, since a server repeats the address it refuses.
 
+## Asking an archive
+
+A file may come to the site long after it was received, such as when a site is filled again, so the day it arrived here does not say whether it is still to be sent. A rule of `delivery.send_mail` may name an archive, which is asked for the document with the SHA-256 of the file and for the moment it took that in (`archive.py`). The rule needs the fact `delivery_digest`, so it is one on the folder of the [outgoing documents](#outgoing-documents).
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `archive` | link to Automation Delivery Target | the archive: a target of the transport HTTP with its header and secret; without one nothing is asked |
+| `archive_path` | text, one line | where it searches, below its base URL |
+| `archive_field` | text, one line | the name under which the SHA-256 is asked for |
+| `archive_file` | text, one line | where it hands out its PDF of a picture, with `{id}` for the document; without it a picture is refused |
+| `archive_since` | text, a moment with its time zone | what the archive took in from then on is sent |
+| `archive_left_out` | lines | the SHA-256 of each file that is never sent |
+| `archive_taken_in` | lines | the SHA-256 of each file that is sent although the archive took it in before |
+
+The answer is read as JSON: `count`, and in `results` one document with `id` and `added`. The check `delivery.archived` asks each time the case is evaluated, reads only, follows no redirect and waits at most 5 seconds for the connection and 20 for the answer. Its reasons are kept apart by what becomes of the case:
+
+| Reason | What it means | What happens |
+|---|---|---|
+| `archive_unreachable` | no answer, or 408, 425, 429 or 5xx | passes by itself: the case stays an open proposal, and the [sweep](engine.md#the-sweep) asks again |
+| `archive_none`, `archive_several` | the archive holds no document of the file, or more than one | a person looks at the archive |
+| `archive_refused`, `archive_unreadable`, `archive_target_unusable` | it refused the question, its answer does not read, or the target cannot be used | a person corrects the target or the rule |
+| `archive_not_due`, `archive_left_out` | taken in before the moment, or left out by the rule | it is not sent |
+
+A picture is sent as the PDF the archive made of it, fetched when the mail is sent. What is delivered is still the picture: the key and the name of the attachment follow the SHA-256 of the picture, so a PDF the archive makes anew with other bytes is not sent a second time.
+
 ## Outgoing documents
 
-The engine makes one decision per document, and two rules that match the same document only propose ([Outcomes](rules.md#outcomes)). A rule that sends a file of the intake would therefore stop the rules that book it, and in Shadow nobody would notice, because a rule in Shadow changes no other. So a document that is booked and sent is put on the site twice: into `Home/Incoming Documents`, where the rules that book read it, and into `Home/Outgoing Documents`, where only rules that send do.
+The engine makes one decision per document, and two rules that match the same document only propose ([Outcomes](rules.md#outcomes)). A rule that sends a file of the intake would therefore stop the rules that book it, which is why no fact of the intake names a File and such a rule cannot be saved. So a document that is booked and sent is put on the site twice: into `Home/Incoming Documents`, where the rules that book read it, and into `Home/Outgoing Documents`, where only rules that send do.
 
 The trigger `delivery.file_placed` (`outgoing.py`) is the insert of a File that is not attached to a record in that folder or below it. The intake never takes such a file, and the trigger takes none of the intake, so no file is a case of both. A copy in the one folder is no copy of a file in the other ([Which file is a case](documents.md#which-file-is-a-case)). A sub-folder with the name of a company names the company; otherwise it is the default company of the person who placed the file. The app makes the folder on install and with a migration, and takes it away with the app when it is empty.
 

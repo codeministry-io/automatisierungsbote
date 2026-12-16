@@ -813,9 +813,9 @@ function offer_settling(frm) {
 			"orange",
 			true
 		);
-		const settle = (arrived, title) =>
+		const settle = (arrived, title, description) =>
 			frappe.prompt(
-				[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 }],
+				[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1, description }],
 				({ reason }) =>
 					frappe
 						.call({ method: DELIVERIES + ".settle", args: { decision: name, arrived, reason } })
@@ -823,8 +823,8 @@ function offer_settling(frm) {
 				title,
 				__("Confirm")
 			);
-		frm.add_custom_button(__("It Arrived"), () => settle(1, __("It Arrived")), __("Mail"));
-		frm.add_custom_button(__("It Did Not Arrive"), () => settle(0, __("It Did Not Arrive")), __("Mail"));
+		frm.add_custom_button(__("It Arrived"), () => settle(1, __("It Arrived"), __("The mail is kept as sent and is never sent again.")), __("Mail"));
+		frm.add_custom_button(__("It Did Not Arrive"), () => settle(0, __("It Did Not Arrive"), __("Confirming the proposal then sends the mail once more. If it did arrive after all, the recipient has the document twice.")), __("Mail"));
 	});
 }
 

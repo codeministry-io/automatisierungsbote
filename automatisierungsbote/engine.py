@@ -1916,6 +1916,20 @@ def reevaluate(subject_type: str, subject: str) -> dict:
 	return {"generation": generation}
 
 
+def look_again(subject_type: str, subject: str) -> bool:
+	"""Schedules the next evaluation of a document whose latest decision is open, for what a pack saw change, such as a
+	file that was attached to it; returns whether it did. What the sweep would not look at is left alone, and so is a
+	document without a decision, whose first evaluation is scheduled by its own event."""
+	rows = decisions.decisions_of(subject_type, subject)
+	if not rows:
+		return False
+	fields = frappe.db.get_value(DECISION, rows[-1].name, list(RECHECK_FIELDS), as_dict=True)
+	if not fields or recheck_problem(fields, rows):
+		return False
+	_enqueue_after_commit(subject_type, subject, next_generation(rows))
+	return True
+
+
 @frappe.whitelist(methods=["POST"])
 def run_sweep(company: str) -> dict:
 	"""Runs the sweep of one company now: schedules its missed documents, evaluates its open decisions again and

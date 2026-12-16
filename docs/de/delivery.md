@@ -1,4 +1,4 @@
-<!-- translated from docs/en/delivery.md sha256 5b4d38f87b8309bf6a38655198f755fc80cdb3794d4d7fdd27836e1dd166ee12 -->
+<!-- translated from docs/en/delivery.md sha256 364b7394126bb4ebed2842a332dd386d22f7ec1f35f97ae840a23d8e075dbf09 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
@@ -52,7 +52,7 @@ Auch `delivery.send_mail` erklärt `posts=False` und `compared=False`. Ihre Para
 
 Die Vorschau nennt das Ziel, die Datei, die Quelle und den ersten Tag, nie den Empfänger, und die Prüfung `delivery.mail_complete` (Was wohin gemailt wird, ist bekannt) scheitert mit dem Ersten, was fehlt.
 
-Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nach dem Namen, und immer unverändert; jede andere Datei wird abgelehnt, und nichts wird umgewandelt. Die Mail hat einen Empfänger und einen Anhang, dessen Name die Quelle trägt: den Namen des Dokuments oder die ersten 16 Stellen des SHA-256 der Datei.
+Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nach dem Namen, und immer unverändert; jede andere Datei wird abgelehnt, und nichts wird umgewandelt. Für ein Bild kann stattdessen das PDF gesendet werden, das ein Archiv daraus gemacht hat ([Ein Archiv fragen](#ein-archiv-fragen)). Die Mail hat einen Empfänger und einen Anhang, dessen Name die Quelle trägt: den Namen des Dokuments oder die ersten 16 Stellen des SHA-256 der Datei.
 
 **Eine Quelle erreicht eine Adresse einmal.** Der Schlüssel einer Lieferung ist der SHA-256 aus Adresse und Quelle. Er folgt weder den gesendeten Bytes, sodass eine neu gedruckte Rechnung dieselbe Lieferung ist, noch der Regel oder dem Lieferziel, sodass eine andere Regel oder ein neu angelegtes Ziel nicht ein zweites Mal sendet. Bevor die Mail übergeben wird, wird eine Markierung mit diesem Schlüssel über eine eigene Datenbankverbindung geschrieben und sofort festgeschrieben; ihr Name ist der Primärschlüssel ihrer Tabelle, sodass von zwei Workern nur einer sendet. Die Markierung ist ein Kommentar (Comment), der auf den DocType der Lieferziele verweist und Zustand, Ziel, Datei, Quelle und Regel enthält, aber keine Adresse. Wird die App entfernt, verschwinden die Markierungen.
 
@@ -63,15 +63,42 @@ Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nac
 **Eine Person klärt eine Mail, deren Ausgang nicht bekannt ist.** Eine Viertelstunde nachdem eine solche Mail übergeben wurde, sagt es das Formular ihrer Entscheidung einem Prüfer und bietet unter Mail zwei Schaltflächen an, jede mit einem Grund (`deliveries.py`):
 
 - **Sie ist angekommen**: Die Markierung gilt von da an als gesendet, und die Lieferung wird als schon gesendet abgelehnt. Der Vorschlag selbst wird abgelehnt wie jeder andere.
-- **Sie ist nicht angekommen**: Die Markierung wird freigegeben. Gesendet wird dadurch nichts; die nächste Bestätigung des Vorschlags sendet die Mail noch einmal, und von zwei Workern wieder nur einer.
+- **Sie ist nicht angekommen**: Die Markierung wird freigegeben. Gesendet wird dadurch nichts; die nächste Bestätigung des Vorschlags sendet die Mail noch einmal, und von zwei Workern wieder nur einer. Das Formular sagt, dass der Empfänger den Beleg doppelt hat, falls sie doch angekommen ist.
+
+Von zwei Prüfern, die dieselbe Mail gleichzeitig klären, tut es einer; dem anderen wird gesagt, dass sie geklärt ist.
 
 Wer sie geklärt hat, wann und warum, bleibt in der Markierung erhalten, auch nachdem noch einmal gesendet wurde, und als Kommentar an der Entscheidung.
 
 Die Mail geht direkt über die Verbindung des E-Mail-Kontos und nicht über die Warteschlange von Frappe, weil diese den Empfänger im Klartext speichert und eine Mail, die sie aus den Augen verloren hat, von selbst noch einmal sendet. Eine Meldung des Mailservers wird auf ihre Art und ihren Code gekürzt, weil ein Server die Adresse wiederholt, die er ablehnt.
 
+## Ein Archiv fragen
+
+Eine Datei kann lange nach ihrem Eingang auf die Site kommen, etwa wenn eine Site neu gefüllt wird; der Tag, an dem sie hier ankam, sagt deshalb nicht, ob sie noch zu senden ist. Eine Regel mit `delivery.send_mail` kann ein Archiv nennen, das nach dem Dokument mit dem SHA-256 der Datei gefragt wird und danach, wann es dieses aufgenommen hat (`archive.py`). Die Regel braucht den Fakt `delivery_digest`, ist also eine auf den Ordner der [ausgehenden Belege](#ausgehende-belege).
+
+| Parameter | Typ | Bedeutung |
+|---|---|---|
+| `archive` | Verweis auf ein Lieferziel | das Archiv: ein Ziel mit dem Transport HTTP samt Header und Geheimnis; ohne eines wird nichts gefragt |
+| `archive_path` | Text, eine Zeile | wo es sucht, unter seiner Basis-URL |
+| `archive_field` | Text, eine Zeile | der Name, unter dem nach dem SHA-256 gefragt wird |
+| `archive_file` | Text, eine Zeile | wo es sein PDF eines Bildes herausgibt, mit `{id}` für das Dokument; ohne ihn wird ein Bild abgelehnt |
+| `archive_since` | Text, ein Zeitpunkt mit Zeitzone | was das Archiv ab dann aufgenommen hat, wird gesendet |
+| `archive_left_out` | Zeilen | der SHA-256 jeder Datei, die nie gesendet wird |
+| `archive_taken_in` | Zeilen | der SHA-256 jeder Datei, die gesendet wird, obwohl das Archiv sie vorher aufgenommen hat |
+
+Die Antwort wird als JSON gelesen: `count` und in `results` ein Dokument mit `id` und `added`. Die Prüfung `delivery.archived` fragt bei jeder Auswertung des Falls, liest nur, folgt keiner Weiterleitung und wartet höchstens 5 Sekunden auf die Verbindung und 20 auf die Antwort. Ihre Gründe sind danach getrennt, was aus dem Fall wird:
+
+| Grund | Was er bedeutet | Was geschieht |
+|---|---|---|
+| `archive_unreachable` | keine Antwort, oder 408, 425, 429 oder 5xx | vergeht von selbst: Der Fall bleibt ein offener Vorschlag, und der [Durchlauf](engine.md#der-durchlauf) fragt erneut |
+| `archive_none`, `archive_several` | das Archiv hat kein Dokument zu der Datei oder mehr als eines | eine Person sieht im Archiv nach |
+| `archive_refused`, `archive_unreadable`, `archive_target_unusable` | es hat die Anfrage abgelehnt, seine Antwort lässt sich nicht lesen, oder das Ziel ist nicht verwendbar | eine Person berichtigt das Ziel oder die Regel |
+| `archive_not_due`, `archive_left_out` | vor dem Zeitpunkt aufgenommen oder von der Regel ausgelassen | es wird nicht gesendet |
+
+Ein Bild wird als das PDF gesendet, das das Archiv daraus gemacht hat; geholt wird es beim Senden. Geliefert wird weiterhin das Bild: Der Schlüssel und der Name des Anhangs folgen dem SHA-256 des Bildes, sodass ein PDF, das das Archiv mit anderen Bytes neu erzeugt, nicht ein zweites Mal gesendet wird.
+
 ## Ausgehende Belege
 
-Die Engine trifft eine Entscheidung je Dokument, und zwei Regeln, die auf dasselbe Dokument passen, schlagen nur vor ([Ergebnisse](rules.md#ergebnisse)). Eine Regel, die eine Datei des Eingangs sendet, hielte deshalb die Regeln an, die sie buchen, und im Schatten fiele es niemandem auf, weil eine Regel im Schatten keine andere verändert. Ein Beleg, der gebucht und gesendet wird, liegt darum zweimal auf der Site: in `Home/Incoming Documents`, wo ihn die Regeln lesen, die buchen, und in `Home/Outgoing Documents`, wo es nur Regeln tun, die senden.
+Die Engine trifft eine Entscheidung je Dokument, und zwei Regeln, die auf dasselbe Dokument passen, schlagen nur vor ([Ergebnisse](rules.md#ergebnisse)). Eine Regel, die eine Datei des Eingangs sendet, hielte deshalb die Regeln an, die sie buchen; darum nennt kein Fakt des Eingangs eine Datei (File), und eine solche Regel lässt sich nicht speichern. Ein Beleg, der gebucht und gesendet wird, liegt darum zweimal auf der Site: in `Home/Incoming Documents`, wo ihn die Regeln lesen, die buchen, und in `Home/Outgoing Documents`, wo es nur Regeln tun, die senden.
 
 Der Auslöser `delivery.file_placed` (`outgoing.py`) ist das Einfügen einer Datei (File), die an keinem Datensatz hängt, in diesen Ordner oder darunter. Der Eingang nimmt eine solche Datei nie, und der Auslöser nimmt keine des Eingangs, also ist keine Datei ein Fall von beiden. Eine Kopie im einen Ordner ist keine Kopie einer Datei im anderen ([Welche Datei ein Fall ist](documents.md#welche-datei-ein-fall-ist)). Ein Unterordner mit dem Namen eines Unternehmens nennt das Unternehmen; sonst ist es das Standardunternehmen der Person, die die Datei abgelegt hat. Die App legt den Ordner bei der Installation und mit einer Migration an und nimmt ihn mit der App wieder weg, wenn er leer ist.
 

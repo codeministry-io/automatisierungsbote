@@ -22,7 +22,7 @@ from typing import Any
 from automatisierungsbote.core.display import ProposalView, Sentence
 from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.delivery import sending
+from automatisierungsbote.packs.delivery import archive, sending
 
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -65,6 +65,7 @@ PARAMETERS = (
 		"Not before",
 		"The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.",
 	),
+	*archive.PARAMETERS,
 )
 AS_SOURCE = "It counts as the delivery of {source}, which is sent to an address only once."
 AS_CONTENT = "It counts as the delivery of the content of the file, which is sent to an address only once."
@@ -77,6 +78,7 @@ SENTENCES = {
 	"file_unknown": sending.SENTENCES["file_unknown"],
 	"rule_unknown": sending.SENTENCES["rule_unknown"],
 	"source_unknown": "The fact {detail} names nothing that could be delivered for this document.",
+	**archive.PROBLEMS,
 	"start_invalid": "The rule names no first day as YYYY-MM-DD, so nothing is sent: {detail}",
 }
 """The sentence of each reason of the check, with the detail of the reason as `{detail}`."""
@@ -388,6 +390,8 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 	if not isinstance(rule_key, str) or not rule_key:
 		rule_key = None
 		problems.append(("rule_unknown", ""))
+	question, found = archive.build(facts, parameters)
+	problems += found
 	return {
 		"action": SEND_MAIL,
 		"target": target,
@@ -395,6 +399,7 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 		"source": source,
 		"not_before": not_before,
 		"rule_key": rule_key,
+		"archive": question,
 		"blockers": [{"code": code, "detail": detail} for code, detail in problems],
 	}
 

@@ -322,6 +322,8 @@ The fact provider `sales.invoice` gives:
 
 The app prints no invoice: it sends the file the site attached, so that the recipient gets the one the books hold. When it is attached only after the submit, the file is unknown at first, the case is an open proposal, and the sweep takes it up once the file is there ([Second look at open decisions](engine.md#second-look-at-open-decisions)). With several PDF files nobody says which one is the invoice, so the file stays unknown and a person decides. An invoice that is cancelled after it was sent changes nothing at the recipient; nothing is sent by itself then.
 
+The evaluation is scheduled for after the commit of the submit, so a PDF the same request attaches is there, whichever hook runs first. One attached later, by a job or a person, has the open case evaluated again at once (`sales_site.on_file_inserted`, `engine.look_again`); should that fall between the read of an evaluation and its commit, the sweep finds it within its next runs. After the invoice was sent, a PDF attached anew changes nothing. A case that is still open after the 60 days of the sweep stays open and is counted by the health of the engine (`left_for_person`).
+
 ### The party of the counterparty
 
 Who the counterparty is lives in ERPNext's master data, not in a rule per counterparty: the facts `counterparty_party`, `counterparty_party_type` and `counterparty_party_count` name the Customer, Supplier or Employee whose own Bank Account carries the counterparty's account. A few general rules then serve every supplier, and a new IBAN of a supplier is a change to its Bank Account, not a new version of a rule.

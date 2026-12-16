@@ -31,7 +31,12 @@ doc_events = {
 		"on_submit": "automatisierungsbote.engine.on_document_event",
 		"after_insert": "automatisierungsbote.engine.on_document_event",
 	},
-	"File": {"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
+	"File": {
+		"after_insert": [
+			"automatisierungsbote.packs.documents.intake_site.on_file_inserted",
+			"automatisierungsbote.packs.accounting.sales_site.on_file_inserted",
+		]
+	},
 	"Attachment Queue": {
 		"on_change": ["automatisierungsbote.packs.documents.intake_site.on_entry_saved"],
 		"on_trash": ["automatisierungsbote.packs.documents.intake_site.release_entry_file"],

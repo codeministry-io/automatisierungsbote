@@ -5,7 +5,7 @@ document that is also booked has a case of its own for the delivery. What the ac
 and `mailing`; what they do on a site is `delivery_site`, which imports Frappe inside its functions only."""
 
 from automatisierungsbote.core.registry import Action, Check, FactProvider, Registry, Trigger
-from automatisierungsbote.packs.delivery import delivery_site, mailing, outgoing, sending
+from automatisierungsbote.packs.delivery import archive, delivery_site, mailing, outgoing, sending
 
 NAME = "delivery"
 TITLE = "Delivery"
@@ -61,6 +61,13 @@ def declarations() -> tuple[object, ...]:
 			(mailing.SEND_MAIL,),
 			title=mailing.CHECK_TITLE,
 			explain=mailing.explain,
+		),
+		Check(
+			archive.CHECK,
+			delivery_site.archived,
+			(mailing.SEND_MAIL,),
+			title=archive.CHECK_TITLE,
+			explain=archive.explain,
 		),
 	)
 

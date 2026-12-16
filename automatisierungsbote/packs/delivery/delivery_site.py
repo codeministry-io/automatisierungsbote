@@ -15,18 +15,22 @@ the key of the delivery (`mailing.delivery_key`); the name is the primary key of
 it and the other finds it. It refers to the DocType of the targets and not to one of them, since Frappe deletes the
 comments of a document with it. A mark that a crash leaves behind is never sent again by itself."""
 
+import json
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from functools import partial
 from typing import Any
 
-from automatisierungsbote.packs.delivery import mailing, outgoing, sending
-from automatisierungsbote.records.delivery import MAIL
+from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.packs.delivery import archive, mailing, outgoing, sending
+from automatisierungsbote.records.delivery import HTTP, MAIL
 
 DECISION = "Automation Decision"
 SLEEP = time.sleep
 """How the retry pauses; a test replaces it."""
+ASK_CONNECT, ASK_READ = 5, 20
+"""How long an archive is waited for, in seconds; shorter than a delivery, because an open case asks with every sweep."""
 MAX_BODY = 4096
 """The most of an answer's body that is read for the note."""
 
@@ -304,10 +308,13 @@ def send_mail(preview: Mapping[str, Any]) -> dict[str, str]:
 	account = _outgoing(target)
 	file = frappe.get_doc(sending.FILE, plain["file"])
 	content = _content(file)
+	source = plain.get("source") or mailing.source_of(content)
 	kind = mailing.kind_of(content)
+	if kind is mailing.Kind.IMAGE and plain.get("archive"):
+		content = _version(plain["archive"], file.file_name or file.name)
+		kind = mailing.kind_of(content)
 	if not kind.sendable:
 		raise Refused(frappe._(mailing.KIND_REFUSED).format(file.file_name or file.name))
-	source = plain.get("source") or mailing.source_of(content)
 	key = mailing.delivery_key(recipient, source)
 	name = mailing.attachment_name(source, kind)
 	message_id = f"<{key}@{account.email_id.rpartition('@')[2]}>"
@@ -336,6 +343,88 @@ def send_mail(preview: Mapping[str, Any]) -> dict[str, str]:
 		"name": file.name,
 		"note": frappe._(mailing.NOTE).format(name, message_id),
 	}
+
+
+class _Unanswered(Exception):
+	"""An archive that gave no answer, or one that is none, as the result of the check."""
+
+	def __init__(self, result: CheckResult) -> None:
+		super().__init__(result.reason.code)
+		self.result = result
+
+
+def _ask(question: Mapping[str, Any], path: str, params: Mapping[str, str] | None = None) -> bytes:
+	"""What an archive answers below its base URL; raises `_Unanswered` for everything but an answer of 200."""
+	import frappe
+	import requests
+	from frappe.utils.password import get_decrypted_password
+
+	name = question["target"]
+	target = frappe.db.get_value(
+		sending.TARGET, name, ["transport", "disabled", "base_url", "header_name"], as_dict=True
+	)
+	url = sending.join_url(target.base_url or "", path) if target else None
+	headers = {}
+	if target and target.header_name:
+		secret = get_decrypted_password(sending.TARGET, name, "secret", raise_exception=False)
+		headers = {target.header_name: secret} if secret else None
+	if not target or target.disabled or target.transport != HTTP or url is None or headers is None:
+		raise _Unanswered(archive.refusal("archive_target_unusable"))
+	try:
+		response = requests.get(
+			url,
+			params=params,
+			headers=headers,
+			allow_redirects=False,
+			timeout=(ASK_CONNECT, ASK_READ),
+			verify=True,
+		)
+	except requests.exceptions.RequestException:
+		raise _Unanswered(archive.unanswered(None)) from None
+	if response.status_code != archive.ANSWERED:
+		raise _Unanswered(archive.unanswered(response.status_code))
+	return bytes(response.content or b"")
+
+
+def _search(question: Mapping[str, Any]) -> object:
+	"""The answer of an archive to the search, parsed; None when it is no JSON, which counts as unreadable."""
+	body = _ask(question, question["path"], {question["field"]: question["digest"]})
+	try:
+		return json.loads(body)
+	except ValueError:
+		return None
+
+
+def archived(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""The check that asks the archive of a rule whether the file is due. It reads only, at the archive, each time the
+	case is evaluated, so an archive that does not answer is asked again with the next look at the open case."""
+	plain = sending.thaw(preview)
+	question = plain.get("archive")
+	if not question:
+		return archive.refusal("archive_not_used")
+	if plain.get("blockers"):
+		return archive.refusal("archive_incomplete")
+	try:
+		return archive.judge(question, _search(question))
+	except _Unanswered as error:
+		return error.result
+
+
+def _version(question: Mapping[str, Any], shown: str) -> bytes:
+	"""The PDF an archive made of a picture."""
+	import frappe
+
+	try:
+		found = mailing.found_in(_search(question))
+		path = archive.file_path(question, found.id)
+		if path is not None:
+			return _ask(question, path)
+		why = "archive_file"
+	except mailing.NotFound as error:
+		why = error.code
+	except _Unanswered as error:
+		why = " ".join((error.result.reason.code, error.result.reason.detail)).strip()
+	raise Refused(frappe._(archive.NO_VERSION).format(shown, why))
 
 
 def _hand_over(session, sender: str, recipient: str, message, key: str, mark_as, shown: str) -> None:

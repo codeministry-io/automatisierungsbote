@@ -44,7 +44,8 @@ def _text(value: object) -> str | None:
 	return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _is_pdf(file: Mapping[str, object]) -> bool:
+def is_pdf(file: Mapping[str, object]) -> bool:
+	"""Whether a file is a PDF by its name."""
 	name = _text(file.get("file_name")) or _text(file.get("file_url")) or ""
 	return name.lower().endswith(".pdf")
 
@@ -54,7 +55,7 @@ def facts(values: Mapping[str, object], files: Iterable[Mapping[str, object]]) -
 	so it is unknown; an invoice that is gone has no facts."""
 	if not _text(values.get("name")):
 		return {}
-	pdfs = [file for file in files if _is_pdf(file)]
+	pdfs = [file for file in files if is_pdf(file)]
 	found = {
 		"sales_invoice": _text(values.get("name")),
 		"sales_invoice_company": _text(values.get("company")),

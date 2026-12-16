@@ -1960,3 +1960,38 @@ Company of the file to deliver,Unternehmen der zu liefernden Datei
 Day the file to deliver was placed,"Tag, an dem die zu liefernde Datei abgelegt wurde"
 "Kind of the file to deliver: pdf, tiff, image or other","Art der zu liefernden Datei: pdf, tiff, image oder other"
 SHA-256 of the file to deliver,SHA-256 der zu liefernden Datei
+"The archive holds the file, and it is due","Das Archiv hat die Datei, und sie ist fällig"
+The path of the search {detail} does not stay below the base URL of the archive.,Der Pfad der Suche {detail} bleibt nicht unter der Basis-URL des Archivs.
+{detail} is no name of a field of the search.,{detail} ist kein Name eines Feldes der Suche.
+The path of the file {detail} does not stay below the base URL of the archive or lacks the document.,"Der Pfad der Datei {detail} bleibt nicht unter der Basis-URL des Archivs, oder ihm fehlt das Dokument."
+The rule names no moment with a time zone since which the archive took in what is sent: {detail},"Die Regel nennt keinen Zeitpunkt mit Zeitzone, seit dem das Archiv aufgenommen hat, was gesendet wird: {detail}"
+The list {detail} holds a line that is no SHA-256.,"Die Liste {detail} enthält eine Zeile, die kein SHA-256 ist."
+"The SHA-256 of the file is not known, so the archive cannot be asked.","Der SHA-256 der Datei ist nicht bekannt, deshalb lässt sich das Archiv nicht fragen."
+The rule asks no archive.,Die Regel fragt kein Archiv.
+"The archive took the file in since the moment the rule names, or the rule takes it in.","Das Archiv hat die Datei seit dem Zeitpunkt der Regel aufgenommen, oder die Regel nimmt sie auf."
+"The archive took the file in on {detail}, before the moment the rule names.","Das Archiv hat die Datei am {detail} aufgenommen, vor dem Zeitpunkt der Regel."
+The rule leaves this file out.,Die Regel lässt diese Datei aus.
+The archive holds no document of this file.,Das Archiv hat kein Dokument zu dieser Datei.
+The archive holds several documents of this file.,Das Archiv hat mehrere Dokumente zu dieser Datei.
+The answer of the archive does not read.,Die Antwort des Archivs lässt sich nicht lesen.
+The archive does not answer. {detail} It is asked again by itself.,Das Archiv antwortet nicht. {detail} Es wird von selbst erneut gefragt.
+The archive refused the question ({detail}); check its target and secret.,Das Archiv hat die Anfrage abgelehnt ({detail}); Ziel und Geheimnis prüfen.
+"The archive of the rule does not exist, is disabled, is no target of the transport HTTP, or its header lacks a secret.","Das Archiv der Regel gibt es nicht, es ist deaktiviert, es ist kein Ziel mit dem Transport HTTP, oder seinem Header fehlt das Geheimnis."
+The rule does not say completely what the archive is asked.,"Die Regel sagt nicht vollständig, was das Archiv gefragt wird."
+Nothing was sent: the archive gave no PDF of the picture {0} ({1}).,Nichts wurde gesendet: Das Archiv gab kein PDF zum Bild {0} heraus ({1}).
+Archive,Archiv
+The archive that is asked whether the file is due: a target of the transport HTTP with its header and secret; nothing is asked without one.,"Das Archiv, das gefragt wird, ob die Datei fällig ist: ein Ziel mit dem Transport HTTP samt Header und Geheimnis; ohne eines wird nichts gefragt."
+Path of the search,Pfad der Suche
+"Where the archive searches, below its base URL, such as api/documents/.","Wo das Archiv sucht, unter seiner Basis-URL, etwa api/documents/."
+Field of the search,Feld der Suche
+The name under which the SHA-256 of the file is asked for.,"Der Name, unter dem nach dem SHA-256 der Datei gefragt wird."
+Path of the file,Pfad der Datei
+"Where the archive hands out its PDF of a picture, with {id} for the document, such as api/documents/{id}/download/.","Wo das Archiv sein PDF eines Bildes herausgibt, mit {id} für das Dokument, etwa api/documents/{id}/download/."
+Taken in since,Aufgenommen seit
+"The moment from which on what the archive took in is sent, with its time zone, such as 2030-01-01T08:00:00+01:00.","Der Zeitpunkt, ab dem gesendet wird, was das Archiv aufgenommen hat, mit Zeitzone, etwa 2030-01-01T08:00:00+01:00."
+Never sent,Nie gesendet
+"The SHA-256 of each file that is never sent, one per line.","Der SHA-256 jeder Datei, die nie gesendet wird, einer je Zeile."
+Sent although older,Trotz Alter gesendet
+"The SHA-256 of each file that is sent although the archive took it in before, one per line.","Der SHA-256 jeder Datei, die gesendet wird, obwohl das Archiv sie vorher aufgenommen hat, einer je Zeile."
+The mail is kept as sent and is never sent again.,Die Mail gilt als gesendet und wird nie wieder gesendet.
+"Confirming the proposal then sends the mail once more. If it did arrive after all, the recipient has the document twice.","Wer den Vorschlag danach bestätigt, sendet die Mail noch einmal. Ist sie doch angekommen, hat der Empfänger den Beleg doppelt."

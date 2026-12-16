@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 7b91b653c9f888cfc36c9c368b9102ecd55146abc147baf1c98096d3e8951645 -->
+<!-- translated from CHANGELOG.md sha256 a8df2939b5d9c1664a41776020d47a3c39367a58365cac80a346b64d0750feec -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -19,6 +19,8 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ein Auslöser des Pakets Buchhaltung auf das Einfügen eines Kontoauszugs (`bank.statement_inserted`), datiert auf den Tag, an dem der Auszug angelegt wurde, mit seinen Fakten: der Auszug, sein Unternehmen, Bankkonto und seine Bank, sein Jahr und seine Nummer, soweit bekannt, der Tag, an dem er ankam, und seine angehängte Datei mit dem Dateinamen. Eine Regel auf ihm kann die Datei des Auszugs mit Datei per HTTP senden verschicken; er bucht nichts, und eine Site ohne den DocType ist nicht betroffen ([Paket Buchhaltung](docs/de/accounting.md#kontoauszüge)).
 - Ein Auslöser des Pakets Buchhaltung auf das Einreichen einer Ausgangsrechnung (`sales.invoice_submitted`), Gutschriften eingeschlossen, mit seinen Fakten: die Rechnung, ihr Unternehmen, ihr Kunde und ihr Tag und das eine PDF, das an ihr hängt. Eine Regel auf ihm kann die Rechnung mit Datei per Mail senden mailen; bis das PDF angehängt ist, wartet der Fall als offener Vorschlag ([Paket Buchhaltung](docs/de/accounting.md#ausgangsrechnungen)).
 - Der Ordner Ausgehende Belege mit einem Auslöser des Pakets Lieferung auf eine darin abgelegte Datei (`delivery.file_placed`): Ein Beleg, der gebucht und gesendet wird, liegt darin und im Eingang und ist je ein Fall, weil zwei Regeln, die auf dasselbe Dokument passen, nur vorschlagen. Eine Datei darin gilt nie als Original einer Datei im Eingang ([Paket Lieferung](docs/de/delivery.md#ausgehende-belege)).
+- Datei per Mail senden kann ein Archiv fragen, ob eine Datei fällig ist, nach ihrem SHA-256 und dem Zeitpunkt, zu dem das Archiv sie aufgenommen hat, und das PDF senden, das das Archiv aus einem Bild gemacht hat. Ein Archiv, das nicht antwortet, lässt den Fall offen und wird von selbst erneut gefragt; ein Dokument, das es nicht kennt, ist ein eigener Grund ([Paket Lieferung](docs/de/delivery.md#ein-archiv-fragen)).
+- Ein PDF, das an eine eingereichte Ausgangsrechnung angehängt wird, lässt den offenen Fall der Rechnung sofort erneut auswerten, nicht erst mit dem nächsten Durchlauf ([Paket Buchhaltung](docs/de/accounting.md#ausgangsrechnungen)).
 
 ### Geändert
 
