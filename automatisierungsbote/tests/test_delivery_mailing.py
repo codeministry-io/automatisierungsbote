@@ -118,6 +118,13 @@ class StartTest(TestCase):
 				self.assertTrue(mailing.too_early(value, date(2040, 1, 1)))
 
 
+class WholeTest(TestCase):
+	def test_a_pdf_that_breaks_off_is_not_whole(self):
+		self.assertTrue(mailing.is_whole(PDF + b"\n%%EOF\n"))
+		self.assertTrue(mailing.is_whole(PDF + b"\n%%EOF" + b"\0" * 1000))
+		self.assertFalse(mailing.is_whole(PDF))
+
+
 class ArchiveTest(TestCase):
 	def test_the_one_document_with_when_it_was_added(self):
 		found = mailing.found_in(answer(document()), DIGEST)

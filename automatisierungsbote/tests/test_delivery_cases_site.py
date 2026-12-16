@@ -10,7 +10,7 @@ from unittest import mock
 import frappe
 from frappe.utils import add_days, add_to_date, now_datetime, nowdate
 
-from automatisierungsbote import decisions, engine, site_registry
+from automatisierungsbote import decisions, engine, rules, site_registry
 from automatisierungsbote.core import provider_retry
 from automatisierungsbote.packs.accounting import sales
 from automatisierungsbote.packs.delivery import delivery_site, outgoing
@@ -222,6 +222,40 @@ class SalesInvoiceCasesTest(SalesInvoiceCase):
 					shown = decisions.change_preview(proposal.name, json.dumps(values))
 				self.assertIn("Only the rule sets this", shown["problem"])
 
+	def test_a_person_and_the_job_lock_the_document_before_its_decisions(self):
+		proposal = self.proposal(self.submitted())
+		locked = []
+		real = frappe.db.get_value
+
+		def seen(doctype, *args, **kwargs):
+			if kwargs.get("for_update") and doctype in (DECISION, sales.DOCTYPE):
+				locked.append(doctype)
+			return real(doctype, *args, **kwargs)
+
+		with mock.patch.object(frappe.db, "get_value", side_effect=seen):
+			self.assertIsNone(self.act(decisions.confirm, proposal))
+			self.assertEqual(locked[:2], [sales.DOCTYPE, DECISION])
+			locked.clear()
+			waiting = self.evaluated(self.submitted(pdf=False))
+			locked.clear()
+			row = frappe._dict(
+				{key: waiting.get(key) for key in ("name", "subject_type", "subject", "generation")}
+			)
+			engine._recheck(site_registry.registry(), row)
+			self.assertEqual(locked[:2], [sales.DOCTYPE, DECISION])
+
+	def test_an_evaluation_that_lost_to_another_transaction_is_taken_up_by_the_next_sweep(self):
+		for error, kept_away in ((frappe.QueryDeadlockError("lost"), 0), (ValueError("broken"), 1)):
+			with self.subTest(error=type(error).__name__):
+				invoice = self.submitted()
+				with mock.patch.object(engine, "_scope", side_effect=error):
+					self.assertIsNone(self.evaluated(invoice))
+				self.assertEqual(frappe.db.count("Error Log", {"reference_name": invoice.name}), kept_away)
+				with self.scheduled() as scheduled:
+					engine._sweep_company(site_registry.registry(), COMPANY)
+				found = [subject for _type, subject, _generation in scheduled]
+				self.assertEqual(invoice.name in found, not kept_away)
+
 	def test_a_refusal_is_a_message_to_the_person_and_no_error(self):
 		proposal = self.proposal(self.submitted())
 		before = frappe.db.count("Error Log")
@@ -360,6 +394,55 @@ class ReceiptCasesTest(RuleSetCase):
 				booked = frappe.get_doc(FILE, self.place(incoming, content))
 				self.assertIsNone(intake_site.copy_of(booked))
 				frappe.delete_doc(FILE, booked.name, ignore_permissions=True, force=True)
+
+	def test_a_file_that_could_not_be_read_at_first_stays_one_to_send(self):
+		"""Once with the facts that say so, and once with a decision that holds none, as when a provider failed."""
+		for broken in ("_content", "provide_file"):
+			with self.subTest(broken=broken):
+				content = self.content()
+				sent = self.place(f"{outgoing.FOLDER}/{COMPANY}", content)
+				if broken == "_content":
+					with mock.patch.object(delivery_site, "_content", side_effect=OSError("not there yet")):
+						first = self.evaluated(sent, content)
+				else:
+					with mock.patch.object(engine, "_released_rules", return_value=[]):
+						first = self.evaluated(sent, content)
+					frappe.db.set_value(DECISION, first.name, "facts", "{}", update_modified=False)
+				self.assertEqual(first.executed, 0)
+				booked = frappe.get_doc(FILE, self.place(f"{intake.INTAKE}/{COMPANY}", content))
+				self.assertIsNone(intake_site.copy_of(booked))
+				document = frappe.get_doc(FILE, sent)
+				found = engine._applying(site_registry.registry(), document, ("after_insert",), check=None)
+				self.assertEqual([trigger.name for trigger in found], [outgoing.TRIGGER])
+				session = Session()
+				again = self.evaluated(sent, content, session, generation=2)
+				self.assertEqual((again.executed, len(session.sent)), (1, 1), again.reasons)
+
+	def test_what_was_final_for_one_version_of_the_rule_reaches_the_next_by_itself(self):
+		content = self.content()
+		name = self.place(f"{outgoing.FOLDER}/{COMPANY}", content)
+		self.replace_rule(self.receipts, "delivery_date", archive_since="2031-01-01T00:00:00Z")
+		[old] = frappe.get_all(RULE, {"rule_trigger": outgoing.TRIGGER, "mode": "Automatic"}, pluck="name")
+		first = self.evaluated(name, content)
+		self.assertEqual((first.rule, first.executed), (old, 0))
+		registry = site_registry.registry()
+		with self.scheduled() as scheduled:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [])
+		self.replace_rule(old, "delivery_date", archive_since="2020-01-01T00:00:00Z")
+		with as_user(user("manager")):
+			rules.retire(old, "another day")
+		self.assertNotIn(name, [row.subject for row in engine._open_decisions(registry, COMPANY, 100)])
+		with self.scheduled() as scheduled:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [(FILE, name, 2)])
+		session = Session()
+		self.assertEqual(
+			(self.evaluated(name, content, session, generation=2).executed, len(session.sent)), (1, 1)
+		)
+		with self.scheduled() as scheduled:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [])
 
 	def test_a_file_to_book_that_a_person_moves_is_neither_sent_nor_booked_a_second_time(self):
 		content = self.content()

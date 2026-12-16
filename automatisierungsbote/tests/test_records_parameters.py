@@ -585,7 +585,15 @@ class FactParametersTest(TestCase):
 			fact_problems(kept, given, TRIGGER_FACTS, {"statement_file"}),
 			(ParameterProblem("file_fact", "fact_tested", "statement_file"),),
 		)
-		self.assertEqual(fact_problems(kept, given, TRIGGER_FACTS, {"statement_day"}), ())
+		for name in ("kind", "digest", "problem"):
+			with self.subTest(name=name):
+				self.assertEqual(
+					fact_problems(kept, given, TRIGGER_FACTS, {f"statement_file_{name}"}),
+					(ParameterProblem("file_fact", "fact_tested", f"statement_file_{name}"),),
+				)
+		self.assertEqual(
+			fact_problems(kept, given, TRIGGER_FACTS, {"statement_day", "statement_file_name"}), ()
+		)
 		self.assertEqual(fact_problems(FACTUAL, given, TRIGGER_FACTS, {"statement_file"}), ())
 
 	def test_every_problem_has_a_message(self):

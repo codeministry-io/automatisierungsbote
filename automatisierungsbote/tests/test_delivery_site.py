@@ -665,6 +665,7 @@ class ArchiveSiteTest(MailSiteCase):
 		for answer, code in (
 			(Response(200, b"\x89PNG\r\n\x1a\nsynthetic"), "archive_no_pdf"),
 			(Response(404), "archive_refused"),
+			(Response(200, made[:-40]), "archive_cut_short"),
 			(Response(200, made), "archive_due"),
 		):
 			with self.subTest(code=code):
