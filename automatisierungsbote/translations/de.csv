@@ -35,7 +35,15 @@ Automation Rule,Regel
 Automation Rule Condition,Bedingung
 Automation Company Settings,Automatisierungs-Einstellungen
 Automation Delivery Target,Lieferziel
-"A place the action Send File via HTTP may send to, with the header and secret it sends.","Ein Ort, an den die Aktion „Datei per HTTP senden“ senden darf, mit dem Header und dem Geheimnis, die sie mitsendet."
+"A place the actions Send File via HTTP and Send File by Mail may send to: a base URL with the header and secret it sends, or an outgoing email account and the address it sends to.","Ein Ort, an den die Aktionen „Datei per HTTP senden“ und „Datei per Mail senden“ senden dürfen: eine Basis-URL mit dem Header und dem Geheimnis, die mitgesendet werden, oder ein ausgehendes E-Mail-Konto und die Adresse, an die es sendet."
+Transport,Transport
+HTTP,HTTP
+Mail,Mail
+Email Account,E-Mail-Konto
+Recipient,Empfänger
+"How files reach the target: HTTP sends a form to the base URL, Mail sends an attachment from an email account.","Wie Dateien zum Ziel kommen: HTTP sendet ein Formular an die Basis-URL, Mail sendet einen Anhang von einem E-Mail-Konto."
+The outgoing email account the attachment is sent from.,"Das ausgehende E-Mail-Konto, von dem der Anhang gesendet wird."
+"The one address the attachment is sent to, such as the upload address of an archive; it is stored encrypted and never shown again.","Die eine Adresse, an die der Anhang gesendet wird, etwa die Upload-Adresse eines Archivs; sie wird verschlüsselt gespeichert und nie wieder angezeigt."
 Delivery Targets,Lieferziele
 Base URL,Basis-URL
 Header,Header
@@ -1744,6 +1752,10 @@ Header,Header,Automation Delivery Target
 Header Name,Header-Name,Automation Delivery Target
 Secret,Geheimnis,Automation Delivery Target
 Title,Titel,Automation Delivery Target
+Transport,Transport,Automation Delivery Target
+Mail,Mail,Automation Delivery Target
+Email Account,E-Mail-Konto,Automation Delivery Target
+Recipient,Empfänger,Automation Delivery Target
 Action,Aktion,Automation Rule
 Additional Checks,Zusätzliche Prüfungen,Automation Rule
 Amended From,Berichtigung von,Automation Rule
