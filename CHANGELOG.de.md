@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 1be5a2c84a047db8c7b649c612df71b524f7903b59083f2caf098a7c0ecdf38e -->
+<!-- translated from CHANGELOG.md sha256 babce11d071599b35524dedd4618d175d96ea7fee3af4031d37c477db071a488 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -17,6 +17,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Entscheidung einer Aktion, die nichts bucht, liest sich in den Worten des Sendens: Gesendet, Würde gesendet, Es wurde nichts gesendet, und ein gescheitertes Senden ist vielleicht angekommen.
 - Lieferziele (Automation Delivery Target): eine Liste von Adressen, jede mit Titel, Basis-URL, Header-Name, einem als Passwortfeld verschlüsselt gespeicherten Geheimnis und dem Schalter Deaktiviert, gültig für die ganze Site. Beim Speichern werden Adresse und Header geprüft; der Manager pflegt die Ziele, der Prüfer, der System Manager und die Rolle Automatisierungsbote lesen sie, und niemand löscht sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup auf Bankbuchungen ([Betrieb](docs/de/operation.md#lieferziele)).
 - Ein Auslöser des Pakets Buchhaltung auf das Einfügen eines Kontoauszugs (`bank.statement_inserted`), datiert auf den Tag, an dem der Auszug angelegt wurde, mit seinen Fakten: der Auszug, sein Unternehmen, Bankkonto und seine Bank, sein Jahr und seine Nummer, soweit bekannt, der Tag, an dem er ankam, und seine angehängte Datei mit dem Dateinamen. Eine Regel auf ihm kann die Datei des Auszugs mit Datei per HTTP senden verschicken; er bucht nichts, und eine Site ohne den DocType ist nicht betroffen ([Paket Buchhaltung](docs/de/accounting.md#kontoauszüge)).
+- Ein Auslöser des Pakets Buchhaltung auf das Einreichen einer Ausgangsrechnung (`sales.invoice_submitted`), Gutschriften eingeschlossen, mit seinen Fakten: die Rechnung, ihr Unternehmen, ihr Kunde und ihr Tag und das eine PDF, das an ihr hängt. Eine Regel auf ihm kann die Rechnung mit Datei per Mail senden mailen; bis das PDF angehängt ist, wartet der Fall als offener Vorschlag ([Paket Buchhaltung](docs/de/accounting.md#ausgangsrechnungen)).
 
 ### Geändert
 

@@ -200,6 +200,7 @@ The pack registers its parts in the registry of the core through `register(regis
 | trigger | `bank.transaction_submitted` | `on_submit` of a Bank Transaction; its filter reads only the document. |
 | fact provider | `bank.transaction` | The facts of a Bank Transaction, see [Facts](#facts). |
 | trigger | `bank.statement_inserted` | `after_insert` of a Bank Statement; its filter reads only the document, see [Bank statements](#bank-statements). |
+| trigger | `sales.invoice_submitted` | `on_submit` of a Sales Invoice; its filter reads only the document, see [Sales invoices](#sales-invoices). |
 | fact provider | `bank.statement` | The facts of a Bank Statement, see [Bank statements](#bank-statements). |
 | fact provider | `bank.candidates` | The numbered candidates of a row for a model step, see [Candidates for a model step](#candidates-for-a-model-step). |
 | action | `bank.transfer_leg` | One leg of a transfer between own accounts through the transit account. |
@@ -302,6 +303,24 @@ The fact provider `bank.statement` gives:
 | `statement_file_name` | text | the name of the file |
 
 A fact whose field is empty is left out, so it is unknown. The transport writes 0 as the year and the number of a statement whose source does not give them, so 0 is unknown too. The File is attached to the statement when the transport saves it, after the insert; the provider finds it by its URL, the statement and the field `file`, and a statement whose file is not attached has no `statement_file`. The keys differ from those of a Bank Transaction because a fact key is unique among all the facts of the packs.
+
+### Sales invoices
+
+The pack declares a trigger on the submit of a Sales Invoice, `sales.invoice_submitted` (`sales.py`, read on the site by `sales_site.py`); it posts nothing and has no action of its own, so that a rule on it may, for example, mail the invoice with the [delivery pack](delivery.md#sending-by-mail). A credit note is a case as well; a draft and a cancelled invoice are none.
+
+The fact provider `sales.invoice` gives:
+
+| Fact | Type | Value |
+|---|---|---|
+| `sales_invoice` | code, a Sales Invoice | the name of the invoice |
+| `sales_invoice_company` | text, a Company | its company |
+| `sales_invoice_customer` | text, a Customer | its customer |
+| `sales_invoice_date` | date | its posting date |
+| `sales_invoice_is_return` | yes or no | whether it is a credit note |
+| `sales_invoice_pdfs` | number | how many PDF files are attached to it |
+| `sales_invoice_file` | text, a File | the attached PDF, only when it is exactly one |
+
+The app prints no invoice: it sends the file the site attached, so that the recipient gets the one the books hold. When it is attached only after the submit, the file is unknown at first, the case is an open proposal, and the sweep takes it up once the file is there ([Second look at open decisions](engine.md#second-look-at-open-decisions)). With several PDF files nobody says which one is the invoice, so the file stays unknown and a person decides. An invoice that is cancelled after it was sent changes nothing at the recipient; nothing is sent by itself then.
 
 ### The party of the counterparty
 

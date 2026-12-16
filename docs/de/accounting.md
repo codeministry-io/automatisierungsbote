@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 2cb375afa20594d2c7a051ae96ea9a1fcb75eb87f39651c2805320e468344b52 -->
+<!-- translated from docs/en/accounting.md sha256 758b7529667048264d4db7ba7943fa069cc0f7cdf5dc1ea3bdca79ac88b7dae7 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -201,6 +201,7 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Auslöser | `bank.transaction_submitted` | `on_submit` einer Banktransaktion; sein Filter liest nur das Dokument. |
 | Faktenlieferant | `bank.transaction` | Die Fakten einer Banktransaktion, siehe [Fakten](#fakten). |
 | Auslöser | `bank.statement_inserted` | `after_insert` eines Kontoauszugs (Bank Statement); sein Filter liest nur das Dokument, siehe [Kontoauszüge](#kontoauszüge). |
+| Auslöser | `sales.invoice_submitted` | `on_submit` einer Ausgangsrechnung (Sales Invoice); sein Filter liest nur das Dokument, siehe [Ausgangsrechnungen](#ausgangsrechnungen). |
 | Faktenlieferant | `bank.statement` | Die Fakten eines Kontoauszugs, siehe [Kontoauszüge](#kontoauszüge). |
 | Faktenlieferant | `bank.candidates` | Die nummerierten Kandidaten einer Zeile für einen Modellschritt, siehe [Kandidaten für einen Modellschritt](#kandidaten-für-einen-modellschritt). |
 | Aktion | `bank.transfer_leg` | Ein Teil einer Umbuchung zwischen eigenen Konten über das Geldtransitkonto. |
@@ -303,6 +304,24 @@ Der Faktenlieferant `bank.statement` liefert:
 | `statement_file_name` | Text | der Name der Datei |
 
 Ein Fakt, dessen Feld leer ist, fehlt und ist damit unbekannt. Der Transport schreibt 0 als Jahr und Nummer eines Auszugs, dessen Quelle sie nicht nennt, daher ist auch 0 unbekannt. Die Datei wird an den Auszug gehängt, wenn der Transport ihn speichert, nach dem Einfügen; der Lieferant findet sie über ihre URL, den Auszug und das Feld `file`, und ein Auszug, dessen Datei nicht angehängt ist, hat kein `statement_file`. Die Schlüssel weichen von denen einer Banktransaktion ab, weil ein Faktschlüssel unter allen Fakten der Pakete eindeutig ist.
+
+### Ausgangsrechnungen
+
+Das Paket erklärt einen Auslöser auf das Einreichen einer Ausgangsrechnung (Sales Invoice), `sales.invoice_submitted` (`sales.py`, auf der Site gelesen von `sales_site.py`); er bucht nichts und hat keine eigene Aktion, damit eine Regel auf ihm zum Beispiel die Rechnung mit dem [Paket Lieferung](delivery.md#senden-per-mail) mailen kann. Auch eine Gutschrift ist ein Fall; ein Entwurf und eine stornierte Rechnung sind keiner.
+
+Der Faktenlieferant `sales.invoice` gibt:
+
+| Fakt | Typ | Wert |
+|---|---|---|
+| `sales_invoice` | Code, eine Ausgangsrechnung | der Name der Rechnung |
+| `sales_invoice_company` | Text, ein Unternehmen | ihr Unternehmen |
+| `sales_invoice_customer` | Text, ein Kunde | ihr Kunde |
+| `sales_invoice_date` | Datum | ihr Buchungsdatum |
+| `sales_invoice_is_return` | ja oder nein | ob sie eine Gutschrift ist |
+| `sales_invoice_pdfs` | Zahl | wie viele PDF-Dateien an ihr hängen |
+| `sales_invoice_file` | Text, eine Datei (File) | das angehängte PDF, nur wenn es genau eines ist |
+
+Die App druckt keine Rechnung: Sie sendet die Datei, die die Site angehängt hat, damit der Empfänger die bekommt, die in den Büchern liegt. Wird sie erst nach dem Einreichen angehängt, ist die Datei zunächst unbekannt, der Fall ist ein offener Vorschlag, und der Nachlauf nimmt ihn auf, sobald die Datei da ist ([Zweiter Blick auf offene Entscheidungen](engine.md#zweiter-blick-auf-offene-entscheidungen)). Bei mehreren PDF-Dateien sagt niemand, welche die Rechnung ist, also bleibt die Datei unbekannt, und eine Person entscheidet. Wird eine Rechnung nach dem Senden storniert, ändert das beim Empfänger nichts; von selbst wird dann nichts gesendet.
 
 ### Die Partei der Gegenseite
 

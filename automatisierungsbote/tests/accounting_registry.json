@@ -67,6 +67,28 @@
 			}
 		},
 		{
+			"kind": "trigger",
+			"name": "sales.invoice_submitted",
+			"pack": "accounting",
+			"declaration": {
+				"type": "Trigger",
+				"name": "sales.invoice_submitted",
+				"document_type": "Sales Invoice",
+				"event": "on_submit",
+				"applies": "applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": null,
+				"identity": null,
+				"pending": null,
+				"pending_fields": [],
+				"company_of": null,
+				"date_of": null,
+				"missed": null,
+				"reroute": null
+			}
+		},
+		{
 			"kind": "fact provider",
 			"name": "bank.candidates",
 			"pack": "accounting",
@@ -556,6 +578,79 @@
 				],
 				"provide": "provide",
 				"observe": "observe",
+				"with_proposal": null
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "sales.invoice",
+			"pack": "accounting",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "sales.invoice",
+				"triggers": [
+					"sales.invoice_submitted"
+				],
+				"facts": [
+					{
+						"type": "code",
+						"key": "sales_invoice",
+						"label": "Sales Invoice",
+						"choices": [],
+						"document_type": "Sales Invoice",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "sales_invoice_company",
+						"label": "Company of the sales invoice",
+						"choices": [],
+						"document_type": "Company",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "sales_invoice_customer",
+						"label": "Customer of the sales invoice",
+						"choices": [],
+						"document_type": "Customer",
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "sales_invoice_date",
+						"label": "Day of the sales invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "sales_invoice_is_return",
+						"label": "The sales invoice is a credit note",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "sales_invoice_pdfs",
+						"label": "PDF files attached to the sales invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "sales_invoice_file",
+						"label": "The one PDF attached to the sales invoice",
+						"choices": [],
+						"document_type": "File",
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null,
 				"with_proposal": null
 			}
 		},

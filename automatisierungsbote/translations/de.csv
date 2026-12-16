@@ -1946,3 +1946,10 @@ The mail with {0} did not arrive and is sent once more when this proposal is con
 It Arrived,Sie ist angekommen
 It Did Not Arrive,Sie ist nicht angekommen
 "The mail with {0} was handed over on {1}, and it is not known whether it arrived. Check at the recipient.","Die Mail mit {0} wurde am {1} übergeben, und ob sie angekommen ist, ist nicht bekannt. Prüfen Sie es beim Empfänger."
+Company of the sales invoice,Unternehmen der Ausgangsrechnung
+Customer of the sales invoice,Kunde der Ausgangsrechnung
+Day of the sales invoice,Tag der Ausgangsrechnung
+The sales invoice is a credit note,Die Ausgangsrechnung ist eine Gutschrift
+PDF files attached to the sales invoice,PDF-Dateien an der Ausgangsrechnung
+The one PDF attached to the sales invoice,Das eine PDF an der Ausgangsrechnung
+Sales Invoice,Ausgangsrechnung
