@@ -9,7 +9,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.display import ProposalView, Reference, Sentence, Term
 from automatisierungsbote.core.registry import ParameterType
-from automatisierungsbote.packs.delivery import mailing, sending
+from automatisierungsbote.packs.delivery import archive, mailing, sending
 from automatisierungsbote.packs.delivery.mailing import Found, Kind, NotFound
 
 PDF = b"%PDF-1.7\nsynthetic"
@@ -275,6 +275,7 @@ class BuildTest(TestCase):
 				"source": "INV-0001",
 				"not_before": "2030-01-01",
 				"rule_key": "invoice.mail",
+				"archive": None,
 				"blockers": [],
 			},
 		)
@@ -312,7 +313,7 @@ class BuildTest(TestCase):
 class ParametersTest(TestCase):
 	def test_the_target_the_facts_and_the_day(self):
 		self.assertEqual(
-			[(item.key, item.type) for item in mailing.PARAMETERS],
+			[(item.key, item.type) for item in mailing.PARAMETERS[:4]],
 			[
 				("target", ParameterType.LINK),
 				("file_fact", ParameterType.TEXT),
@@ -320,6 +321,7 @@ class ParametersTest(TestCase):
 				("not_before", ParameterType.TEXT),
 			],
 		)
+		self.assertEqual(mailing.PARAMETERS[4:], archive.PARAMETERS)
 		by_key = {item.key: item for item in mailing.PARAMETERS}
 		self.assertEqual(by_key["target"].document_type, "Automation Delivery Target")
 		self.assertEqual(by_key["file_fact"].fact_document_type, "File")

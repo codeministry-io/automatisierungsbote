@@ -80,12 +80,18 @@ class DeclarationsTest(TestCase):
 	def test_the_pack_declares_two_actions_with_a_check_each_and_the_trigger_of_its_folder(self):
 		self.assertEqual((delivery.NAME, delivery.TITLE), ("delivery", "Delivery"))
 		self.assertEqual(self.registry.names(Kind.ACTION), ("delivery.send_file", "delivery.send_mail"))
-		self.assertEqual(self.registry.names(Kind.CHECK), ("delivery.complete", "delivery.mail_complete"))
+		self.assertEqual(
+			self.registry.names(Kind.CHECK),
+			("delivery.archived", "delivery.complete", "delivery.mail_complete"),
+		)
 		self.assertEqual(self.registry.names(Kind.TRIGGER), ("delivery.file_placed",))
 		self.assertEqual({entry.pack for entry in self.registry.entries()}, {"delivery"})
 		self.assertEqual(self.registry.problems(), ())
 		self.assertEqual(self.registry.checks_for("delivery.send_file")[0].name, "delivery.complete")
-		self.assertEqual(self.registry.checks_for("delivery.send_mail")[0].name, "delivery.mail_complete")
+		self.assertEqual(
+			{check.name for check in self.registry.checks_for("delivery.send_mail")},
+			{"delivery.mail_complete", "delivery.archived"},
+		)
 
 	def test_the_action_sends_and_posts_nothing_so_it_is_not_compared(self):
 		action = self.registry.action("delivery.send_file")

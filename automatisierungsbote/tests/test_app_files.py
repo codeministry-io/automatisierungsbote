@@ -161,7 +161,12 @@ class HooksTest(TestCase):
 	def test_a_file_that_cannot_be_placed_moves_to_to_clarify_when_it_is_inserted(self):
 		self.assertEqual(
 			hooks.doc_events["File"],
-			{"after_insert": ["automatisierungsbote.packs.documents.intake_site.on_file_inserted"]},
+			{
+				"after_insert": [
+					"automatisierungsbote.packs.documents.intake_site.on_file_inserted",
+					"automatisierungsbote.packs.accounting.sales_site.on_file_inserted",
+				]
+			},
 		)
 
 	def test_the_list_of_purchase_invoices_loads_the_script_of_the_upload(self):

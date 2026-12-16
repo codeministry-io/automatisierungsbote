@@ -18,6 +18,7 @@ from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
 from automatisierungsbote.packs.accounting import views as accounting_views
 from automatisierungsbote.packs.accounting.settings import TEXTS as SETTINGS_TEXTS
+from automatisierungsbote.packs.delivery import archive as delivery_archive
 from automatisierungsbote.packs.delivery import mailing as delivery_mailing
 from automatisierungsbote.packs.delivery import outgoing as delivery_outgoing
 from automatisierungsbote.packs.delivery import sending as delivery_sending
@@ -136,6 +137,7 @@ def presentation_texts() -> set[str]:
 		| set(documents_views.TEXTS)
 		| set(delivery_sending.TEXTS)
 		| set(delivery_mailing.TEXTS)
+		| set(delivery_archive.TEXTS)
 	)
 
 

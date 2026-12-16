@@ -145,7 +145,9 @@ class Session:
 		self.closed = True
 
 
-class MailSiteTest(IntegrationTestCase):
+class MailSiteCase(IntegrationTestCase):
+	"""An outgoing account, a target of the transport Mail and a file; without tests of its own."""
+
 	def setUp(self):
 		self.new_account()
 		self.target = self.new_target()
@@ -227,6 +229,8 @@ class MailSiteTest(IntegrationTestCase):
 		self.assertNotIn(RECIPIENT, str(raised.exception))
 		return str(raised.exception)
 
+
+class MailSiteTest(MailSiteCase):
 	def test_the_file_goes_unchanged_to_the_recipient_and_the_note_names_no_address(self):
 		session = Session()
 		reference = self.send(session)
@@ -414,3 +418,148 @@ class MailSiteTest(IntegrationTestCase):
 		):
 			deliveries.settle("DECISION-1", 1, "  ")
 		self.assertEqual([mark["state"] for mark in self.marks()], ["sending"])
+
+	def test_while_one_reviewer_settles_it_no_other_connection_reads_the_mark_to_settle_it(self):
+		self.left_behind()
+		seen = []
+		real = mailing.settle
+
+		def second_meanwhile(*args, **kwargs):
+			with delivery_site._own_connection() as own:
+				own.sql("set innodb_lock_wait_timeout = 1")
+				with self.assertRaises(Exception) as blocked:
+					delivery_site.marked(own, delivery_site.key_of(self.preview))
+				seen.append(type(blocked.exception).__name__)
+				own.rollback()
+			return real(*args, **kwargs)
+
+		with patch.object(mailing, "settle", second_meanwhile):
+			self.settle(0)
+		self.assertEqual(seen, ["QueryTimeoutError"])
+		[mark] = self.marks()
+		self.assertEqual((mark["state"], len(mark["settled"])), ("released", 1))
+
+	def test_of_two_reviewers_who_release_it_at_once_one_does(self):
+		self.left_behind()
+		self.settle(0)
+		with self.assertRaises(frappe.ValidationError):
+			self.settle(0)
+		[mark] = self.marks()
+		self.assertEqual((mark["state"], len(mark["settled"])), ("released", 1))
+
+
+class ArchiveSiteTest(MailSiteCase):
+	"""The mail of a receipt an archive holds; the archive is never reached, `requests.get` is replaced."""
+
+	SECRET = "Token example-secret-0003"  # noqa: S105
+
+	def setUp(self):
+		super().setUp()
+		archive = frappe.get_doc(
+			{
+				"doctype": TARGET,
+				"title": "Example Archive",
+				"base_url": "https://archive.example.com/base",
+				"header_name": "Authorization",
+				"secret": self.SECRET,
+			}
+		).insert(ignore_permissions=True)
+		self.digest = hashlib.sha256(CONTENT).hexdigest()
+		self.preview |= {
+			"source": None,
+			"archive": {
+				"target": archive.name,
+				"path": "api/documents/",
+				"field": "checksum",
+				"file": "api/documents/{id}/download/",
+				"since": "2030-01-01T00:00:00+00:00",
+				"left_out": [],
+				"taken_in": [],
+				"digest": self.digest,
+			},
+		}
+
+	def check(self, *answers):
+		with patch("requests.get", side_effect=list(answers)) as get:
+			result = delivery_site.archived({}, self.preview)
+		self.assertNotIn(self.SECRET, f"{result.reason.code} {result.reason.detail}")
+		return result, get
+
+	def found(self, added: str = "2030-01-02T00:00:00Z", **changes) -> Response:
+		payload = {"count": 1, "results": [{"id": 7, "added": added}]} | changes
+		return Response(200, frappe.as_json(payload).encode())
+
+	def test_the_archive_is_asked_by_the_digest_with_the_secret_of_its_target(self):
+		result, get = self.check(self.found())
+		self.assertEqual((result.passed, result.reason.code), (True, "archive_due"))
+		(url,), sent = get.call_args
+		self.assertEqual(url, "https://archive.example.com/base/api/documents/")
+		self.assertEqual(sent["params"], {"checksum": self.digest})
+		self.assertEqual(sent["headers"], {"Authorization": self.SECRET})
+		self.assertFalse(sent["allow_redirects"])
+		self.assertTrue(sent["verify"])
+
+	def test_no_answer_and_not_found_are_different_reasons(self):
+		for answer, code in (
+			(requests.exceptions.ConnectTimeout("slow"), "archive_unreachable"),
+			(requests.exceptions.ConnectionError("gone"), "archive_unreachable"),
+			(Response(503), "archive_unreachable"),
+			(Response(403), "archive_refused"),
+			(Response(200, b"<html>"), "archive_unreadable"),
+			(self.found(count=0, results=[]), "archive_none"),
+			(self.found("2029-01-01T00:00:00Z"), "archive_not_due"),
+		):
+			with self.subTest(code=code):
+				result, _get = self.check(answer)
+				self.assertEqual((result.passed, result.reason.code), (False, code))
+
+	def test_without_an_archive_or_with_one_that_is_disabled_nothing_is_asked(self):
+		disabled = self.preview["archive"]["target"]
+		frappe.db.set_value(TARGET, disabled, "disabled", 1)
+		result, get = self.check()
+		self.assertEqual((result.passed, result.reason.code), (False, "archive_target_unusable"))
+		self.preview["archive"] = None
+		result, get = self.check()
+		self.assertEqual((result.passed, result.reason.code), (True, "archive_not_used"))
+		get.assert_not_called()
+
+	def test_a_pdf_goes_as_it_is_and_the_archive_is_not_asked_for_its_version(self):
+		session = Session()
+		with patch("requests.get") as get:
+			self.send(session)
+		get.assert_not_called()
+		[attachment] = session.sent[0][0].iter_attachments()
+		self.assertEqual(
+			(attachment.get_filename(), attachment.get_content()), (f"{self.digest[:16]}.pdf", CONTENT)
+		)
+
+	def test_a_picture_goes_as_the_pdf_the_archive_made_of_it_and_counts_as_the_picture(self):
+		picture = b"\x89PNG\r\n\x1a\nsynthetic receipt"
+		file = self.new_file(picture, "receipt.png")
+		digest = hashlib.sha256(picture).hexdigest()
+		self.preview["archive"]["digest"] = digest
+		made = files.pdf(["Receipt as the archive made it"])
+		session = Session()
+		with patch("requests.get", side_effect=[self.found(), Response(200, made)]) as get:
+			self.send(session, file=file.name)
+		self.assertEqual(get.call_args.args[0], "https://archive.example.com/base/api/documents/7/download/")
+		[attachment] = session.sent[0][0].iter_attachments()
+		self.assertEqual((attachment.get_filename(), attachment.get_content()), (f"{digest[:16]}.pdf", made))
+		[mark] = self.marks()
+		self.assertEqual(mark["source"], digest)
+		# made anew with other bytes, it is still the same receipt
+		with patch("requests.get", side_effect=[self.found(), Response(200, files.pdf(["Made anew"]))]):
+			self.assertIn("already", self.refused(Session(), file=file.name))
+
+	def test_a_picture_the_archive_gives_back_as_a_picture_or_not_at_all_is_not_sent(self):
+		picture = b"\x89PNG\r\n\x1a\nanother receipt"
+		file = self.new_file(picture, "receipt.png")
+		for answers in (
+			[self.found(), Response(200, picture)],
+			[self.found(), Response(500)],
+			[Response(503)],
+		):
+			with self.subTest(answers=len(answers)), patch("requests.get", side_effect=answers):
+				session = Session()
+				self.refused(session, file=file.name)
+				self.assertEqual((session.sent, self.marks()), ([], []))

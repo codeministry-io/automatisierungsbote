@@ -34,8 +34,12 @@ BANK_TRANSACTION_INDEXES = (
 	"bank_party_account_number_index",
 	"bank_party_name_index",
 )
-# The folders of the intake of documents in the file manager.
-INTAKE_FOLDERS = ("Home/Incoming Documents", "Home/Incoming Documents/To Clarify")
+# The folders of the intake and of the outgoing documents in the file manager.
+INTAKE_FOLDERS = (
+	"Home/Incoming Documents",
+	"Home/Incoming Documents/To Clarify",
+	"Home/Outgoing Documents",
+)
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"

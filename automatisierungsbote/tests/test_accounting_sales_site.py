@@ -2,9 +2,12 @@
 only later. The invoices are written without their controller: the test reads what such an invoice holds, not how
 ERPNext posts it. Every value is invented."""
 
+from unittest import mock
+
 import frappe
 from frappe.utils import getdate
 
+from automatisierungsbote import engine
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import sales, sales_site
@@ -80,3 +83,30 @@ class SalesSiteTest(EngineTestCase):
 		found = sales_site.provide(document)
 		self.assertEqual((found["sales_invoice_pdfs"], "sales_invoice_file" in found), (2, False))
 		self.assertTrue(found["sales_invoice_is_return"])
+
+	def test_a_pdf_attached_after_the_first_evaluation_has_the_case_looked_at_again(self):
+		"""The site may make the PDF in a job of its own, which can end after the evaluation."""
+		with self.scheduled():
+			document = self.invoice()
+		with (
+			mock.patch.object(engine, "look_again") as look_again,
+			self.scheduled(),
+		):
+			self.attach(document, "data.xml", b"<Invoice/>")
+			look_again.assert_not_called()
+			self.attach(document, "invoice.pdf", files.pdf(["Invoice"]))
+		look_again.assert_called_once_with(sales.DOCTYPE, document.name)
+
+	def test_the_pdf_of_the_submit_itself_is_there_whichever_hook_runs_first(self):
+		"""The evaluation is scheduled for after the commit, so what the request attaches is there in either order."""
+		for attach_first in (True, False):
+			with self.subTest(attach_first=attach_first), self.scheduled() as scheduled:
+				document = self.invoice()
+				steps = [
+					lambda doc=document: self.attach(doc, "invoice.pdf", files.pdf([doc.name])),
+					lambda doc=document: engine.on_document_event(doc, "on_submit"),
+				]
+				for step in steps if attach_first else reversed(steps):
+					step()
+				self.assertIn((sales.DOCTYPE, document.name, 1), scheduled)
+				self.assertEqual(sales_site.provide(document)["sales_invoice_pdfs"], 1)
