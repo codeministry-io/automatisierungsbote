@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 73fbe97c832aab316ffc4c4e0fa6ecd2b170e294ca2b35599b96573558dc4283 -->
+<!-- translated from docs/en/operation.md sha256 d0b2306c0bccfb4c5ffb6926562cc44878a54d21e06c73af0d964787985f4884 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -26,17 +26,20 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 
 ## Lieferziele
 
-Ein Lieferziel (Automation Delivery Target) ist eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden. Es wird von der Aktion Datei per HTTP senden des [Pakets Lieferung](delivery.md) verwendet, die eine Datei dorthin sendet. Ein Manager legt je Ziel ein Dokument an:
+Ein Lieferziel (Automation Delivery Target) ist ein Ort, an den Dateien gesendet werden: eine Basis-URL mit dem Header und dem Geheimnis, die dorthin mitgesendet werden, oder ein ausgehendes E-Mail-Konto mit der einen Adresse, an die es sendet. Es wird von den Aktionen Datei per HTTP senden und Datei per Mail senden des [Pakets Lieferung](delivery.md) verwendet. Ein Manager legt je Ziel ein Dokument an:
 
 | Feld | Bedeutung |
 |---|---|
 | Titel | der Name, unter dem Regeln das Ziel zeigen |
+| Transport | HTTP oder Mail; jeder zeigt und braucht nur seine eigenen Felder |
 | Basis-URL | eine http- oder https-Adresse mit Host und optional Port und Pfad, etwa `https://archive.example.com`; ohne Benutzernamen oder Passwort, ohne Query und ohne Fragment |
 | Deaktiviert | nimmt das Ziel außer Betrieb; ein Ziel wird deaktiviert statt gelöscht, was niemand darf |
 | Header-Name | der Header, der das Geheimnis trägt, etwa `Authorization` |
 | Geheimnis | der Wert des Headers; Frappe speichert ihn verschlüsselt, zeigt ihn maskiert und schickt ihn nie an den Browser; ein neuer Wert ersetzt ihn, ein unverändertes Feld behält ihn |
+| E-Mail-Konto | für Mail: das ausgehende E-Mail-Konto, von dem der Anhang gesendet wird |
+| Empfänger | für Mail: die eine Adresse, an die gesendet wird, gespeichert wie das Geheimnis, weil über eine Upload-Adresse jeder Dokumente ablegen kann |
 
-Beim Speichern werden eine Basis-URL, die keine solche Adresse ist, ein Header-Name, der kein Name eines HTTP-Headers ist, ein Geheimnis ohne Header-Name und ein Header-Name ohne Geheimnis abgelehnt; die Meldung wiederholt nicht, was eingegeben wurde. Anders als die Einstellungen eines Unternehmens gilt ein Lieferziel für die ganze Site und hat kein Unternehmen. Die Liste zeigt Titel, Basis-URL und Header-Name, nie das Geheimnis, und filtert nach Deaktiviert; der Verlauf eines Ziels zeigt ein geändertes Geheimnis nur als Sternchen. Automatisierungsbote Manager legt die Ziele an und bearbeitet sie; Automatisierungsbote Prüfer, der System Manager und die Rolle Automatisierungsbote des handelnden Benutzers lesen sie; niemand löscht oder exportiert sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup des Arbeitsbereichs auf Bankbuchungen. Wird die App entfernt, verschwinden die Ziele mit ihren Geheimnissen.
+Beim Speichern werden eine Basis-URL, die keine solche Adresse ist, ein Header-Name, der kein Name eines HTTP-Headers ist, ein Geheimnis ohne Header-Name und ein Header-Name ohne Geheimnis abgelehnt, für Mail ein fehlendes Konto, ein Empfänger, der nicht genau eine Adresse ist, und Felder des anderen Transports; die Meldung wiederholt nicht, was eingegeben wurde. Anders als die Einstellungen eines Unternehmens gilt ein Lieferziel für die ganze Site und hat kein Unternehmen. Die Liste zeigt Titel, Transport, Basis-URL und Header-Name, nie das Geheimnis oder den Empfänger, und filtert nach Transport und Deaktiviert; der Verlauf eines Ziels zeigt ein geändertes Geheimnis oder einen geänderten Empfänger nur als Sternchen. Automatisierungsbote Manager legt die Ziele an und bearbeitet sie; Automatisierungsbote Prüfer, der System Manager und die Rolle Automatisierungsbote des handelnden Benutzers lesen sie; niemand löscht oder exportiert sie. Der Eintrag Lieferziele folgt in der Seitenleiste und in der Karte Setup des Arbeitsbereichs auf Bankbuchungen. Wird die App entfernt, verschwinden die Ziele mit ihren Geheimnissen und Empfängern.
 
 ## Regeln
 

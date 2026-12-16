@@ -1,9 +1,9 @@
-<!-- translated from docs/en/delivery.md sha256 89e975b316d850b760244dcb54ad050b663ba46f3d04c51714fb388d946711d2 -->
+<!-- translated from docs/en/delivery.md sha256 72ef3f42f6a589841c55fc284d2f810339c086cb0f2f1546c873505d94978528 -->
 # Paket Lieferung
 
 [English](../en/delivery.md)
 
-Das Paket Lieferung (`automatisierungsbote/packs/delivery/`) hat eine Aktion, `delivery.send_file` (Datei per HTTP senden): Sie sendet eine Datei eines Falls als Formular per HTTP an ein [Lieferziel](operation.md#lieferziele) und bucht nichts. Das Paket erklärt keinen eigenen Auslöser; eine Regel jedes Auslösers, dessen Fakten eine Datei (File) nennen, kann die Aktion verwenden. Was die Aktion ohne Frappe ist, steht in `sending.py`, das die Tests ohne Bench zu 100 % abdecken; was sie auf einer Site tut, in `delivery_site.py`.
+Das Paket Lieferung (`automatisierungsbote/packs/delivery/`) hat zwei Aktionen: `delivery.send_file` (Datei per HTTP senden) sendet eine Datei eines Falls als Formular per HTTP an ein [Lieferziel](operation.md#lieferziele), und `delivery.send_mail` (Datei per Mail senden) sendet eine als Anhang einer Mail ([Senden per Mail](#senden-per-mail)). Beide buchen nichts. Das Paket erklärt keinen eigenen Auslöser; eine Regel jedes Auslösers, dessen Fakten eine Datei (File) nennen, kann die Aktionen verwenden. Was die Aktionen ohne Frappe sind, steht in `sending.py` und `mailing.py`, die die Tests ohne Bench zu 100 % abdecken; was sie auf einer Site tun, in `delivery_site.py`.
 
 ## Die Aktion
 
@@ -38,3 +38,26 @@ Die Anfrage ist ein `multipart/form-data`-POST mit der Datei und den Formularfel
 Die ausgeführte Entscheidung nennt die gesendete Datei als das, was sie angelegt hat, und ihre Antwort als Kommentar: den HTTP-Status und, wo das Ziel eine zurückgibt, die ID, die es der Datei gegeben hat, als Rumpf seiner Antwort oder als dessen Feld `id`. Eine ID, die das Geheimnis enthält oder Teil davon ist, wird weggelassen. Die Entscheidung liest sich in den Worten des Sendens: „Gesendet: …“, im Schatten „Würde gesendet: …“ und „Es wurde nichts gesendet“.
 
 Eine Lieferung lässt sich hier nicht zurücknehmen: Rückgängig lehnt ab, die Entscheidung bleibt ausgeführt, und die Datei wird beim Ziel entfernt.
+
+## Senden per Mail
+
+Auch `delivery.send_mail` erklärt `posts=False` und `compared=False`. Ihre Parameter:
+
+| Parameter | Typ | Bedeutung |
+|---|---|---|
+| `target` | Verweis auf ein Lieferziel | ein Ziel mit dem Transport Mail: Sein E-Mail-Konto sendet, sein Empfänger empfängt |
+| `file_fact` | Text, eine Zeile | der Fakt des Auslösers, der die zu sendende Datei (File) nennt |
+| `source_fact` | Text, eine Zeile | der Fakt, der nennt, was geliefert wird, etwa die Rechnung, zu der eine Datei gehört; ohne ihn ist der Inhalt der Datei die Quelle |
+| `not_before` | Text, `JJJJ-MM-TT` | der erste Tag, an dem etwas gesendet wird; ohne einen lesbaren Tag ist der Vorschlag nie sicher |
+
+Die Vorschau nennt das Ziel, die Datei, die Quelle und den ersten Tag, nie den Empfänger, und die Prüfung `delivery.mail_complete` (Was wohin gemailt wird, ist bekannt) scheitert mit dem Ersten, was fehlt.
+
+Gesendet wird nur ein PDF oder ein TIFF, beurteilt nach dem Inhalt und nicht nach dem Namen, und immer unverändert; jede andere Datei wird abgelehnt, und nichts wird umgewandelt. Die Mail hat einen Empfänger und einen Anhang, dessen Name die Quelle trägt: den Namen des Dokuments oder die ersten 16 Stellen des SHA-256 der Datei.
+
+**Eine Quelle erreicht eine Adresse einmal.** Der Schlüssel einer Lieferung ist der SHA-256 aus Adresse und Quelle. Er folgt weder den gesendeten Bytes, sodass eine neu gedruckte Rechnung dieselbe Lieferung ist, noch der Regel oder dem Lieferziel, sodass eine andere Regel oder ein neu angelegtes Ziel nicht ein zweites Mal sendet. Bevor die Mail übergeben wird, wird eine Markierung mit diesem Schlüssel über eine eigene Datenbankverbindung geschrieben und sofort festgeschrieben; ihr Name ist der Primärschlüssel ihrer Tabelle, sodass von zwei Workern nur einer sendet. Die Markierung ist ein Kommentar (Comment), der auf den DocType der Lieferziele verweist und Zustand, Ziel, Datei, Quelle und Regel enthält, aber keine Adresse. Wird die App entfernt, verschwinden die Markierungen.
+
+- Der Server hat die Mail angenommen: Die Markierung sagt es, und die Entscheidung hält den Namen des Anhangs und die Message-ID fest.
+- Der Server hat sie abgelehnt, oder es kam keine Verbindung zustande: Nichts ist hinausgegangen, keine Markierung bleibt, und sie kann später gesendet werden.
+- Die Verbindung brach ab, nachdem die Mail übergeben war, oder der Worker starb: Sie kann angekommen sein. Die Markierung bleibt, und die Lieferung wird von da an mit dem Tag des Versuchs abgelehnt. Von selbst wird sie nie noch einmal gesendet.
+
+Die Mail geht direkt über die Verbindung des E-Mail-Kontos und nicht über die Warteschlange von Frappe, weil diese den Empfänger im Klartext speichert und eine Mail, die sie aus den Augen verloren hat, von selbst noch einmal sendet. Eine Meldung des Mailservers wird auf ihre Art und ihren Code gekürzt, weil ein Server die Adresse wiederholt, die er ablehnt.

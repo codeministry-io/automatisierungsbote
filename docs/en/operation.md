@@ -25,17 +25,20 @@ A manager makes one Automation Company Settings document per company:
 
 ## Delivery targets
 
-A delivery target (Automation Delivery Target, German Lieferziel) is an address with the header and the secret that are sent there. It is used by the action Send File via HTTP of the [delivery pack](delivery.md), which sends a file to it. A manager makes one document per target:
+A delivery target (Automation Delivery Target, German Lieferziel) is a place files are sent to: a base URL with the header and the secret that are sent there, or an outgoing email account with the one address it sends to. It is used by the actions Send File via HTTP and Send File by Mail of the [delivery pack](delivery.md). A manager makes one document per target:
 
 | Field | Meaning |
 |---|---|
 | Title | the name rules show for the target |
+| Transport | HTTP or Mail; each shows and needs only its own fields |
 | Base URL | an http or https address with a host, and optionally a port and a path, such as `https://archive.example.com`; without a user name or password, a query or a fragment |
 | Disabled | takes the target out of use; a target is disabled rather than deleted, which nobody may |
 | Header Name | the header that carries the secret, such as `Authorization` |
 | Secret | the value of the header; Frappe keeps it encrypted, shows it masked and never sends it to the browser; a new value replaces it, a field left as it is keeps it |
+| Email Account | for Mail: the outgoing Email Account the attachment is sent from |
+| Recipient | for Mail: the one address it is sent to, kept like the secret, because an upload address lets anyone file documents |
 
-Saving refuses a base URL that is not such an address, a header name that is not the name of an HTTP header, a secret without a header name and a header name without a secret; the message does not repeat what was entered. Unlike the settings of a company, a delivery target holds for the whole site and has no company. The list shows the title, the base URL and the header name, never the secret, and filters by Disabled; the history of a target shows a changed secret only as asterisks. Automatisierungsbote Manager creates and edits the targets; Automatisierungsbote Reviewer, the System Manager and the role Automatisierungsbote of the acting user read them; nobody deletes or exports them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup of the workspace. Removing the app removes the targets with their secrets.
+Saving refuses a base URL that is not such an address, a header name that is not the name of an HTTP header, a secret without a header name and a header name without a secret, and for Mail a missing account, a recipient that is not one address, and fields of the other transport; the message does not repeat what was entered. Unlike the settings of a company, a delivery target holds for the whole site and has no company. The list shows the title, the transport, the base URL and the header name, never the secret or the recipient, and filters by Transport and Disabled; the history of a target shows a changed secret or recipient only as asterisks. Automatisierungsbote Manager creates and edits the targets; Automatisierungsbote Reviewer, the System Manager and the role Automatisierungsbote of the acting user read them; nobody deletes or exports them. The entry Delivery Targets follows Bank Postings in the sidebar and on the card Setup of the workspace. Removing the app removes the targets with their secrets and recipients.
 
 ## Rules
 

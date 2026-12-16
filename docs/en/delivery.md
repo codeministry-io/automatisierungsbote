@@ -2,7 +2,7 @@
 
 [Deutsch](../de/delivery.md)
 
-The delivery pack (`automatisierungsbote/packs/delivery/`) has one action, `delivery.send_file` (Send File via HTTP): it sends one file of a case as a form over HTTP to a [delivery target](operation.md#delivery-targets) and posts nothing in the books. The pack declares no trigger of its own; a rule of any trigger whose facts name a File may use the action. What the action is without Frappe is `sending.py`, covered to 100 % by the tests without a bench; what it does on a site is `delivery_site.py`.
+The delivery pack (`automatisierungsbote/packs/delivery/`) has two actions: `delivery.send_file` (Send File via HTTP) sends one file of a case as a form over HTTP to a [delivery target](operation.md#delivery-targets), and `delivery.send_mail` (Send File by Mail) sends one as the attachment of a mail ([Sending by mail](#sending-by-mail)). Both post nothing in the books. The pack declares no trigger of its own; a rule of any trigger whose facts name a File may use the actions. What the actions are without Frappe is `sending.py` and `mailing.py`, covered to 100 % by the tests without a bench; what they do on a site is `delivery_site.py`.
 
 ## The action
 
@@ -37,3 +37,26 @@ The request is a `multipart/form-data` POST with the file and the form fields, t
 The executed decision names the File it sent as what it created, and its answer as a comment: the HTTP status and, where the target returns one, the id it gave the file, as the body of its answer or as its field `id`. An id that holds the secret or is part of it is left out. The decision reads in the words of sending: "Sent: …", "Would be sent: …" in Shadow, and "nothing was sent".
 
 A delivery cannot be taken back here: Undo refuses, the decision stays executed, and the file is removed at the target.
+
+## Sending by mail
+
+`delivery.send_mail` declares `posts=False` and `compared=False` as well. Its parameters:
+
+| Parameter | Type | Meaning |
+|---|---|---|
+| `target` | link to Automation Delivery Target | a target of the transport Mail: its email account sends, its recipient receives |
+| `file_fact` | text, one line | the fact of the trigger that names the File to send |
+| `source_fact` | text, one line | the fact that names what is delivered, such as the invoice a file belongs to; without it the content of the file is the source |
+| `not_before` | text, `YYYY-MM-DD` | the first day on which anything is sent; without a day that reads, the proposal is never certain |
+
+The preview names the target, the File, the source and the first day, never the recipient, and the check `delivery.mail_complete` (What is mailed where is known) fails with the first thing that is missing.
+
+Only a PDF or a TIFF is sent, judged by the content and not by the name, and always unchanged; any other file is refused, and nothing is converted. The mail has one recipient and one attachment, whose name carries the source: the name of the document, or the first 16 digits of the SHA-256 of the file.
+
+**A source reaches an address once.** The key of a delivery is the SHA-256 of the address and the source. It follows neither the bytes that are sent, so that an invoice printed anew is the same delivery, nor the rule or the delivery target, so that another rule or a target made again does not send a second time. Before the mail is handed over, a mark with this key is written on a database connection of its own and committed at once; its name is the primary key of its table, so of two workers only one sends. The mark is a Comment that refers to the DocType of the delivery targets and holds the state, the target, the File, the source and the rule, but no address. Removing the app removes the marks.
+
+- The server took the mail: the mark says so, and the decision keeps the name of the attachment and the Message-ID.
+- The server refused it, or no connection was made: nothing left, no mark stays, and it can be sent later.
+- The connection broke after the mail was handed over, or the worker died: it may have arrived. The mark stays, and the delivery is refused from then on, with the day of the attempt. It is never sent again by itself.
+
+The mail goes straight over the connection of the email account and not through Frappe's queue, because the queue keeps the recipient in clear text and sends a mail again by itself that it lost sight of. A message of the mail server is reduced to its kind and its code, since a server repeats the address it refuses.

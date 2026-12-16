@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 479d14ad658ff3d46c1cd7322d2d118be5468370ee1d3fc5d30492d075987374 -->
+<!-- translated from docs/en/index.md sha256 a1cd2ae5f13b842eb6d4a66463adf4d17476666f4e03627cae7a6a2b5f511f33 -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
@@ -16,7 +16,7 @@ Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfäll
 - [Erste Schritte für die Buchhaltung](first-steps.md): von den Einstellungen und den Startregeln über den Schatten und den Vergleich bis zur automatischen Buchung und ihrem Rückgängigmachen.
 - [Paket Buchhaltung](accounting.md): die Entscheidungen über Bankdaten und ihre Grundcodes, was das Paket auf einer Site liest, seine Einstellungen, die Belege, die seine Aktionen buchen und rückgängig machen, den Schattenvergleich und die Startregeln.
 - [Paket Belege](documents.md): der Eingang von Dateien im Eingangsordner, wie Dateien, die zusammen ankommen, ein Bündel sind, zu welchem Unternehmen und Tag eine Datei gehört, das Hochladen von der Liste der Eingangsrechnungen und was mit einer Datei geschieht.
-- [Paket Lieferung](delivery.md): die Aktion, die eine Datei eines Falls per HTTP an ein Lieferziel sendet, was sie vorher prüft, wie sie wiederholt und was die Entscheidung von der Antwort festhält.
+- [Paket Lieferung](delivery.md): die Aktionen, die eine Datei eines Falls per HTTP oder per Mail an ein Lieferziel senden, was sie vorher prüfen, wann sie noch einmal senden und wann nie, und was die Entscheidung festhält.
 - [Auswertungen](reports.md): die automatischen Buchungen je Monat und ihre Liste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt, mit der Bedeutung jeder Zahl und dem, was ein Unternehmen zur Dokumentation seines Verfahrens ablegt.
 - [Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md): wie das Abgleichwerkzeug von Bankbote diese App findet, ihre Vorschläge zeigt, bestätigt und ablehnt, festhält, was ein Mensch von Hand gebucht hat, und daraus eine Regel macht; Schnittstellenversion 1 mit jedem Argument, Ergebnis, Grundcode und Recht.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen gleich gehalten werden und wie eine Änderung nach `main` kommt.
