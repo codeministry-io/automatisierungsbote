@@ -89,6 +89,93 @@ class TargetTest(TestCase):
 		self.assertEqual(target_problem("", "", has_secret=True), "secret_without_header")
 
 
+ACCOUNT = "Outgoing"
+ADDRESS = "inbox@example.com"
+
+
+class MailTargetTest(TestCase):
+	"""A target of the transport Mail sends a file as an attachment from an outgoing email account to the address in
+	its field Recipient, which Frappe keeps encrypted like the secret: it names no base URL, header or secret."""
+
+	def test_a_mail_target_with_an_account_and_a_recipient_is_complete(self):
+		self.assertIsNone(
+			target_problem(
+				"", "", False, transport="Mail", email_account=ACCOUNT, recipient=ADDRESS, has_recipient=True
+			)
+		)
+
+	def test_a_stored_recipient_is_not_read_back_to_check_it(self):
+		"""On a later save the desk hands over the mask of the stored value, not the address."""
+		self.assertIsNone(
+			target_problem(
+				"", "", False, transport="Mail", email_account=ACCOUNT, recipient=None, has_recipient=True
+			)
+		)
+
+	def test_a_mail_target_needs_its_account_and_its_recipient(self):
+		self.assertEqual(
+			target_problem(
+				"", "", False, transport="Mail", email_account="", recipient=ADDRESS, has_recipient=True
+			),
+			"email_account_missing",
+		)
+		self.assertEqual(
+			target_problem(
+				"", "", False, transport="Mail", email_account=ACCOUNT, recipient=None, has_recipient=False
+			),
+			"recipient_missing",
+		)
+
+	def test_a_recipient_is_one_mail_address(self):
+		for recipient in (
+			"inbox",
+			"inbox@",
+			"@example.com",
+			"a b@example.com",
+			"a@example.com, b@example.com",
+			"Inbox <inbox@example.com>",
+			"inbox@example",
+			"inbox@@example.com",
+		):
+			with self.subTest(recipient=recipient):
+				self.assertEqual(
+					target_problem(
+						"",
+						"",
+						False,
+						transport="Mail",
+						email_account=ACCOUNT,
+						recipient=recipient,
+						has_recipient=True,
+					),
+					"recipient_invalid",
+				)
+
+	def test_a_mail_target_names_no_base_url_header_or_secret(self):
+		for base_url, header, secret in ((BASE, "", False), ("", HEADER, False), ("", "", True)):
+			with self.subTest(base_url=base_url, header=header, secret=secret):
+				self.assertEqual(
+					target_problem(
+						base_url,
+						header,
+						secret,
+						transport="Mail",
+						email_account=ACCOUNT,
+						recipient=ADDRESS,
+						has_recipient=True,
+					),
+					"mail_with_http",
+				)
+
+	def test_an_http_target_names_no_account_or_recipient(self):
+		self.assertEqual(target_problem(BASE, "", False, email_account=ACCOUNT), "http_with_mail")
+		self.assertEqual(target_problem(BASE, "", False, has_recipient=True), "http_with_mail")
+
+	def test_the_transport_is_http_or_mail(self):
+		self.assertEqual(target_problem(BASE, "", False, transport="FTP"), "transport_invalid")
+		self.assertIsNone(target_problem(BASE, "", False, transport="HTTP"))
+
+
 class MessagesTest(TestCase):
 	def test_every_problem_has_its_message_and_none_repeats_what_was_entered(self):
 		"""A base URL or a header name may hold a secret typed into the wrong field, so no message shows it back."""
