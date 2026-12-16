@@ -1436,16 +1436,17 @@ def _open_query(registry: Registry, company: str, *, recent: bool):
 	return query.where(young if recent else young.negate())
 
 
-def _released_names(company: str) -> list[str]:
-	"""The released rule versions of a company."""
-	return frappe.get_all(
-		RULE, {"company": company, "docstatus": 1, "state": STATES[RuleState.RELEASED]}, pluck="name"
+def _released_versions(company: str) -> dict[str, str]:
+	"""The released version of each rule of a company, by the key of the rule."""
+	found = frappe.get_all(
+		RULE, {"company": company, "docstatus": 1, "state": STATES[RuleState.RELEASED]}, ["rule_key", "name"]
 	)
+	return {row.rule_key: row.name for row in found}
 
 
 def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
-	"""Schedules the next evaluation of the decisions a check called final for a rule version that is released no more,
-	at most `limit`, the oldest first; returns how many. What was final for one version, such as a document older than
+	"""Schedules the next evaluation of the decisions a check called final for a version of a rule that another version
+	of the same rule has replaced, at most `limit`, the oldest first; returns how many. What was final for one version, such as a document older than
 	the day it names, need not be for the next. They go through the job and not through the second look, so that many of
 	them keep no other case waiting, and each once, because the new decision names the new version."""
 	final = registry.final_reasons()
@@ -1454,13 +1455,14 @@ def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) ->
 	decision = frappe.qb.DocType(DECISION)
 	frappe.db.savepoint(SWEEP)
 	try:
-		if not _company_in_scope(company):
-			rows = []
-		else:
+		released = _released_versions(company) if _company_in_scope(company) else {}
+		rows = []
+		if released:
 			query, first = _unhandled_query(company)
 			rows = (
 				query.where(decision.name.isin(_failed_with(final)))
-				.where(decision.rule.notin(_released_names(company) or [""]))
+				.where(decision.rule_key.isin(sorted(released)))
+				.where(decision.rule.notin(sorted(released.values())))
 				.where(first.creation > _cutoff())
 				.select(*(decision[field] for field in OPEN_FIELDS))
 				.orderby(decision.creation)
