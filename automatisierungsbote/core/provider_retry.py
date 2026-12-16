@@ -1,5 +1,5 @@
-"""A model provider that cannot be reached for a while, pure: which failures of a model step pass by themselves, the
-attempt a case is at, when it is due again, and the reason its decision names while it waits and once the attempts
+"""A model provider, or what an action needs, that cannot be reached for a while, pure: which failures pass by
+themselves, the attempt a case is at, when it is due again, and the reason its decision names while it waits and once the attempts
 are spent.
 
 A failure passes by itself when the provider could not be reached, was busy or rate limited, or did not answer in
@@ -7,7 +7,10 @@ time (`TRANSIENT`); a refusal of the request, an answer that is no answer and ev
 to a person as before. A case whose model step failed so waits (`WAITING`, with its attempt and when it is tried
 again) and the sweep evaluates it again once it is due, after a wait that doubles from 15 minutes; after `ATTEMPTS`
 attempts it waits no more and is held for a person (`EXHAUSTED`). The first attempt and the five that follow it end
-about eight hours after the first, within the day after which the engine takes up a failed evaluation again."""
+about eight hours after the first, within the day after which the engine takes up a failed evaluation again.
+
+An action that did not begin because what it needs could not be reached (`refusal.ActionUnavailable`) waits the same
+way with reasons of its own (`ACTION_WAITING`, `ACTION_EXHAUSTED`)."""
 
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta
@@ -18,6 +21,10 @@ TRANSIENT = frozenset({"model_provider_unavailable", "model_timeout"})
 """The reasons of a model step that may pass by themselves."""
 WAITING = "model_provider_waiting"
 EXHAUSTED = "model_provider_exhausted"
+ACTION_WAITING = "execution_waiting"
+ACTION_EXHAUSTED = "execution_exhausted"
+HELD = frozenset({ACTION_WAITING, ACTION_EXHAUSTED})
+"""The reasons by which a proposal waits for this retry or for a person, and not for the second look of the sweep."""
 BACKOFF_MINUTES = (15, 30, 60, 120, 240)
 """The wait after each attempt but the last, in minutes."""
 ATTEMPTS = len(BACKOFF_MINUTES) + 1
@@ -29,12 +36,12 @@ def transient(reasons: Iterable[Reason]) -> Reason | None:
 	return next((reason for reason in reasons if reason.code in TRANSIENT), None)
 
 
-def attempt_of(earlier: Sequence[Sequence[str]]) -> int:
+def attempt_of(earlier: Sequence[Sequence[str]], waiting: str = WAITING) -> int:
 	"""The attempt an evaluation is, from the reason codes of the earlier decisions about the document, the latest
-	first: one more than those that waited for the provider one after the other."""
+	first: one more than those that waited (`waiting`) one after the other."""
 	count = 0
 	for codes in earlier:
-		if WAITING not in codes:
+		if waiting not in codes:
 			break
 		count += 1
 	return count + 1
@@ -57,3 +64,14 @@ def verdict(reasons: Iterable[Reason], attempt: int, at: datetime) -> Reason | N
 	if again is None:
 		return Reason(EXHAUSTED, f"{attempt} attempts, the last at {at.strftime(MOMENT)} ({failed.code})")
 	return Reason(WAITING, f"attempt {attempt} of {ATTEMPTS}, next at {again.strftime(MOMENT)}")
+
+
+def action_verdict(attempt: int, at: datetime, said: str) -> Reason:
+	"""The reason of a decision made at `at` whose action did not begin, with what it said: it waits, or it waits no
+	more after the last attempt."""
+	again = due(attempt, at)
+	if again is None:
+		return Reason(ACTION_EXHAUSTED, f"{attempt} attempts, the last at {at.strftime(MOMENT)}: {said}")
+	return Reason(
+		ACTION_WAITING, f"attempt {attempt} of {ATTEMPTS}, next at {again.strftime(MOMENT)}: {said}"
+	)

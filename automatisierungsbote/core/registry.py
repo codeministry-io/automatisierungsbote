@@ -282,7 +282,10 @@ class Trigger:
 
 	`pending(values)`, when given with the fields it reads (`pending_fields`), says from those fields of a document
 	whether it still waits for a person, such as a bank row that nothing has reconciled yet: a proposal about a
-	document that no longer waits is not open. Without it a document waits as long as its proposal is open."""
+	document that no longer waits is not open. Without it a document waits as long as its proposal is open.
+
+	`only_with_rule=True` makes a document a case only while a released rule of its company on the trigger is not off,
+	for a trigger whose documents are of no interest otherwise, such as every invoice a company sends."""
 
 	name: str
 	document_type: str
@@ -298,6 +301,7 @@ class Trigger:
 	date_of: Callable[[Any], Any] | None = None
 	missed: Callable[[str, Any], Any] | None = None
 	reroute: Callable[[Facts], str | None] | None = None
+	only_with_rule: bool = False
 
 	def company_in(self, document: Any) -> Any:
 		"""The company of a document: computed, or read from the field the trigger names."""
@@ -318,6 +322,8 @@ class Trigger:
 		if not is_name(self.event):
 			raise InvalidEntry(f"the event {self.event!r} of the trigger {self.name!r} is not a valid name")
 		_check_callable(Kind.TRIGGER, self.name, "filter", self.applies)
+		if not isinstance(self.only_with_rule, bool):
+			raise InvalidEntry(f"the trigger {self.name!r} does not say whether it needs a rule")
 		for label in ("company_field", "date_field"):
 			value = getattr(self, label)
 			if not isinstance(value, str) or FIELD.fullmatch(value) is None:
@@ -485,7 +491,12 @@ class Parameter:
 	A text may instead take its placeholders from the facts of the trigger of its rule (`trigger_facts`), which are
 	known only with the rule, or name one such fact whose values are names of documents of a type
 	(`fact_document_type`), such as the File a case holds; saving a rule checks both against the facts its trigger
-	declares (`records.parameters.fact_problems`)."""
+	declares (`records.parameters.fact_problems`).
+
+	`rule_only=True` keeps the parameter to the rule: a person who changes a proposal cannot give it another value for
+	the one document, such as where something is sent. `untested=True`, for a parameter that names a fact, refuses a
+	rule whose conditions test that fact: a document whose fact is not known yet would then match no rule and be
+	nowhere, where it should be a proposal that says what is missing."""
 
 	key: str
 	type: ParameterType
@@ -497,8 +508,14 @@ class Parameter:
 	placeholder_help: tuple[tuple[str, str], ...] = ()
 	trigger_facts: bool = False
 	fact_document_type: str | None = None
+	rule_only: bool = False
+	untested: bool = False
 
 	def __post_init__(self) -> None:
+		if not isinstance(self.rule_only, bool) or not isinstance(self.untested, bool):
+			raise InvalidEntry(f"the parameter {self.key!r} does not say who may set or test it")
+		if self.untested and self.fact_document_type is None:
+			raise InvalidEntry(f"the parameter {self.key!r} keeps a fact from being tested but names none")
 		if not is_name(self.key) or self.key in RESERVED_PARAMETERS:
 			raise InvalidEntry(f"the parameter key {self.key!r} is not a valid name or is reserved")
 		try:
@@ -636,7 +653,11 @@ class Action:
 	system. What it does is no booking that a person's work could agree with, so it is not compared either
 	(`compared=False`), and a rule with it may go from shadow to automatic without the hit-rate gate, which it could
 	never pass (`lifecycle.mode_transition`); every other condition of that change holds as for any rule. An action
-	posts unless it says otherwise."""
+	posts unless it says otherwise.
+
+	`fresh_facts=True` has the facts of the document asked once more right before the action is carried out, by the
+	engine or by a person, and refuses it when one of them changed (`fresh.py`); for an action that cannot be taken
+	back, such as one that sends something."""
 
 	name: str
 	build: Callable[[Facts, Parameters], Preview]
@@ -653,6 +674,7 @@ class Action:
 	suggest_parameters: Callable[[str, list[Mapping[str, object]]], Mapping[str, Any]] | None = None
 	draft: Draft | None = None
 	posts: bool = True
+	fresh_facts: bool = False
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.ACTION, self.name)
@@ -664,6 +686,10 @@ class Action:
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it is a fallback")
 		if not isinstance(self.posts, bool):
 			raise InvalidEntry(f"the action {self.name!r} says with True or False whether it posts")
+		if not isinstance(self.fresh_facts, bool):
+			raise InvalidEntry(
+				f"the action {self.name!r} says with True or False whether it needs fresh facts"
+			)
 		owner = f"the action {self.name!r}"
 		if isinstance(self.parameters, str) or not isinstance(self.parameters, Iterable):
 			raise InvalidEntry(f"the parameters of {owner} are not a list of parameters")
@@ -748,7 +774,12 @@ class Check:
 	automatic execution, and not whether the result is right. It applies in every mode like any other check, but in
 	the mode Shadow its failure does not lower the class of the decision, and the hit-rate gate counts a shadow
 	decision that failed only such checks (`outcome.py`). A person may confirm a proposal despite such a check, and
-	such a check may offer the person a `Remedy` with the confirmation."""
+	such a check may offer the person a `Remedy` with the confirmation.
+
+	The sweep looks at an open decision again because what failed may have passed meanwhile. A check may know better:
+	`final` names the reasons after which nothing changes by itself, such as a document that is too old, and `waits`
+	the reason whose detail is the day (YYYY-MM-DD) before which nothing changes. The sweep leaves a decision with the
+	first alone and takes up one with the second on its day; a person can evaluate either again at any time."""
 
 	name: str
 	evaluate: Callable[[Facts, Preview], CheckResult]
@@ -757,9 +788,14 @@ class Check:
 	explain: Callable[[str, str], Any] | None = None
 	confirmation_only: bool = False
 	remedy: Remedy | None = None
+	final: tuple[str, ...] = ()
+	waits: str | None = None
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.CHECK, self.name)
+		object.__setattr__(self, "final", _names(f"the check {self.name!r}", "final reasons", self.final))
+		if self.waits is not None and (not is_name(self.waits) or self.waits in self.final):
+			raise InvalidEntry(f"the check {self.name!r} waits for a reason that is no name or is final")
 		_check_callable(Kind.CHECK, self.name, "evaluate function", self.evaluate)
 		object.__setattr__(self, "actions", _names(f"the check {self.name!r}", "actions", self.actions))
 		if self.title is not None and (not isinstance(self.title, str) or not self.title.strip()):
@@ -1413,6 +1449,14 @@ class Registry:
 	def confirmation_checks(self) -> frozenset[str]:
 		"""The names of the checks that only decide whether a person must confirm (`Check.confirmation_only`)."""
 		return frozenset(check.name for check in self._declarations(Kind.CHECK) if check.confirmation_only)
+
+	def final_reasons(self) -> dict[str, tuple[str, ...]]:
+		"""The final reasons of each check that has any (`Check.final`)."""
+		return {check.name: check.final for check in self._declarations(Kind.CHECK) if check.final}
+
+	def waiting_reasons(self) -> dict[str, str]:
+		"""The reason by which each check that has one waits for a day (`Check.waits`)."""
+		return {check.name: check.waits for check in self._declarations(Kind.CHECK) if check.waits}
 
 	def problems(self) -> tuple[str, ...]:
 		"""What the declarations name but the registry lacks: a trigger of a fact provider or of a comparer, an action

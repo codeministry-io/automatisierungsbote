@@ -19,6 +19,7 @@ ADDRESS = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+")
 HTTP, MAIL = "HTTP", "Mail"
 TRANSPORTS = (HTTP, MAIL)
 PROBLEMS = (
+	"base_url_missing",
 	"base_url_invalid",
 	"base_url_scheme",
 	"base_url_host",
@@ -72,8 +73,7 @@ def target_problem(
 	has_recipient: bool = False,
 ) -> str | None:
 	"""Why a delivery target cannot be saved, or None when it can. A target of the transport HTTP: its base URL first,
-	then its header, which comes together with a secret or not at all; a missing base URL is left to the desk, which
-	refuses a required field that is empty with a message of its own. A target of the transport Mail: an outgoing
+	then its header, which comes together with a secret or not at all. A target of the transport Mail: an outgoing
 	account and one recipient address, and none of the fields of HTTP. `recipient` is the address as entered, or None
 	when the desk hands over the mask of a stored one, which is not read back to be checked again."""
 	if transport not in TRANSPORTS:
@@ -90,7 +90,7 @@ def target_problem(
 		return None
 	if email_account or has_recipient:
 		return "http_with_mail"
-	problem = base_url_problem(base_url) if base_url else None
+	problem = base_url_problem(base_url) if base_url else "base_url_missing"
 	if problem:
 		return problem
 	if header_name and not TOKEN.fullmatch(header_name):

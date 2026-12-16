@@ -162,7 +162,8 @@ def core_rule(doc) -> Rule:
 		)
 	declared = _declared(doc.action)
 	parameter_links.refuse(declared, rule.parameters, doc.company)
-	found = fact_problems(declared, rule.parameters, registry.facts(doc.rule_trigger))
+	tested = {row.fact for row in doc.conditions}
+	found = fact_problems(declared, rule.parameters, registry.facts(doc.rule_trigger), tested)
 	if found:
 		frappe.throw("<br>".join(escape_html(parameter_links.problem_text(declared, item)) for item in found))
 	return rule
@@ -576,6 +577,7 @@ def _parameter(item, company: str | None) -> dict:
 		"type": str(item.type),
 		"label": _(item.label),
 		"help": _(item.help) if item.help else "",
+		"rule_only": item.rule_only,
 		"placeholders": [f"{{{name}}}" for name in item.placeholders],
 		"placeholder_help": [
 			{"name": f"{{{name}}}", "label": _(said)} for name, said in item.placeholder_help

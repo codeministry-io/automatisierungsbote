@@ -37,6 +37,7 @@ The log of the engine holds one line per event with ids, classes, codes and coun
 the facts, the preview and the details of the reasons are in the decision and never in the log."""
 
 import json
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
@@ -52,6 +53,7 @@ from automatisierungsbote import (
 	access,
 	decisions,
 	flow_adapter,
+	fresh,
 	messages,
 	parameter_links,
 	rules,
@@ -85,6 +87,7 @@ from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
+from automatisierungsbote.core.refusal import ActionUnavailable
 from automatisierungsbote.core.registry import MAX_READINGS, Action, Kind, Registry, RegistryError, Trigger
 from automatisierungsbote.core.results import Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
@@ -135,6 +138,11 @@ document waits for usually arrives within the month after it: the other leg of a
 pays, the posting of a liability, the IBAN entered on a party, a period opened again at the closing of the month.
 Sixty days cover that month and the closing after it; a decision still open then waits for a person, and the sweep
 does not evaluate it every quarter of an hour for ever."""
+SWEEP_SECONDS = 90
+"""For how long one sweep looks at open decisions again, over all companies: a look may wait for another system, and the
+job of the sweep is stopped after 300 seconds. A look that has begun is finished; the next sweep goes on after it."""
+CLOCK = time.monotonic
+"""The clock of that limit; a test replaces it."""
 RECHECK_CURSOR = "automatisierungsbote:recheck:{company}"
 """The cache key of where the second look of the sweep stopped in a company; losing it starts again from the
 oldest."""
@@ -239,7 +247,7 @@ def _schedule(doc, event: str) -> None:
 	if not triggers:
 		return
 	company, day = _scope_of(doc, triggers[0])
-	if not company:
+	if not company or not _wanted(triggers, company):
 		return
 	frappe.db.savepoint(HOOK)
 	try:
@@ -268,6 +276,26 @@ def _applying(registry: Registry, doc, events, *, check) -> tuple[Trigger, ...]:
 			if applies is True:
 				found.append(trigger)
 	return tuple(sorted(found, key=lambda trigger: trigger.name))
+
+
+def _wanted(triggers, company: str) -> tuple[Trigger, ...]:
+	"""The triggers of a document that make it a case in the company: each, but one whose documents are cases only with
+	a rule (`Trigger.only_with_rule`) while a released rule of the company on it is not off."""
+	return tuple(
+		trigger
+		for trigger in triggers
+		if not trigger.only_with_rule
+		or frappe.db.exists(
+			RULE,
+			{
+				"company": company,
+				"rule_trigger": trigger.name,
+				"docstatus": 1,
+				"state": STATES[RuleState.RELEASED],
+				"mode": ["!=", MODES[Mode.OFF]],
+			},
+		)
+	)
 
 
 def _scope_of(doc, trigger: Trigger) -> tuple[str | None, object]:
@@ -508,6 +536,10 @@ def _scope(
 	settings = (
 		frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True) if company else None
 	)
+	triggers = _wanted(triggers, company) if company else triggers
+	if not triggers:
+		log("not_a_case", subject=key, generation=generation)
+		return None
 	problem = scope_problem(settings, day)
 	if problem:
 		log("out_of_scope", subject=key, generation=generation, company=company, reason=problem)
@@ -938,14 +970,18 @@ def _execute(
 ) -> tuple[str, Decision]:
 	"""Executes the action of a certain decision as the acting user. An action that works on a draft makes its draft
 	here, or brings the one of the case up to date, and submits it. When it fails, the decision and everything the
-	action did are rolled back together and the decision is recorded again as a proposal with the error; nothing is
-	tried again."""
+	action did are rolled back together and the decision is recorded again as a proposal with the error. Nothing is
+	tried again but an action that did not begin because what it needs could not be reached
+	(`refusal.ActionUnavailable`), a few times with a growing wait. An action that cannot be taken back is not begun on
+	facts that changed meanwhile; that proposal is open to the second look."""
 	count = _message_count()
 	with _callbacks_kept() as drop_callbacks:
 		try:
 			action = registry.action(evaluated.action)
 			rule = frappe.db.get_value(DECISION, record, "rule")
 			parameter_links.refuse_execution(action.parameters, rule, company)
+			if action.fresh_facts:
+				_refuse_stale(registry, decision, rule)
 			if action.draft is None:
 				reference = action.execute(evaluated.preview)
 			else:
@@ -961,8 +997,31 @@ def _execute(
 			drop_callbacks()
 			_drop_messages(count)
 			_log("execution_failed", subject=key, generation=decision.generation, error=type(error).__name__)
-			failed = withheld(decision, Reason("execution_failed", _detail(error)))
+			failed = withheld(decision, _why_not(decision.subject, error))
 			return decisions.record(failed, company=company), failed
+
+
+class _Stale(Exception):
+	"""The facts of a decision changed before its action was carried out."""
+
+
+def _refuse_stale(registry: Registry, decision: Decision, rule: str) -> None:
+	trigger = frappe.db.get_value(RULE, rule, "rule_trigger")
+	subject = decision.subject
+	found = fresh.problem(registry, subject.document_type, subject.name, trigger, decision.facts)
+	if found:
+		raise _Stale(": ".join(part for part in found if part))
+
+
+def _why_not(subject: Subject, error: Exception) -> Reason:
+	"""The reason a decision records for an action that failed."""
+	if isinstance(error, _Stale):
+		return Reason("facts_changed", str(error))
+	if isinstance(error, ActionUnavailable):
+		earlier = _earlier_codes(subject.document_type, subject.name)
+		attempt = provider_retry.attempt_of(earlier, provider_retry.ACTION_WAITING)
+		return provider_retry.action_verdict(attempt, now_datetime(), _detail(error))
+	return Reason("execution_failed", _detail(error))
 
 
 def _submitted(record: str, reference: object, work: _Draft | None) -> None:
@@ -996,9 +1055,10 @@ def sweep() -> None:
 	except Exception as error:
 		_log("sweep_failed", error=type(error).__name__)
 		return
+	until = CLOCK() + SWEEP_SECONDS
 	for company in companies:
 		_sweep_company(registry, company)
-		_recheck_company(registry, company)
+		_recheck_company(registry, company, until=until, keep=_keep)
 		_evaluate_after_mode_change(registry, company)
 		_retry_provider(company)
 	try:
@@ -1007,6 +1067,13 @@ def sweep() -> None:
 		_settle_drafts(registry, COMPARISON_BATCH)
 	except Exception as error:
 		_log("sweep_failed", step="comparison", error=type(error).__name__)
+
+
+def _keep() -> None:
+	"""Commits what a second look came to, so that a sweep that is stopped keeps it: what a look sent has left, and its
+	decision must not be lost with the looks after it. A test rolls back what it did, so nothing is committed in one."""
+	if not frappe.in_test:
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- each case of the scheduled sweep stands for itself
 
 
 def _sweep_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> int:
@@ -1049,7 +1116,7 @@ def _missed(registry: Registry, company: str, limit: int) -> list[tuple[str, str
 		_log("acting_user_invalid", company=company)
 		return []
 	found = []
-	for trigger in _engine_triggers(registry):
+	for trigger in _wanted(_engine_triggers(registry), company):
 		query = _missed_query(trigger, company, settings.evaluate_from)
 		if query is None:
 			continue
@@ -1240,13 +1307,20 @@ PROVIDER_FIELDS = ("name", "subject_type", "subject", "generation", "creation")
 
 def _retry_provider(company: str, limit: int = SWEEP_BATCH, now=None) -> int:
 	"""Schedules the next evaluation of the cases of a company that wait for the model provider and are due
-	(`provider_retry.due`), at most `limit` of them, the oldest first; returns how many."""
-	moment = now or now_datetime()
+	(`provider_retry.due`), and those whose action did not begin because what it needs could not be reached, at most
+	`limit` of each, the oldest first; returns how many."""
+	return sum(
+		_retry_waiting(company, code, limit, now or now_datetime())
+		for code in (provider_retry.WAITING, provider_retry.ACTION_WAITING)
+	)
+
+
+def _retry_waiting(company: str, code: str, limit: int, moment) -> int:
 	decision = frappe.qb.DocType(DECISION)
 	frappe.db.savepoint(SWEEP)
 	try:
 		rows = (
-			_provider_query(company, provider_retry.WAITING)
+			_provider_query(company, code)
 			.select(*(decision[field] for field in PROVIDER_FIELDS))
 			.orderby(decision.creation)
 			.orderby(decision.name)
@@ -1255,7 +1329,7 @@ def _retry_provider(company: str, limit: int = SWEEP_BATCH, now=None) -> int:
 		)
 		found = []
 		for row in rows:
-			attempt = provider_retry.attempt_of(_earlier_codes(row.subject_type, row.subject)) - 1
+			attempt = provider_retry.attempt_of(_earlier_codes(row.subject_type, row.subject), code) - 1
 			again = provider_retry.due(attempt, row.creation)
 			if again is not None and again <= moment:
 				found.append(row)
@@ -1268,7 +1342,7 @@ def _retry_provider(company: str, limit: int = SWEEP_BATCH, now=None) -> int:
 	frappe.db.release_savepoint(SWEEP)
 	for row in found:
 		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
-	_log("provider_retried", company=company, count=len(found))
+	_log("provider_retried", company=company, code=code, count=len(found))
 	return len(found)
 
 
@@ -1317,28 +1391,68 @@ def _cutoff():
 	return add_to_date(now_datetime(), days=-RECHECK_DAYS)
 
 
-def _open_query(company: str, *, recent: bool):
+def _failed_with(codes: dict[str, tuple[str, ...]], condition=None):
+	"""The query of the decisions with a failed check that gave one of the reasons named for it."""
+	row = frappe.qb.DocType("Automation Decision Check")
+	named = Criterion.any(
+		(row.check_name == check) & row.reason_code.isin(list(reasons)) for check, reasons in codes.items()
+	)
+	query = (
+		frappe.qb.from_(row)
+		.select(row.parent)
+		.where(row.parenttype == DECISION)
+		.where(row.passed == 0)
+		.where(named)
+	)
+	return query if condition is None else query.where(condition(row))
+
+
+def _open_query(registry: Registry, company: str, *, recent: bool):
 	"""The query of the open decisions of a company without its select: those that wait (`_unhandled_query`) and are
-	not certain and without a model step; with `recent` those whose document was first evaluated within RECHECK_DAYS,
-	otherwise those first evaluated before."""
+	not certain, without a model step and not held for a retry of their action. Left out are those a check says nothing
+	changes for by itself (`Check.final`), whatever their age, and until its day one that waits for a day
+	(`Check.waits`). With `recent` those whose document was first evaluated, or whose day came, within RECHECK_DAYS;
+	otherwise the older ones."""
 	decision = frappe.qb.DocType(DECISION)
 	query, first = _unhandled_query(company)
 	query = query.where(decision.outcome != OUTCOMES[Outcome.CERTAIN]).where(
 		decision.prompt_template.isnull() | (decision.prompt_template == "")
 	)
-	return query.where(first.creation > _cutoff() if recent else first.creation <= _cutoff())
+	for code in sorted(provider_retry.HELD):
+		query = query.where(decision.reasons.not_like(f'%"code":"{code}"%'))
+	if final := registry.final_reasons():
+		query = query.where(decision.name.notin(_failed_with(final)))
+	young = first.creation > _cutoff()
+	if waits := {check: (code,) for check, code in registry.waiting_reasons().items()}:
+		today, oldest = str(getdate()), str(getdate(_cutoff()))
+		query = query.where(decision.name.notin(_failed_with(waits, lambda row: row.detail > today)))
+		young = young | decision.name.isin(_failed_with(waits, lambda row: row.detail > oldest))
+	return query.where(young if recent else young.negate())
+
+
+def _final_count(registry: Registry, company: str) -> int:
+	"""How many waiting decisions of a company a check says nothing changes for by itself, up to HEALTH_LIMIT."""
+	final = registry.final_reasons()
+	if not final:
+		return 0
+	decision = frappe.qb.DocType(DECISION)
+	query, _first = _unhandled_query(company)
+	found = query.where(decision.name.isin(_failed_with(final))).select(decision.name).limit(HEALTH_LIMIT)
+	return len(found.run(pluck=True))
 
 
 OPEN_FIELDS = ("name", "subject_type", "subject", "generation", "creation")
 
 
-def _open_decisions(company: str, limit: int) -> list:
+def _open_decisions(registry: Registry, company: str, limit: int) -> list:
 	"""At most `limit` open decisions of the company, oldest first after where the last look stopped and then from
 	the oldest again, so that each gets its turn over several sweeps."""
 	decision = frappe.qb.DocType(DECISION)
 
 	def page(after, size: int) -> list:
-		query = _open_query(company, recent=True).select(*(decision[field] for field in OPEN_FIELDS))
+		query = _open_query(registry, company, recent=True).select(
+			*(decision[field] for field in OPEN_FIELDS)
+		)
 		if after:
 			query = query.where(
 				(decision.creation > after[0])
@@ -1362,9 +1476,17 @@ def _remember(company: str, row) -> None:
 		frappe.cache.set_value(recheck_cursor(company), [str(row.creation), row.name])
 
 
-def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATCH) -> tuple[int, int]:
-	"""Evaluates again the open decisions of one company, at most `limit`; returns how many it looked at and how
-	many of them it recorded anew because the result changed. An error in one document leaves the others."""
+def _recheck_company(
+	registry: Registry,
+	company: str,
+	limit: int = RECHECK_BATCH,
+	*,
+	until: float | None = None,
+	keep: Callable[[], None] | None = None,
+) -> tuple[int, int]:
+	"""Evaluates again the open decisions of one company, at most `limit`, and begins none after `until` on CLOCK;
+	returns how many it looked at and how many of them it recorded anew because the result changed. `keep` is called
+	after each, so that it stands for itself. An error in one document leaves the others."""
 	frappe.db.savepoint(SWEEP)
 	try:
 		settings = frappe.db.get_value(SETTINGS, company, list(SETTINGS_FIELDS), as_dict=True)
@@ -1373,7 +1495,7 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 			count = _message_count()
 			try:
 				acting_user(company)
-				rows = _open_decisions(company, limit)
+				rows = _open_decisions(registry, company, limit)
 			except frappe.ValidationError:
 				_drop_messages(count)
 				_log("acting_user_invalid", company=company)
@@ -1384,7 +1506,12 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 		return 0, 0
 	frappe.db.release_savepoint(SWEEP)
 	looked = changed = 0
+	last = None
 	for row in rows:
+		if until is not None and CLOCK() >= until:
+			_log("recheck_stopped", company=company, count=looked)
+			break
+		last = row
 		before = frappe.session.user
 		frappe.db.savepoint(RECHECK)
 		try:
@@ -1398,8 +1525,11 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 		frappe.db.release_savepoint(RECHECK)
 		looked += result in (SAME, CHANGED)
 		changed += result == CHANGED
-	if rows:
-		_remember(company, rows[-1])
+		if keep is not None:
+			_remember(company, row)
+			keep()
+	if last is not None:
+		_remember(company, last)
 	_log("rechecked", company=company, count=looked)
 	return looked, changed
 
@@ -1939,7 +2069,7 @@ def run_sweep(company: str) -> dict:
 		frappe.throw(_(messages.NO_SETTINGS).format(company))
 	registry = site_registry.registry()
 	enqueued = _sweep_company(registry, company)
-	rechecked_count, changed = _recheck_company(registry, company)
+	rechecked_count, changed = _recheck_company(registry, company, until=CLOCK() + SWEEP_SECONDS, keep=_keep)
 	return {
 		"enqueued": enqueued,
 		"rechecked": rechecked_count,
@@ -1967,7 +2097,9 @@ def health(company: str | None = None) -> dict:
 	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
 	decisions of the last day that name a failure, also a step of a pack that raised, the evaluations of the last day
 	that failed outright, the open decisions the sweep no longer looks at because they are past the age limit, which
-	wait for a person, and the companies whose acting user may not read their accounts. For the manager."""
+	wait for a person, those a check says nothing changes for by itself (`final_by_check`), the proposals whose action
+	could not begin and is tried again or was given up, and the companies whose acting user may not read their accounts.
+	For the manager."""
 	access.only_managers()
 	registry = site_registry.registry()
 	companies = (
@@ -1980,12 +2112,15 @@ def health(company: str | None = None) -> dict:
 	decision = frappe.qb.DocType(DECISION)
 	for name in companies:
 		left_for_person += len(
-			_open_query(name, recent=False).select(decision.name).limit(HEALTH_LIMIT).run(pluck=True)
+			_open_query(registry, name, recent=False)
+			.select(decision.name)
+			.limit(HEALTH_LIMIT)
+			.run(pluck=True)
 		)
 		start = frappe.db.get_value(SETTINGS, name, "evaluate_from")
 		if not start:
 			continue
-		for trigger in _engine_triggers(registry):
+		for trigger in _wanted(_engine_triggers(registry), name):
 			query = _missed_query(trigger, name, start)
 			if query is not None:
 				table = frappe.qb.DocType(trigger.document_type)
@@ -2001,19 +2136,23 @@ def health(company: str | None = None) -> dict:
 		pluck="name",
 	)
 	errors = frappe.db.count("Error Log", {"method": ERROR_TITLE, "creation": [">", since]})
-	waiting = given_up = 0
-	for name in companies:
-		for code in (provider_retry.WAITING, provider_retry.EXHAUSTED):
-			count = len(_provider_query(name, code).select(decision.name).limit(HEALTH_LIMIT).run(pluck=True))
-			waiting += count if code == provider_retry.WAITING else 0
-			given_up += count if code == provider_retry.EXHAUSTED else 0
+	held = {
+		code: sum(
+			len(_provider_query(name, code).select(decision.name).limit(HEALTH_LIMIT).run(pluck=True))
+			for name in companies
+		)
+		for code in (provider_retry.WAITING, provider_retry.EXHAUSTED, *sorted(provider_retry.HELD))
+	}
 	return {
 		"unevaluated": unevaluated,
 		"failed": len(failed),
 		"accounts_unreadable": _accounts_unreadable(companies),
 		"errors": errors,
 		"left_for_person": left_for_person,
-		"waiting_for_provider": waiting,
-		"provider_given_up": given_up,
+		"final_by_check": sum(_final_count(registry, name) for name in companies),
+		"waiting_for_provider": held[provider_retry.WAITING],
+		"provider_given_up": held[provider_retry.EXHAUSTED],
+		"waiting_to_execute": held[provider_retry.ACTION_WAITING],
+		"execution_given_up": held[provider_retry.ACTION_EXHAUSTED],
 		"last_provider_error": _last_provider_error(companies),
 	}
