@@ -121,10 +121,13 @@ FIELDS = {
 	},
 	"Automation Delivery Target": {
 		"title": ("Data", None),
+		"transport": ("Select", "HTTP\nMail"),
 		"base_url": ("Data", None),
 		"disabled": ("Check", None),
 		"header_name": ("Data", None),
 		"secret": ("Password", None),
+		"email_account": ("Link", "Email Account"),
+		"recipient": ("Password", None),
 	},
 }
 
@@ -377,6 +380,7 @@ class DeliveryTargetDefinitionTest(TestCase):
 			document["field_order"],
 			[
 				"title",
+				"transport",
 				"base_url",
 				"column_break_general",
 				"disabled",
@@ -384,6 +388,10 @@ class DeliveryTargetDefinitionTest(TestCase):
 				"header_name",
 				"column_break_header",
 				"secret",
+				"mail_section",
+				"email_account",
+				"column_break_mail",
+				"recipient",
 			],
 		)
 		layout = {
@@ -397,8 +405,24 @@ class DeliveryTargetDefinitionTest(TestCase):
 				"column_break_general": ("Column Break", None),
 				"header_section": ("Section Break", "Header"),
 				"column_break_header": ("Column Break", None),
+				"mail_section": ("Section Break", "Mail"),
+				"column_break_mail": ("Column Break", None),
 			},
 		)
+
+	def test_each_transport_shows_and_requires_only_its_own_fields(self):
+		"""HTTP shows the base URL and the header, Mail the account and the recipient; each requires only its own."""
+		document = definition("Automation Delivery Target")
+		http, mail = "eval:doc.transport=='HTTP'", "eval:doc.transport=='Mail'"
+		shown = {field["fieldname"]: field.get("depends_on") for field in document["fields"]}
+		required = {field["fieldname"]: field.get("mandatory_depends_on") for field in document["fields"]}
+		self.assertEqual(
+			(shown["base_url"], shown["header_section"], shown["mail_section"]), (http, http, mail)
+		)
+		self.assertEqual(
+			(required["base_url"], required["email_account"], required["recipient"]), (http, mail, mail)
+		)
+		self.assertEqual(data_fields("Automation Delivery Target")["transport"]["default"], "HTTP")
 
 	def test_a_target_is_named_by_hash_and_shown_by_its_title_where_it_is_linked(self):
 		"""A new title keeps the name that a link to the target holds, and the link still reads as the title."""
@@ -409,30 +433,36 @@ class DeliveryTargetDefinitionTest(TestCase):
 		)
 		self.assertFalse(document.get("allow_rename"))
 
-	def test_the_secret_is_a_password_that_no_list_filter_or_search_shows(self):
+	def test_the_secret_and_the_recipient_are_passwords_that_no_list_filter_or_search_shows(self):
+		"""The recipient of a mail target is an upload address that lets anyone file documents, so it is kept like the
+		secret."""
 		document = definition("Automation Delivery Target")
-		secret = data_fields("Automation Delivery Target")["secret"]
-		self.assertEqual(secret["fieldtype"], "Password")
-		for key in ("in_list_view", "in_standard_filter", "in_global_search", "in_preview", "bold"):
-			with self.subTest(key=key):
-				self.assertFalse(secret.get(key))
-		self.assertNotIn("secret", str(document.get("search_fields") or ""))
-		self.assertNotIn("secret", (document["title_field"], document.get("sort_field")))
+		for name in ("secret", "recipient"):
+			field = data_fields("Automation Delivery Target")[name]
+			self.assertEqual(field["fieldtype"], "Password")
+			for key in ("in_list_view", "in_standard_filter", "in_global_search", "in_preview", "bold"):
+				with self.subTest(field=name, key=key):
+					self.assertFalse(field.get(key))
+			self.assertNotIn(name, str(document.get("search_fields") or ""))
+			self.assertNotIn(name, (document["title_field"], document.get("sort_field")))
 
-	def test_the_list_shows_title_base_url_and_header_name_and_filters_by_disabled(self):
+	def test_the_list_shows_title_transport_base_url_and_header_name_and_filters_by_transport_and_disabled(
+		self,
+	):
 		fields = definition("Automation Delivery Target")["fields"]
 		self.assertEqual(
 			[field["fieldname"] for field in fields if field.get("in_list_view")],
-			["title", "base_url", "header_name"],
+			["title", "transport", "base_url", "header_name"],
 		)
 		self.assertEqual(
-			[field["fieldname"] for field in fields if field.get("in_standard_filter")], ["disabled"]
+			[field["fieldname"] for field in fields if field.get("in_standard_filter")],
+			["transport", "disabled"],
 		)
 
-	def test_title_and_base_url_are_required_and_a_new_target_is_not_disabled(self):
+	def test_title_and_transport_are_required_and_a_new_target_is_not_disabled(self):
 		fields = data_fields("Automation Delivery Target")
 		self.assertEqual(
-			sorted(name for name, field in fields.items() if field.get("reqd")), ["base_url", "title"]
+			sorted(name for name, field in fields.items() if field.get("reqd")), ["title", "transport"]
 		)
 		self.assertEqual((fields["disabled"]["default"], fields["disabled"]["label"]), ("0", "Disabled"))
 
