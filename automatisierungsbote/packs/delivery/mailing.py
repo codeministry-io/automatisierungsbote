@@ -2,8 +2,8 @@
 day before which nothing leaves, the one document an archive holds of a file and whether it is due, the message, and
 what an error of the mail server says about whether the message may have arrived.
 
-Only a PDF and a TIFF are sent, as they are and never converted here. A delivery is recognised by its source and its
-target: the source is the SHA-256 of the original of a file, or the name of the document a file belongs to, and never
+Only a PDF and a TIFF are sent, as they are and never converted here. A delivery is recognised by its source and the
+address it goes to: the source is the SHA-256 of the original of a file, or the name of the document a file belongs to, and never
 the bytes that are sent, so that a file an archive makes anew is still the same delivery. Whatever does not read for
 certain lets nothing leave."""
 
@@ -58,9 +58,11 @@ def source_of(content: bytes) -> str:
 	return hashlib.sha256(content).hexdigest()
 
 
-def delivery_key(target: str, source: str) -> str:
-	"""What a delivery is recognised by, so that one source reaches one target at most once."""
-	return hashlib.sha256(json.dumps([target, source]).encode()).hexdigest()
+def delivery_key(address: str, source: str) -> str:
+	"""What a delivery is recognised by, so that one source reaches one address at most once. It follows the address and
+	not the delivery target that holds it: a target that is deleted and made again would otherwise see every source as
+	new. Capitals and spaces around an address make no other one."""
+	return hashlib.sha256(json.dumps([address.strip().lower(), source]).encode()).hexdigest()
 
 
 def attachment_name(source: str, kind: Kind) -> str:
