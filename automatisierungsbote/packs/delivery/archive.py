@@ -20,8 +20,6 @@ from automatisierungsbote.packs.delivery import sending
 
 CHECK = "delivery.archived"
 CHECK_TITLE = "The archive holds the file, and it is due"
-DIGEST_FACT = "delivery_digest"
-"""The fact that holds the SHA-256 of the file (`outgoing`)."""
 FIELD = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-]*")
 PLACE = "{id}"
 ANSWERED = 200
@@ -36,44 +34,55 @@ PARAMETERS = (
 		"The archive that is asked whether the file is due: a target of the transport HTTP with its header and secret; "
 		"nothing is asked without one.",
 		document_type=sending.TARGET,
+		rule_only=True,
 	),
 	Parameter(
 		"archive_path",
 		ParameterType.TEXT,
 		"Path of the search",
 		"Where the archive searches, below its base URL, such as api/documents/.",
+		rule_only=True,
 	),
 	Parameter(
 		"archive_field",
 		ParameterType.TEXT,
 		"Field of the search",
 		"The name under which the SHA-256 of the file is asked for.",
+		rule_only=True,
 	),
 	Parameter(
 		"archive_file",
 		ParameterType.TEXT,
 		"Path of the file",
 		"Where the archive hands out its PDF of a picture, with {id} for the document, such as api/documents/{id}/download/.",
+		rule_only=True,
 	),
 	Parameter(
 		"archive_since",
 		ParameterType.TEXT,
 		"Taken in since",
 		"The moment from which on what the archive took in is sent, with its time zone, such as 2030-01-01T08:00:00+01:00.",
+		rule_only=True,
 	),
 	Parameter(
 		"archive_left_out",
 		ParameterType.LINES,
 		"Never sent",
 		"The SHA-256 of each file that is never sent, one per line.",
+		rule_only=True,
 	),
 	Parameter(
 		"archive_taken_in",
 		ParameterType.LINES,
 		"Sent although older",
 		"The SHA-256 of each file that is sent although the archive took it in before, one per line.",
+		rule_only=True,
 	),
 )
+
+FINAL = ("archive_not_due", "archive_left_out")
+"""The reasons after which nothing changes by itself: a person who wants such a file sent names it in the rule and has the
+case evaluated again."""
 
 PROBLEMS = {
 	"archive_path_invalid": "The path of the search {detail} does not stay below the base URL of the archive.",
@@ -81,7 +90,6 @@ PROBLEMS = {
 	"archive_file_invalid": "The path of the file {detail} does not stay below the base URL of the archive or lacks the document.",
 	"archive_since_invalid": "The rule names no moment with a time zone since which the archive took in what is sent: {detail}",
 	"archive_list_invalid": "The list {detail} holds a line that is no SHA-256.",
-	"digest_unknown": "The SHA-256 of the file is not known, so the archive cannot be asked.",
 }
 SENTENCES = {
 	"archive_not_used": "The rule asks no archive.",
@@ -89,7 +97,9 @@ SENTENCES = {
 	"archive_not_due": "The archive took the file in on {detail}, before the moment the rule names.",
 	"archive_left_out": "The rule leaves this file out.",
 	"archive_none": "The archive holds no document of this file.",
-	"archive_several": "The archive holds several documents of this file.",
+	"archive_several": "The archive holds several documents of this file, or it does not know the field of the search.",
+	"archive_other": "The archive answered with a document that does not carry the SHA-256 asked for; check the field of the search.",
+	"archive_no_pdf": "The archive has no PDF of this picture ({detail}).",
 	"archive_unreadable": "The answer of the archive does not read.",
 	"archive_unreachable": "The archive does not answer. {detail} It is asked again by itself.",
 	"archive_refused": "The archive refused the question ({detail}); check its target and secret.",
@@ -112,10 +122,10 @@ def moment(value: object) -> datetime | None:
 
 
 def build(
-	facts: Mapping[str, object], parameters: Mapping[str, object]
+	digest: str | None, parameters: Mapping[str, object]
 ) -> tuple[dict[str, Any] | None, list[tuple[str, str]]]:
 	"""The question of a rule to its archive, or None when it names none, and the problems that keep it from being
-	asked."""
+	asked. `digest` is the SHA-256 of the file; what is wrong without one the caller says."""
 	from automatisierungsbote.packs.delivery import mailing
 
 	target = parameters.get("archive")
@@ -143,9 +153,6 @@ def build(
 			)
 		except TypeError, ValueError:
 			problems.append(("archive_list_invalid", key))
-	digest = facts.get(DIGEST_FACT)
-	if not isinstance(digest, str) or not digest:
-		problems.append(("digest_unknown", ""))
 	return {
 		"target": target,
 		"path": path,
@@ -156,6 +163,11 @@ def build(
 		"taken_in": lists.get("archive_taken_in", []),
 		"digest": digest,
 	}, problems
+
+
+def hands_out(parameters: Mapping[str, object]) -> bool:
+	"""Whether a rule names an archive that hands out a PDF of a picture."""
+	return bool(parameters.get("archive") and parameters.get("archive_file"))
 
 
 def _file_path(template: object, document: str) -> str | None:
@@ -174,9 +186,9 @@ def _result(code: str, detail: str = "") -> CheckResult:
 	return CheckResult(CHECK, code in ("archive_due", "archive_not_used"), Reason(code, detail))
 
 
-def refusal(code: str) -> CheckResult:
-	"""The result of a check that asks nothing."""
-	return _result(code)
+def refusal(code: str, detail: str = "") -> CheckResult:
+	"""The result of a check for a reason that is no answer of the archive."""
+	return _result(code, detail)
 
 
 def judge(question: Mapping[str, Any], payload: object) -> CheckResult:
@@ -187,7 +199,7 @@ def judge(question: Mapping[str, Any], payload: object) -> CheckResult:
 	if digest in question["left_out"]:
 		return _result("archive_left_out")
 	try:
-		found = mailing.found_in(payload)
+		found = mailing.found_in(payload, digest)
 	except mailing.NotFound as error:
 		return _result(f"archive_{error.code}")
 	since = moment(question["since"])

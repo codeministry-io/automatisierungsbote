@@ -16,13 +16,16 @@ it and the other finds it. It refers to the DocType of the targets and not to on
 comments of a document with it. A mark that a crash leaves behind is never sent again by itself."""
 
 import json
+import smtplib
+import ssl
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from functools import partial
 from typing import Any
 
-from automatisierungsbote.core.results import CheckResult
+from automatisierungsbote.core.refusal import ActionRefused, ActionUnavailable
+from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.packs.delivery import archive, mailing, outgoing, sending
 from automatisierungsbote.records.delivery import HTTP, MAIL
 
@@ -35,8 +38,23 @@ MAX_BODY = 4096
 """The most of an answer's body that is read for the note."""
 
 
-class Refused(Exception):
+MAX_ANSWER, MAX_VERSION = 8 * 1024 * 1024, 25 * 1024 * 1024
+"""The most an archive's answer to a search and a PDF it hands out may hold, in bytes; more is taken as no answer."""
+ASK_SECONDS = 20
+"""How long an answer of an archive may take in all, however slowly it arrives."""
+SILENT = 2
+"""After how many questions without an answer an archive is not asked again in the same job."""
+MAIL_SECONDS = 30
+"""How long the mail server is waited for at each step."""
+CLOCK = time.monotonic
+
+
+class Refused(ActionRefused):
 	"""A delivery that is not done or cannot be taken back, in words a person acts on."""
+
+
+class Unavailable(Refused, ActionUnavailable):
+	"""A delivery that did not begin because the mail server could not be reached."""
 
 
 def sent_before(rule_key: str, file: str) -> bool:
@@ -257,34 +275,97 @@ def _content(file: Any) -> bytes:
 
 
 def key_of(preview: Mapping[str, Any]) -> str | None:
-	"""The key of the delivery a preview describes, or None when it names no source, file or recipient any more."""
-	import frappe
-
+	"""The key of the delivery a preview describes, or None when it names no source or its target no recipient."""
 	plain = sending.thaw(preview)
-	if plain.get("action") != mailing.SEND_MAIL or not plain.get("target") or not plain.get("file"):
+	source = plain.get("source") or plain.get("digest")
+	if plain.get("action") != mailing.SEND_MAIL or not plain.get("target") or not source:
 		return None
-	source = plain.get("source")
-	if not source:
-		if not frappe.db.exists(sending.FILE, plain["file"]):
-			return None
-		source = mailing.source_of(_content(frappe.get_doc(sending.FILE, plain["file"])))
 	try:
 		return mailing.delivery_key(_recipient(plain["target"]), source)
 	except Refused:
 		return None
 
 
-def _outgoing(target: Mapping[str, Any]) -> Any:
-	"""The email account of a target, enabled for outgoing mail."""
+def started(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""The check whether the first day of the rule has come, by the clock of the site."""
 	import frappe
 
-	name = target.get("email_account")
-	account = (
-		frappe.get_doc("Email Account", name) if name and frappe.db.exists("Email Account", name) else None
+	return mailing.started(sending.thaw(preview), frappe.utils.now_datetime().date())
+
+
+def _not_ready(plain: Mapping[str, Any]) -> tuple[str, tuple[str, ...]] | None:
+	"""Why the site cannot send what a preview describes now, as a code of `mailing.READY_PROBLEMS` with its details, or
+	None. It reads the target, its email account, the configuration of the site and the mark of the delivery."""
+	import frappe
+
+	name = plain.get("target")
+	target = frappe.db.get_value(
+		sending.TARGET, name, ["transport", "disabled", "email_account"], as_dict=True
 	)
-	if account is None or not account.enable_outgoing:
-		raise Refused(frappe._(mailing.ACCOUNT_UNUSABLE))
-	return account
+	if not target or target.disabled or target.transport != MAIL:
+		return "target_unusable", (str(name),)
+	account = target.email_account
+	if not account or not frappe.db.get_value("Email Account", account, "enable_outgoing"):
+		return "account_unusable", ()
+	if not any(frappe.db.get_value("Email Account", account, ["use_tls", "use_ssl_for_outgoing"])):
+		return "account_not_encrypted", ()
+	key = key_of(plain)
+	if key is None:
+		return "recipient_missing", ()
+	if frappe.are_emails_muted():
+		return "muted", ()
+	if frappe.conf.get(mailing.SITE_KEY) != frappe.local.site:
+		return "site_not_named", (mailing.SITE_KEY,)
+	# On a connection of its own: another worker commits its mark after the transaction of this case began.
+	with _own_connection() as own:
+		rows = own.sql("select content, modified from `tabComment` where name = %s", key)
+		own.rollback()
+	found = rows[0] if rows else None
+	mark = mailing.read_mark(found[0]) if found else None
+	if mark is None or mark["state"] == mailing.RELEASED:
+		return None
+	shown = str(plain.get("source") or str(plain.get("digest"))[: mailing.SHOWN])
+	at = frappe.utils.format_datetime(found[1])
+	return ("sent_before" if mark["state"] == mailing.SENT else "unsettled"), (shown, at)
+
+
+def ready(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""The check whether the site could send now, so that an obstacle shows in every mode and not only when sending
+	fails."""
+	found = _not_ready(sending.thaw(preview))
+	if found is None:
+		return CheckResult(mailing.READY, True, Reason("ready"))
+	code, details = found
+	return CheckResult(mailing.READY, False, Reason(code, details[-1] if details else ""))
+
+
+def _connect(target: str) -> tuple[Any, str]:
+	"""A session with the mail server of a target and the address of its email account. Frappe's own session does not
+	check the certificate of the server, so it is opened here, over SSL or STARTTLS with a certificate that is checked,
+	and with the login of the account."""
+	import frappe
+	from frappe.email.oauth import Oauth
+
+	account = frappe.get_doc("Email Account", frappe.db.get_value(sending.TARGET, target, "email_account"))
+	server = account.get_smtp_server()
+	context = ssl.create_default_context()
+	if server.use_ssl:
+		session = smtplib.SMTP_SSL(server.server, server.port, timeout=MAIL_SECONDS, context=context)
+	else:
+		session = smtplib.SMTP(server.server, server.port, timeout=MAIL_SECONDS)
+	try:
+		session.ehlo()
+		if not server.use_ssl:
+			session.starttls(context=context)
+			session.ehlo()
+		if server.use_oauth:
+			Oauth(session, server.email_account, server.login, server.access_token).connect()
+		elif server.password:
+			session.login(str(server.login or ""), str(server.password))
+	except BaseException:
+		session.close()
+		raise
+	return session, account.email_id
 
 
 def send_mail(preview: Mapping[str, Any]) -> dict[str, str]:
@@ -295,54 +376,68 @@ def send_mail(preview: Mapping[str, Any]) -> dict[str, str]:
 	import frappe
 
 	plain = sending.thaw(preview)
-	if plain.get("blockers") or not plain.get("file") or not plain.get("target") or not plain.get("rule_key"):
+	if (
+		plain.get("blockers")
+		or not plain.get("file")
+		or not plain.get("target")
+		or not plain.get("rule_key")
+		or not plain.get("digest")
+	):
 		raise Refused(frappe._(sending.INCOMPLETE))
 	if mailing.too_early(plain.get("not_before"), frappe.utils.now_datetime().date()):
 		raise Refused(frappe._(mailing.TOO_EARLY).format(plain.get("not_before")))
-	target = frappe.db.get_value(
-		sending.TARGET, plain["target"], ["transport", "disabled", "email_account"], as_dict=True
-	)
-	if not target or target.disabled or target.transport != MAIL:
-		raise Refused(frappe._(mailing.TARGET_UNUSABLE).format(plain["target"]))
-	recipient = _recipient(plain["target"])
-	account = _outgoing(target)
-	file = frappe.get_doc(sending.FILE, plain["file"])
-	content = _content(file)
-	source = plain.get("source") or mailing.source_of(content)
+	if found := _not_ready(plain):
+		raise Refused(frappe._(mailing.READY_PROBLEMS[found[0]]).format(*found[1]))
+	shown, content = _unchanged(plain)
+	source = plain.get("source") or plain["digest"]
 	kind = mailing.kind_of(content)
 	if kind is mailing.Kind.IMAGE and plain.get("archive"):
-		content = _version(plain["archive"], file.file_name or file.name)
+		content = _version(plain["archive"], shown)
 		kind = mailing.kind_of(content)
 	if not kind.sendable:
-		raise Refused(frappe._(mailing.KIND_REFUSED).format(file.file_name or file.name))
+		raise Refused(frappe._(mailing.KIND_REFUSED).format(shown))
+	recipient = _recipient(plain["target"])
 	key = mailing.delivery_key(recipient, source)
 	name = mailing.attachment_name(source, kind)
-	message_id = f"<{key}@{account.email_id.rpartition('@')[2]}>"
-	message = mailing.compose(
-		sender=account.email_id,
-		recipient=recipient,
-		name=name,
-		content=content,
-		kind=kind,
-		message_id=message_id,
-	)
 	mark_as = partial(
-		mailing.mark, target=plain["target"], file=file.name, source=source, rule_key=plain["rule_key"]
+		mailing.mark, target=plain["target"], file=plain["file"], source=source, rule_key=plain["rule_key"]
 	)
 	try:
-		session = account.get_smtp_server().session
+		session, sender = _connect(plain["target"])
 	except Exception as error:
-		raise Refused(frappe._(mailing.NOT_CONNECTED).format(mailing.error_name(error))) from None
+		raise Unavailable(frappe._(mailing.NOT_CONNECTED).format(mailing.error_name(error))) from None
+	message_id = f"<{key}@{sender.rpartition('@')[2]}>"
 	try:
-		_hand_over(session, account.email_id, recipient, message, key, mark_as, plain.get("source") or name)
+		message = mailing.compose(
+			sender=sender, recipient=recipient, name=name, content=content, kind=kind, message_id=message_id
+		)
+		_hand_over(session, sender, recipient, message, key, mark_as, plain.get("source") or name)
 	finally:
 		with suppress(Exception):
 			session.quit()
 	return {
 		"doctype": sending.FILE,
-		"name": file.name,
+		"name": plain["file"],
 		"note": frappe._(mailing.NOTE).format(name, message_id),
 	}
+
+
+def _unchanged(plain: Mapping[str, Any]) -> tuple[str, bytes]:
+	"""The name and the content of the file of a preview, read and locked now; refused when it is gone or holds
+	something else than the proposal was made for."""
+	import frappe
+
+	row = frappe.db.get_value(
+		sending.FILE, plain["file"], ["name", "file_name"], as_dict=True, for_update=True
+	)
+	shown = (row and row.file_name) or str(plain["file"])
+	try:
+		content = _content(frappe.get_doc(sending.FILE, row.name)) if row else None
+	except OSError, frappe.ValidationError, frappe.DoesNotExistError:
+		content = None
+	if content is None or mailing.source_of(content) != plain["digest"]:
+		raise Refused(frappe._(mailing.CHANGED).format(shown))
+	return shown, content
 
 
 class _Unanswered(Exception):
@@ -353,8 +448,33 @@ class _Unanswered(Exception):
 		self.result = result
 
 
-def _ask(question: Mapping[str, Any], path: str, params: Mapping[str, str] | None = None) -> bytes:
-	"""What an archive answers below its base URL; raises `_Unanswered` for everything but an answer of 200."""
+def _of_job() -> dict[str, Any]:
+	"""What this job learned of the archives: how often one did not answer, and the PDF files it handed out, so that the
+	check and the sending that follows it ask once."""
+	import frappe
+
+	found = getattr(frappe.local, "automatisierungsbote_archives", None)
+	if found is None:
+		found = frappe.local.automatisierungsbote_archives = {"silent": {}, "versions": {}}
+	return found
+
+
+def _body(response: Any, most: int) -> bytes | None:
+	"""The body of an answer, or None when it is larger than `most` or takes longer than ASK_SECONDS."""
+	until = CLOCK() + ASK_SECONDS
+	body = bytearray()
+	for part in response.iter_content(64 * 1024):
+		body += part
+		if len(body) > most or CLOCK() > until:
+			return None
+	return bytes(body)
+
+
+def _ask(
+	question: Mapping[str, Any], path: str, params: Mapping[str, str] | None = None, most: int = MAX_ANSWER
+) -> bytes:
+	"""What an archive answers below its base URL; raises `_Unanswered` for everything but an answer of 200. An archive
+	that left SILENT questions of the job without an answer is not asked again in it."""
 	import frappe
 	import requests
 	from frappe.utils.password import get_decrypted_password
@@ -368,22 +488,31 @@ def _ask(question: Mapping[str, Any], path: str, params: Mapping[str, str] | Non
 	if target and target.header_name:
 		secret = get_decrypted_password(sending.TARGET, name, "secret", raise_exception=False)
 		headers = {target.header_name: secret} if secret else None
-	if not target or target.disabled or target.transport != HTTP or url is None or headers is None:
+	if not target or target.disabled or (target.transport or HTTP) != HTTP or url is None or headers is None:
 		raise _Unanswered(archive.refusal("archive_target_unusable"))
+	silent = _of_job()["silent"]
+	if silent.get(name, 0) >= SILENT:
+		raise _Unanswered(archive.unanswered(None))
 	try:
-		response = requests.get(
+		with requests.get(
 			url,
 			params=params,
 			headers=headers,
 			allow_redirects=False,
 			timeout=(ASK_CONNECT, ASK_READ),
 			verify=True,
-		)
+			stream=True,
+		) as response:
+			status = response.status_code
+			body = _body(response, most) if status == archive.ANSWERED else b""
 	except requests.exceptions.RequestException:
+		silent[name] = silent.get(name, 0) + 1
 		raise _Unanswered(archive.unanswered(None)) from None
-	if response.status_code != archive.ANSWERED:
-		raise _Unanswered(archive.unanswered(response.status_code))
-	return bytes(response.content or b"")
+	if status != archive.ANSWERED:
+		raise _Unanswered(archive.unanswered(status))
+	if body is None:
+		raise _Unanswered(archive.refusal("archive_unreadable"))
+	return body
 
 
 def _search(question: Mapping[str, Any]) -> object:
@@ -396,8 +525,9 @@ def _search(question: Mapping[str, Any]) -> object:
 
 
 def archived(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""The check that asks the archive of a rule whether the file is due. It reads only, at the archive, each time the
-	case is evaluated, so an archive that does not answer is asked again with the next look at the open case."""
+	"""The check that asks the archive of a rule whether the file is due and, for a picture, whether it has a PDF of it.
+	It reads only, at the archive, each time the case is evaluated, so an archive that does not answer is asked again with
+	the next look at the open case."""
 	plain = sending.thaw(preview)
 	question = plain.get("archive")
 	if not question:
@@ -405,23 +535,37 @@ def archived(facts: Mapping[str, object], preview: Mapping[str, object]) -> Chec
 	if plain.get("blockers"):
 		return archive.refusal("archive_incomplete")
 	try:
-		return archive.judge(question, _search(question))
+		answer = _search(question)
+		result = archive.judge(question, answer)
+		if result.passed and plain.get("kind") == mailing.Kind.IMAGE:
+			_pdf(question, answer)
+		return result
 	except _Unanswered as error:
 		return error.result
 
 
+def _pdf(question: Mapping[str, Any], answer: object) -> bytes:
+	"""The PDF an archive made of the picture its answer names; raises `_Unanswered` when it hands out none."""
+	versions = _of_job()["versions"]
+	key = (question["target"], question["digest"])
+	if key not in versions:
+		path = archive.file_path(question, mailing.found_in(answer, question["digest"]).id)
+		content = _ask(question, path, most=MAX_VERSION) if path else b""
+		kind = mailing.kind_of(content)
+		if kind is not mailing.Kind.PDF:
+			raise _Unanswered(archive.refusal("archive_no_pdf", kind.value))
+		versions[key] = content
+	return versions[key]
+
+
 def _version(question: Mapping[str, Any], shown: str) -> bytes:
-	"""The PDF an archive made of a picture."""
+	"""The PDF an archive made of a picture, to be sent in its place."""
 	import frappe
 
 	try:
-		found = mailing.found_in(_search(question))
-		path = archive.file_path(question, found.id)
-		if path is not None:
-			return _ask(question, path)
-		why = "archive_file"
+		return _pdf(question, _search(question))
 	except mailing.NotFound as error:
-		why = error.code
+		why = f"archive_{error.code}"
 	except _Unanswered as error:
 		why = " ".join((error.result.reason.code, error.result.reason.detail)).strip()
 	raise Refused(frappe._(archive.NO_VERSION).format(shown, why))
@@ -454,30 +598,61 @@ def undo_mail(reference: Mapping[str, Any], reason: str) -> None:
 
 
 def ensure_folder() -> None:
-	"""The private folder of the outgoing documents, made when it is missing: an upload into a folder that does not exist
-	fails."""
+	"""The private folder of the outgoing documents and the one of those to clarify, made when they are missing: an
+	upload into a folder that does not exist fails."""
 	import frappe
 
-	if not frappe.db.exists(outgoing.FILE, outgoing.FOLDER):
-		frappe.get_doc(
-			{
-				"doctype": outgoing.FILE,
-				"file_name": outgoing.NAME,
-				"is_folder": 1,
-				"is_private": 1,
-				"folder": outgoing.HOME,
-			}
-		).insert(ignore_permissions=True)
+	for path in outgoing.FOLDERS:
+		if not frappe.db.exists(outgoing.FILE, path):
+			parent, _slash, name = path.rpartition("/")
+			frappe.get_doc(
+				{
+					"doctype": outgoing.FILE,
+					"file_name": name,
+					"is_folder": 1,
+					"is_private": 1,
+					"folder": parent,
+				}
+			).insert(ignore_permissions=True)
 
 
 def remove_folder() -> None:
-	"""Takes the folder away when nothing lies in it; the documents of a person stay."""
+	"""Takes the folders away when nothing lies in them; the documents of a person stay."""
 	import frappe
 
-	if frappe.db.exists(outgoing.FILE, outgoing.FOLDER) and not frappe.db.exists(
-		outgoing.FILE, {"folder": outgoing.FOLDER}
+	for path in reversed(outgoing.FOLDERS):
+		if frappe.db.exists(outgoing.FILE, path) and not frappe.db.exists(outgoing.FILE, {"folder": path}):
+			frappe.delete_doc(outgoing.FILE, path, ignore_permissions=True, force=True)
+
+
+def first_companies(names: Collection[str]) -> dict[str, str | None]:
+	"""What each of the files that has a decision was when it arrived, read from the first decision about it: the company
+	it was to be sent for, or None for a file that was to be booked. A file without a decision is left out. A person may
+	move a file afterwards; what it was stays."""
+	import frappe
+
+	found: dict[str, str | None] = {}
+	for row in frappe.get_all(
+		DECISION,
+		filters={"subject_type": outgoing.FILE, "subject": ["in", list(names) or [""]]},
+		fields=["subject", "company", "facts"],
+		order_by="generation asc",
 	):
-		frappe.delete_doc(outgoing.FILE, outgoing.FOLDER, ignore_permissions=True, force=True)
+		found.setdefault(row.subject, row.company if '"delivery_file":' in (row.facts or "") else None)
+	return found
+
+
+def applies(document: Any) -> bool:
+	"""Whether a File is a case of the folder: one to be sent since it arrived, wherever it lies now, and otherwise one
+	that lies there and was not to be booked before. While a file is inserted the folder alone says it, since this runs
+	for every file of the site."""
+	if not outgoing.is_loose(document):
+		return False
+	here = outgoing.applies(document)
+	if getattr(document, "flags", {}).get("in_insert"):
+		return here  # nothing was decided about a file that arrives now
+	known = first_companies([document.name])
+	return known[document.name] is not None if document.name in known else here
 
 
 def _companies() -> list[str]:
@@ -487,13 +662,51 @@ def _companies() -> list[str]:
 
 
 def company_of(document: Any) -> str | None:
-	"""The company of a file to deliver: that of the sub-folder it lies in, else the default company ERPNext gives the
-	person who placed it."""
+	"""The company of a file to deliver: the one it was first decided in; else that of the sub-folder it lies in, and for
+	a file in the folder itself the default company ERPNext gives the person who placed it. A sub-folder that names no
+	company names none, and no other is guessed."""
 	import erpnext
 
-	return outgoing.company_in(document.folder, _companies()) or erpnext.get_default_company(
-		document.get("owner") or None
-	)
+	known = first_companies([document.name]).get(document.name) if document.get("name") else None
+	if known:
+		return known
+	if document.folder != outgoing.FOLDER:
+		return outgoing.company_in(document.folder, _companies())
+	return erpnext.get_default_company(document.get("owner") or None)
+
+
+def on_file_inserted(document: Any, method: str | None = None) -> None:
+	"""The hook of the File's insert: a file placed to be sent that becomes no case says so. One without a company moves
+	to To Clarify with a comment; one of a company whose settings do not have it evaluated gets the comment. Never raises
+	into the request that inserted the file, except a deadlock."""
+	import frappe
+
+	from automatisierungsbote.records.settings import scope_problem
+
+	try:
+		if not outgoing.applies(document):
+			return
+		company = company_of(document)
+		if company is None:
+			document.db_set("folder", outgoing.CLARIFY, update_modified=False)
+			document.add_comment("Comment", frappe._(outgoing.COMPANY_UNKNOWN))
+			return
+		settings = frappe.db.get_value(
+			"Automation Company Settings",
+			company,
+			["evaluation_enabled", "evaluate_from"],
+			as_dict=True,
+		)
+		problem = scope_problem(settings, frappe.utils.getdate(document.creation))
+		if problem:
+			document.add_comment("Comment", frappe._(outgoing.NOT_EVALUATED).format(company, problem))
+	except frappe.QueryDeadlockError:
+		raise
+	except Exception as error:
+		frappe.logger("automatisierungsbote").info(
+			f"automatisierungsbote event=outgoing_failed subject={outgoing.FILE}:{document.name} "
+			f"error={type(error).__name__}"
+		)
 
 
 def date_of(document: Any) -> Any:

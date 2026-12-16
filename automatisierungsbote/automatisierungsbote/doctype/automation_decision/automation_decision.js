@@ -570,6 +570,12 @@ function change(frm) {
 						change_as_json(frm, form.problem);
 						return;
 					}
+					// What only the rule may set, such as where something is sent, the server refuses; it is not offered.
+					form.parameters = form.parameters.filter((parameter) => !parameter.rule_only);
+					if (!form.parameters.length) {
+						frappe.msgprint(__("Only the rule sets the values of this action. Release a new version of the rule to change them."));
+						return;
+					}
 					change_in_controls(frm, rule, form);
 				});
 		});

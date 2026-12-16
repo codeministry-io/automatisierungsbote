@@ -21,8 +21,16 @@ FILE = "File"
 HOME = "Home"
 NAME = "Outgoing Documents"
 FOLDER = f"{HOME}/{NAME}"
-TEXTS = (NAME,)
-"""The English name of the folder, which the file manager translates."""
+CLARIFY_NAME = "To Clarify"
+CLARIFY = f"{FOLDER}/{CLARIFY_NAME}"
+FOLDERS = (FOLDER, CLARIFY)
+COMPANY_UNKNOWN = (
+	"This file is not sent: the folder it was placed in is not named after a company, or the person who placed it has "
+	"no default company. Put it into the folder of a company as a new file."
+)
+NOT_EVALUATED = "This file is not sent: the settings of the company {0} do not have it evaluated ({1})."
+TEXTS = (NAME, CLARIFY_NAME, COMPANY_UNKNOWN, NOT_EVALUATED)
+"""The English names of the folders, which the file manager translates, and what is said at a file that is no case."""
 FIELDS = ("name", "file_name", "folder", "creation")
 """The fields of a File the facts are read from."""
 
@@ -31,8 +39,8 @@ FACTS = (
 	Fact("delivery_file_name", FactType.TEXT, "File name of the file to deliver"),
 	Fact("delivery_company", FactType.TEXT, "Company of the file to deliver", document_type="Company"),
 	Fact("delivery_date", FactType.DATE, "Day the file to deliver was placed"),
-	Fact("delivery_kind", FactType.CODE, "Kind of the file to deliver: pdf, tiff, image or other"),
-	Fact("delivery_digest", FactType.CODE, "SHA-256 of the file to deliver"),
+	Fact("delivery_file_kind", FactType.CODE, "Kind of the file to deliver: pdf, tiff, image or other"),
+	Fact("delivery_file_digest", FactType.CODE, "SHA-256 of the file to deliver"),
 )
 
 
@@ -41,14 +49,25 @@ def holds(folder: object) -> bool:
 	return isinstance(folder, str) and (folder == FOLDER or folder.startswith(f"{FOLDER}/"))
 
 
-def applies(document: Mapping[str, object]) -> bool:
-	"""Whether a File is a case: no folder, not attached to a record, and in the folder of the outgoing documents."""
+def is_loose(document: Mapping[str, object]) -> bool:
+	"""Whether a File is no folder and not attached to a record."""
 	return (
 		not document.get("is_folder")
 		and not document.get("attached_to_doctype")
 		and not document.get("attached_to_name")
-		and holds(document.get("folder"))
 	)
+
+
+def is_clarified(folder: object) -> bool:
+	"""Whether a folder is the one of the files that could not be placed, or lies below it."""
+	return isinstance(folder, str) and (folder == CLARIFY or folder.startswith(f"{CLARIFY}/"))
+
+
+def applies(document: Mapping[str, object]) -> bool:
+	"""Whether a File lies where the documents to send are placed: not attached to a record, in the folder of the
+	outgoing documents and not among those to clarify."""
+	folder = document.get("folder")
+	return is_loose(document) and holds(folder) and not is_clarified(folder)
 
 
 def company_in(folder: object, companies: Sequence[str]) -> str | None:
@@ -73,7 +92,7 @@ def facts(values: Mapping[str, object], *, company: object, content: bytes | Non
 		"delivery_file_name": _text(values.get("file_name")),
 		"delivery_company": _text(company),
 		"delivery_date": day_of(values.get("creation")),
-		"delivery_kind": mailing.kind_of(content).value if content is not None else None,
-		"delivery_digest": mailing.source_of(content) if content is not None else None,
+		"delivery_file_kind": mailing.kind_of(content).value if content is not None else None,
+		"delivery_file_digest": mailing.source_of(content) if content is not None else None,
 	}
 	return {key: value for key, value in found.items() if value is not None}

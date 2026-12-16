@@ -56,6 +56,7 @@ PARAMETERS = (
 		"Delivery target",
 		"Where the file is sent: the base URL with the header and the secret of the target.",
 		document_type=TARGET,
+		rule_only=True,
 	),
 	Parameter(
 		"file_fact",
@@ -63,6 +64,7 @@ PARAMETERS = (
 		"Fact of the file",
 		"The fact of the trigger that names the File to send.",
 		fact_document_type=FILE,
+		rule_only=True,
 	),
 	Parameter(
 		"file_field",
@@ -76,6 +78,7 @@ PARAMETERS = (
 		"Path",
 		"Appended to the path of the base URL, such as api/documents/; it may use the facts of the trigger as {fact}.",
 		trigger_facts=True,
+		rule_only=True,
 	),
 	Parameter(
 		"fields",

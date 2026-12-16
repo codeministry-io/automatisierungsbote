@@ -44,6 +44,7 @@ PARAMETERS = (
 		"Delivery target",
 		"Where the file is sent: a target of the transport Mail, with its email account and its recipient.",
 		document_type=sending.TARGET,
+		rule_only=True,
 	),
 	Parameter(
 		"file_fact",
@@ -51,6 +52,8 @@ PARAMETERS = (
 		"Fact of the file",
 		"The fact of the trigger that names the File to send.",
 		fact_document_type=sending.FILE,
+		rule_only=True,
+		untested=True,
 	),
 	Parameter(
 		"source_fact",
@@ -58,12 +61,14 @@ PARAMETERS = (
 		"Fact of the source",
 		"The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once "
 		"even if its file is made anew; the content of the file if empty.",
+		rule_only=True,
 	),
 	Parameter(
 		"not_before",
 		ParameterType.TEXT,
 		"Not before",
 		"The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.",
+		rule_only=True,
 	),
 	*archive.PARAMETERS,
 )
@@ -77,6 +82,12 @@ SENTENCES = {
 	"file_fact_missing": sending.SENTENCES["file_fact_missing"],
 	"file_unknown": sending.SENTENCES["file_unknown"],
 	"rule_unknown": sending.SENTENCES["rule_unknown"],
+	"file_missing": "The file made for this document is not attached yet.",
+	"file_several": "Several files could be the one made for this document; only a person can say which one it is.",
+	"file_unidentified": "A file is attached, but it is not the one that was made for this document when it was submitted.",
+	"digest_unknown": "The SHA-256 of the file is not known, so it could not be told whether it changed.",
+	"kind_not_sent": "The file is neither a PDF nor a TIFF nor a picture an archive has a PDF of; it is never sent.",
+	"picture_without_archive": "The file is a picture, and the rule names no archive that hands out a PDF of it.",
 	"source_unknown": "The fact {detail} names nothing that could be delivered for this document.",
 	**archive.PROBLEMS,
 	"start_invalid": "The rule names no first day as YYYY-MM-DD, so nothing is sent: {detail}",
@@ -88,6 +99,9 @@ TOO_EARLY = "Nothing was sent: the rule sends nothing before {0}."
 TARGET_UNUSABLE = "Nothing was sent: the delivery target {0} does not exist, is disabled or is not one of the transport Mail."
 ACCOUNT_UNUSABLE = "Nothing was sent: the email account of the delivery target does not exist or is not enabled for outgoing mail."
 RECIPIENT_MISSING = "Nothing was sent: the delivery target holds no recipient."
+CHANGED = (
+	"Nothing was sent: the file {0} is gone or has changed since this proposal was made. Evaluate it again."
+)
 KIND_REFUSED = "Nothing was sent: the file {0} is neither a PDF nor a TIFF, and nothing is converted here."
 NOT_CONNECTED = "Nothing was sent: the mail server could not be used ({0})."
 REFUSED = "Nothing was sent: the mail server refused the mail ({0})."
@@ -100,9 +114,51 @@ UNSETTLED = (
 	"Nothing was sent: {0} was being sent to this address on {1}, and it is not known whether it arrived. Check at the "
 	"recipient; it is not sent again until a person says whether it arrived."
 )
+MUTED = "Nothing was sent: this site sends no mail (mute_emails)."
+SITE_NOT_NAMED = (
+	"Nothing was sent: this site is not the one that sends files by mail. Only a site whose configuration names itself "
+	"under {0} does, so that a copy of it never sends."
+)
+NOT_ENCRYPTED = "Nothing was sent: the email account of the delivery target uses neither SSL nor STARTTLS."
 UNDO_REFUSED = (
 	"A mail cannot be taken back: ask the recipient to remove the file. The decision stays executed."
 )
+
+STARTED = "delivery.started"
+STARTED_TITLE = "The first day has come"
+STARTED_SENTENCES = {
+	"started": "The first day of the rule has come.",
+	"not_yet": "The rule sends nothing before {detail}; the case is looked at again on that day.",
+	"start_unknown": "The rule names no first day.",
+}
+READY = "delivery.ready"
+READY_TITLE = "The site can send the file"
+SITE_KEY = "automatisierungsbote_mail_site"
+"""The key of the configuration of a site that names the site itself where it may send files by mail. It lies beside the
+database and not in it, so that a copy of the data in another site does not send."""
+READY_PROBLEMS = {
+	"target_unusable": TARGET_UNUSABLE,
+	"account_unusable": ACCOUNT_UNUSABLE,
+	"account_not_encrypted": NOT_ENCRYPTED,
+	"recipient_missing": RECIPIENT_MISSING,
+	"muted": MUTED,
+	"site_not_named": SITE_NOT_NAMED,
+	"sent_before": SENT_BEFORE,
+	"unsettled": UNSETTLED,
+}
+"""What a person reads when sending is refused for one of the reasons, with its details as `{0}` and `{1}`."""
+READY_SENTENCES = {
+	"ready": "The target, its email account and the site can send, and this was not sent to the address before.",
+	"target_unusable": "The delivery target {detail} does not exist, is disabled or is not one of the transport Mail.",
+	"account_unusable": "The email account of the delivery target does not exist or is not enabled for outgoing mail.",
+	"account_not_encrypted": "The email account of the delivery target uses neither SSL nor STARTTLS.",
+	"recipient_missing": "The delivery target holds no recipient.",
+	"muted": "This site sends no mail (mute_emails).",
+	"site_not_named": "This site is not the one that sends files by mail ({detail} in its configuration).",
+	"sent_before": "It was sent to this address already ({detail}).",
+	"unsettled": "It was being sent to this address, and it is not known whether it arrived ({detail}).",
+}
+"""The sentence of each reason of the two checks, with the detail of the reason as `{detail}`."""
 
 SENDING, SENT, RELEASED = "sending", "sent", "released"
 STATES = (SENDING, SENT, RELEASED)
@@ -134,13 +190,21 @@ TEXTS = (
 	TARGET_UNUSABLE,
 	ACCOUNT_UNUSABLE,
 	RECIPIENT_MISSING,
+	CHANGED,
 	KIND_REFUSED,
 	NOT_CONNECTED,
 	REFUSED,
 	UNCERTAIN,
 	SENT_BEFORE,
 	UNSETTLED,
+	MUTED,
+	SITE_NOT_NAMED,
+	NOT_ENCRYPTED,
 	UNDO_REFUSED,
+	STARTED_TITLE,
+	READY_TITLE,
+	*READY_SENTENCES.values(),
+	*STARTED_SENTENCES.values(),
 	*SETTLE_PROBLEMS.values(),
 	KEPT_AS_SENT,
 	MAY_BE_SENT_AGAIN,
@@ -213,7 +277,7 @@ def too_early(not_before: object, today: date) -> bool:
 
 
 class NotFound(Exception):
-	"""An archive does not hold exactly one readable document of a file: `none`, `several` or `unreadable`."""
+	"""An archive does not hold exactly one readable document of a file: `none`, `several`, `other` or `unreadable`."""
 
 	def __init__(self, code: str) -> None:
 		super().__init__(code)
@@ -228,9 +292,20 @@ class Found:
 	added: datetime
 
 
-def found_in(payload: object) -> Found:
+def _carries(value: object, digest: str) -> bool:
+	"""Whether a SHA-256 is one of the values of an answer, at any depth."""
+	if isinstance(value, Mapping):
+		return any(_carries(item, digest) for item in value.values())
+	if isinstance(value, list):
+		return any(_carries(item, digest) for item in value)
+	return isinstance(value, str) and value.lower() == digest
+
+
+def found_in(payload: object, digest: str) -> Found:
 	"""The one document of an archive's answer `{"count": n, "results": [{"id", "added"}]}`. The id goes into an
-	address, so it is a positive number and nothing else; the time names its zone."""
+	address, so it is a positive number and nothing else; the time names its zone. The document has to carry the SHA-256
+	that was asked for in one of its values: an archive that does not know the field of the search answers with any
+	document it has."""
 	results = payload.get("results") if isinstance(payload, Mapping) else None
 	count = payload.get("count") if isinstance(payload, Mapping) else None
 	if not isinstance(results, list) or not isinstance(count, int):
@@ -240,6 +315,8 @@ def found_in(payload: object) -> Found:
 	if not results:
 		raise NotFound("none")
 	item = results[0]
+	if not _carries(item, digest):
+		raise NotFound("other")
 	number = item.get("id") if isinstance(item, Mapping) else None
 	if isinstance(number, bool) or not isinstance(number, int) or number < 1:
 		raise NotFound("unreadable")
@@ -291,19 +368,18 @@ def compose(
 	return message
 
 
-REFUSALS = (
-	smtplib.SMTPRecipientsRefused,
-	smtplib.SMTPSenderRefused,
-	smtplib.SMTPDataError,
-	smtplib.SMTPNotSupportedError,
-)
-"""The errors by which the mail server says that it took nothing."""
+BEFORE_DATA = (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPNotSupportedError)
+"""The errors of a mail server raised before the message itself is sent, so that it took nothing."""
 
 
 def may_have_arrived(error: Exception, *, handed_over: bool) -> bool:
 	"""Whether a message may have arrived although sending it failed: only once it was handed to the connection, and
-	not when the server refused it."""
-	return handed_over and not isinstance(error, REFUSALS)
+	not when the server refused it. After the message itself only a clear refusal counts, a code from 400 to 599; any
+	other answer, such as a connection that closed, leaves the end unknown."""
+	if not handed_over or isinstance(error, BEFORE_DATA):
+		return False
+	code = getattr(error, "smtp_code", None)
+	return not (isinstance(error, smtplib.SMTPDataError) and isinstance(code, int) and 400 <= code < 600)
 
 
 def error_name(error: Exception) -> str:
@@ -374,10 +450,21 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 		problems.append(("target_missing", ""))
 	file_fact = parameters.get("file_fact")
 	file = named(file_fact)
+	digest = kind = None
 	if not file_fact:
 		problems.append(("file_fact_missing", ""))
 	elif file is None:
-		problems.append(("file_unknown", str(file_fact)))
+		said = named(f"{file_fact}_problem")
+		problems.append((said, "") if said in SENTENCES else ("file_unknown", str(file_fact)))  # type: ignore[arg-type]
+	else:
+		digest, kind = named(f"{file_fact}_digest"), named(f"{file_fact}_kind")
+		if digest is None or not DIGEST.fullmatch(digest):
+			digest = None
+			problems.append(("digest_unknown", ""))
+		if kind == Kind.IMAGE and not archive.hands_out(parameters):
+			problems.append(("picture_without_archive", ""))
+		elif kind not in (Kind.PDF, Kind.TIFF, Kind.IMAGE):
+			problems.append(("kind_not_sent", ""))
 	source_fact = parameters.get("source_fact")
 	source = named(source_fact) if source_fact else None
 	if source_fact and source is None:
@@ -390,12 +477,14 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 	if not isinstance(rule_key, str) or not rule_key:
 		rule_key = None
 		problems.append(("rule_unknown", ""))
-	question, found = archive.build(facts, parameters)
+	question, found = archive.build(digest, parameters)
 	problems += found
 	return {
 		"action": SEND_MAIL,
 		"target": target,
 		"file": file,
+		"digest": digest,
+		"kind": kind,
 		"source": source,
 		"not_before": not_before,
 		"rule_key": rule_key,
@@ -405,10 +494,19 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 
 
 def explain(code: str, detail: str) -> Sentence | None:
-	"""The sentence of a reason of the check, or None for a code it does not give."""
-	if code not in SENTENCES:
-		return None
-	return Sentence(SENTENCES[code], {"detail": detail})
+	"""The sentence of a reason of the checks, or None for a code they do not give."""
+	said = {**STARTED_SENTENCES, **READY_SENTENCES, **SENTENCES}.get(code)
+	return Sentence(said, {"detail": detail}) if said is not None else None
+
+
+def started(preview: Mapping[str, object], today: date) -> CheckResult:
+	"""Whether the first day of the rule has come; until then the detail is that day, on which the case is taken up."""
+	first = _day(preview.get("not_before"))
+	if first is None:
+		return CheckResult(STARTED, False, Reason("start_unknown"))
+	if today < first:
+		return CheckResult(STARTED, False, Reason("not_yet", first.isoformat()))
+	return CheckResult(STARTED, True, Reason("started"))
 
 
 def complete(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:

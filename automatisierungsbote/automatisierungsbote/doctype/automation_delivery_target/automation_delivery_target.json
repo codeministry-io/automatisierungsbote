@@ -80,7 +80,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "The value of the header, such as Token followed by the key; it is stored encrypted and never shown again.",
+   "description": "The value of the header, such as Token followed by the key; it is stored encrypted. A System Manager can read it.",
    "fieldname": "secret",
    "fieldtype": "Password",
    "label": "Secret"
@@ -104,7 +104,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "The one address the attachment is sent to, such as the upload address of an archive; it is stored encrypted and never shown again.",
+   "description": "The one address the attachment is sent to, such as the upload address of an archive; it is stored encrypted. A System Manager can read it.",
    "fieldname": "recipient",
    "fieldtype": "Password",
    "label": "Recipient",

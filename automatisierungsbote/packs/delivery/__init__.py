@@ -18,7 +18,7 @@ def declarations() -> tuple[object, ...]:
 			outgoing.TRIGGER,
 			outgoing.FILE,
 			"after_insert",
-			outgoing.applies,
+			delivery_site.applies,
 			company_of=delivery_site.company_of,
 			date_of=delivery_site.date_of,
 			missed=delivery_site.missed,
@@ -54,6 +54,7 @@ def declarations() -> tuple[object, ...]:
 			summary=mailing.SUMMARY,
 			title=mailing.TITLE,
 			posts=False,
+			fresh_facts=True,
 		),
 		Check(
 			mailing.COMPLETE,
@@ -61,6 +62,23 @@ def declarations() -> tuple[object, ...]:
 			(mailing.SEND_MAIL,),
 			title=mailing.CHECK_TITLE,
 			explain=mailing.explain,
+			final=("kind_not_sent",),
+		),
+		Check(
+			mailing.STARTED,
+			delivery_site.started,
+			(mailing.SEND_MAIL,),
+			title=mailing.STARTED_TITLE,
+			explain=mailing.explain,
+			waits="not_yet",
+		),
+		Check(
+			mailing.READY,
+			delivery_site.ready,
+			(mailing.SEND_MAIL,),
+			title=mailing.READY_TITLE,
+			explain=mailing.explain,
+			final=("sent_before", "unsettled"),
 		),
 		Check(
 			archive.CHECK,
@@ -68,6 +86,7 @@ def declarations() -> tuple[object, ...]:
 			(mailing.SEND_MAIL,),
 			title=archive.CHECK_TITLE,
 			explain=archive.explain,
+			final=archive.FINAL,
 		),
 	)
 

@@ -80,7 +80,15 @@ def statement_declarations() -> tuple[object, ...]:
 def sales_declarations() -> tuple[object, ...]:
 	"""The trigger on a submitted Sales Invoice and its facts (`sales`)."""
 	return (
-		Trigger(sales.TRIGGER, sales.DOCTYPE, "on_submit", sales.applies),
+		Trigger(
+			sales.TRIGGER,
+			sales.DOCTYPE,
+			"on_submit",
+			sales.applies,
+			pending=sales.waits,
+			pending_fields=("docstatus",),
+			only_with_rule=True,
+		),
 		FactProvider(sales.PROVIDER, (sales.TRIGGER,), sales.FACTS, sales_site.provide),
 	)
 
