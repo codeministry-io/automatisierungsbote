@@ -200,6 +200,7 @@ The pack registers its parts in the registry of the core through `register(regis
 | trigger | `bank.transaction_submitted` | `on_submit` of a Bank Transaction; its filter reads only the document. |
 | fact provider | `bank.transaction` | The facts of a Bank Transaction, see [Facts](#facts). |
 | trigger | `bank.statement_inserted` | `after_insert` of a Bank Statement; its filter reads only the document, see [Bank statements](#bank-statements). |
+| trigger | `sales.invoice_submitted` | `on_submit` of a Sales Invoice; its filter reads only the document, see [Sales invoices](#sales-invoices). |
 | fact provider | `bank.statement` | The facts of a Bank Statement, see [Bank statements](#bank-statements). |
 | fact provider | `bank.candidates` | The numbered candidates of a row for a model step, see [Candidates for a model step](#candidates-for-a-model-step). |
 | action | `bank.transfer_leg` | One leg of a transfer between own accounts through the transit account. |
@@ -302,6 +303,28 @@ The fact provider `bank.statement` gives:
 | `statement_file_name` | text | the name of the file |
 
 A fact whose field is empty is left out, so it is unknown. The transport writes 0 as the year and the number of a statement whose source does not give them, so 0 is unknown too. The File is attached to the statement when the transport saves it, after the insert; the provider finds it by its URL, the statement and the field `file`, and a statement whose file is not attached has no `statement_file`. The keys differ from those of a Bank Transaction because a fact key is unique among all the facts of the packs.
+
+### Sales invoices
+
+The pack declares a trigger on the submit of a Sales Invoice, `sales.invoice_submitted` (`sales.py`, read on the site by `sales_site.py`); it posts nothing and has no action of its own, so that a rule on it may, for example, mail the invoice with the [delivery pack](delivery.md#sending-by-mail). A credit note is a case as well; a draft and a cancelled invoice are none. An invoice is a case only while a released rule of its company on the trigger is not off, so a company without such a rule has no decisions about its invoices.
+
+The fact provider `sales.invoice` gives:
+
+| Fact | Type | Value |
+|---|---|---|
+| `sales_invoice` | code, a Sales Invoice | the name of the invoice |
+| `sales_invoice_company` | text, a Company | its company |
+| `sales_invoice_customer` | text, a Customer | its customer |
+| `sales_invoice_date` | date | its posting date |
+| `sales_invoice_is_return` | yes or no | whether it is a credit note |
+| `sales_invoice_pdfs` | number | how many PDF files are attached to it |
+| `sales_invoice_file` | text, a File | the PDF the site made of the invoice when it was submitted |
+| `sales_invoice_file_kind`, `sales_invoice_file_digest` | code | what that PDF is by its content, and its SHA-256 |
+| `sales_invoice_file_problem` | code | why that PDF is not known: `file_missing`, `file_several` or `file_unidentified` |
+
+The app prints no invoice: it sends the file the site attached, so that the recipient gets the one the books hold. That file is recognised by its name, the name of the invoice, with six digits of the content behind it where the name was taken, and by its folder, `Home/Sales Invoice` or below. Any other PDF is not the invoice: one a person attached, and the one an amended invoice brings along from the invoice it amends. A site that names the files another way gets a proposal for each invoice and sends none. When the file is attached only after the submit, it is unknown at first, the case is an open proposal, and the sweep takes it up once the file is there ([Second look at open decisions](engine.md#second-look-at-open-decisions)). With several that could be it nobody says which one is, so the file stays unknown and a person decides. Let the rule test `sales_invoice` or the day, never the file: the proposal then says what is missing. An invoice that is cancelled after it was sent changes nothing at the recipient; nothing is sent by itself then.
+
+The evaluation is scheduled for after the commit of the submit, so a PDF the same request attaches is there, whichever hook runs first. One attached later, by a job or a person, has the open case evaluated again at once (`sales_site.on_file_inserted`, `engine.look_again`); should that fall between the read of an evaluation and its commit, the sweep finds it within its next runs. After the invoice was sent, a PDF attached anew changes nothing. A case that is still open after the 60 days of the sweep stays open and is counted by the health of the engine (`left_for_person`).
 
 ### The party of the counterparty
 

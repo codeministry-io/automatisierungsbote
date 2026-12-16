@@ -85,16 +85,17 @@ jobs:
       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
 
     services:
+      # From the mirror of the official images: Docker Hub limits what the shared runners pull without a login.
       redis-cache:
-        image: redis:alpine
+        image: public.ecr.aws/docker/library/redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports:
           - 13000:6379
       redis-queue:
-        image: redis:alpine
+        image: public.ecr.aws/docker/library/redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         ports:
           - 11000:6379
       mariadb:
-        image: mariadb:11.8
+        image: public.ecr.aws/docker/library/mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
         env:
           MYSQL_ROOT_PASSWORD: root
         ports:

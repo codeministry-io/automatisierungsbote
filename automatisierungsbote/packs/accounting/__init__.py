@@ -14,6 +14,8 @@ from automatisierungsbote.packs.accounting import (
 	choice_template,
 	comparison,
 	labels,
+	sales,
+	sales_site,
 	site,
 	statements,
 	statements_site,
@@ -75,9 +77,25 @@ def statement_declarations() -> tuple[object, ...]:
 	)
 
 
+def sales_declarations() -> tuple[object, ...]:
+	"""The trigger on a submitted Sales Invoice and its facts (`sales`)."""
+	return (
+		Trigger(
+			sales.TRIGGER,
+			sales.DOCTYPE,
+			"on_submit",
+			sales.applies,
+			pending=sales.waits,
+			pending_fields=("docstatus",),
+			only_with_rule=True,
+		),
+		FactProvider(sales.PROVIDER, (sales.TRIGGER,), sales.FACTS, sales_site.provide),
+	)
+
+
 def register(registry: Registry) -> None:
 	"""Adds the trigger on submitted Bank Transactions, their facts, the trigger on inserted Bank Statements with
-	their facts (`statement_declarations`), the facts of the candidates for a model step (`candidates`), the actions of the pack as their modules declare them (`actions`) and the checks of the pack, the
+	their facts (`statement_declarations`), the trigger on submitted Sales Invoices with theirs (`sales_declarations`), the facts of the candidates for a model step (`candidates`), the actions of the pack as their modules declare them (`actions`) and the checks of the pack, the
 	comparer of shadow decisions on the trigger, and the example of a model step: the template that classifies a row
 	and the action that only shows its label. Each comes with how a person reads it (`views`)."""
 	registry.declare(
@@ -97,7 +115,7 @@ def register(registry: Registry) -> None:
 	registry.declare(
 		FactProvider("bank.transaction", (TRIGGER,), FACTS, site.provide, observe=site.observe), pack=NAME
 	)
-	for declaration in statement_declarations():
+	for declaration in (*statement_declarations(), *sales_declarations()):
 		registry.declare(declaration, pack=NAME)
 	registry.declare(
 		FactProvider(

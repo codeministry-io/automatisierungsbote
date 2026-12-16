@@ -56,6 +56,7 @@ PARAMETERS = (
 		"Delivery target",
 		"Where the file is sent: the base URL with the header and the secret of the target.",
 		document_type=TARGET,
+		rule_only=True,
 	),
 	Parameter(
 		"file_fact",
@@ -63,6 +64,7 @@ PARAMETERS = (
 		"Fact of the file",
 		"The fact of the trigger that names the File to send.",
 		fact_document_type=FILE,
+		rule_only=True,
 	),
 	Parameter(
 		"file_field",
@@ -76,6 +78,7 @@ PARAMETERS = (
 		"Path",
 		"Appended to the path of the base URL, such as api/documents/; it may use the facts of the trigger as {fact}.",
 		trigger_facts=True,
+		rule_only=True,
 	),
 	Parameter(
 		"fields",
@@ -344,7 +347,8 @@ def thaw(value: object) -> Any:
 	return value
 
 
-def _blockers(preview: Mapping[str, object]) -> list[Mapping[str, object]] | None:
+def blockers_of(preview: Mapping[str, object]) -> list[Mapping[str, object]] | None:
+	"""The blockers of a preview, or None when they do not read."""
 	found = preview.get("blockers")
 	if not isinstance(found, list | tuple) or not all(isinstance(item, Mapping) for item in found):
 		return None
@@ -360,7 +364,7 @@ def explain(code: str, detail: str) -> Sentence | None:
 
 def complete(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes when the preview names a target and a file and has no blocker; fails with the first blocker."""
-	found = _blockers(preview)
+	found = blockers_of(preview)
 	if found:
 		first = found[0]
 		return CheckResult(COMPLETE, False, Reason(str(first.get("code")), str(first.get("detail") or "")))
@@ -369,7 +373,8 @@ def complete(facts: Mapping[str, object], preview: Mapping[str, object]) -> Chec
 	return CheckResult(COMPLETE, True, Reason("delivery_complete"))
 
 
-def _reference(value: object, doctype: str, missing: str) -> object:
+def reference(value: object, doctype: str, missing: str) -> object:
+	"""A document as a link, or the words for none."""
 	if isinstance(value, str) and value.strip():
 		return Reference(value, ((doctype, "name"),), titled=True)
 	return Term(missing)
@@ -381,8 +386,8 @@ def describe(preview: Mapping[str, object]) -> ProposalView:
 	what = Sentence(
 		WHAT,
 		{
-			"file": _reference(preview.get("file"), FILE, NO_FILE),
-			"target": _reference(preview.get("target"), TARGET, NO_TARGET),
+			"file": reference(preview.get("file"), FILE, NO_FILE),
+			"target": reference(preview.get("target"), TARGET, NO_TARGET),
 		},
 	)
 	field = preview.get("file_field")

@@ -8,6 +8,7 @@ arrived (`date_of`), and the sweep asks `missed` for the files of a company that
 from datetime import date, datetime
 from typing import Any
 
+from automatisierungsbote.packs.delivery import delivery_site, outgoing
 from automatisierungsbote.packs.documents import intake, pages
 
 FILE = "File"
@@ -139,7 +140,9 @@ def queue_entry_of(document: Any) -> str | None:
 def copy_of(document: Any) -> str | None:
 	"""The earlier file a file copies, or None: a file of the same content, made before it (by time, then name), that
 	lies unattached in the same folder or is the subject of a decision. Sending one document twice, as a webhook that
-	fires again or a person who uploads it again does, makes such a copy; one document is one case."""
+	fires again or a person who uploads it again does, makes such a copy; one document is one case.
+	A file that was placed to be sent is never the one copied, wherever a person moved it since: the same document is
+	there to be sent, whichever of the two arrived first; and one that was to be booked stays so when it is moved."""
 	import frappe
 
 	digest = document.get("content_hash")
@@ -158,16 +161,18 @@ def copy_of(document: Any) -> str | None:
 		.orderby(table.name)
 		.run(as_dict=True)
 	)
-	for row in earlier:
+	names = [row.name for row in earlier] or [""]
+	known = delivery_site.first_companies(names)
+	decided = set(frappe.get_all(DECISION, {"subject_type": FILE, "subject": ["in", names]}, pluck="subject"))
+	booked = [
+		row
+		for row in earlier
+		if (known[row.name] is None if row.name in known else not outgoing.holds(row.folder))
+	]
+	for row in booked:
 		if row.folder == document.folder and not row.attached_to_doctype:
 			return row.name
-	decided = frappe.get_all(
-		DECISION,
-		filters={"subject_type": FILE, "subject": ["in", [row.name for row in earlier] or [""]]},
-		pluck="subject",
-		limit=1,
-	)
-	return decided[0] if decided else None
+	return next((row.name for row in booked if row.name in decided), None)
 
 
 def applies(document: Any) -> bool:
@@ -177,7 +182,7 @@ def applies(document: Any) -> bool:
 	whether it is a copy; a file in a bundle folder or of the queue asks it more."""
 	if document.get("attached_to_doctype") == QUEUE:
 		return queue_entry_of(document) is not None
-	if not intake.is_candidate(document):
+	if not intake.is_candidate(document) or delivery_site.first_companies([document.name]).get(document.name):
 		return False
 	place = intake.placement(document.folder, _companies())
 	if place is None or place.bundle_folder is None:

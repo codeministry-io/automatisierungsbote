@@ -3,18 +3,23 @@
  "allow_rename": 0,
  "autoname": "hash",
  "creation": "2026-12-14 12:00:00.000000",
- "description": "A place the action Send File via HTTP may send to, with the header and secret it sends.",
+ "description": "A place the actions Send File via HTTP and Send File by Mail may send to: a base URL with the header and secret it sends, or an outgoing email account and the address it sends to.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
   "title",
+  "transport",
   "base_url",
   "column_break_general",
   "disabled",
   "header_section",
   "header_name",
   "column_break_header",
-  "secret"
+  "secret",
+  "mail_section",
+  "email_account",
+  "column_break_mail",
+  "recipient"
  ],
  "fields": [
   {
@@ -26,12 +31,24 @@
    "reqd": 1
   },
   {
+   "default": "HTTP",
+   "description": "How files reach the target: HTTP sends a form to the base URL, Mail sends an attachment from an email account.",
+   "fieldname": "transport",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Transport",
+   "options": "HTTP\nMail",
+   "reqd": 1
+  },
+  {
    "description": "The address files are sent to, with scheme, host and port, such as https://archive.example.com; the action sends only to addresses that begin with it.",
    "fieldname": "base_url",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Base URL",
-   "reqd": 1
+   "depends_on": "eval:doc.transport=='HTTP'||doc.base_url",
+   "mandatory_depends_on": "eval:doc.transport=='HTTP'"
   },
   {
    "fieldname": "column_break_general",
@@ -48,7 +65,8 @@
   {
    "fieldname": "header_section",
    "fieldtype": "Section Break",
-   "label": "Header"
+   "label": "Header",
+   "depends_on": "eval:doc.transport=='HTTP'||doc.header_name||doc.secret"
   },
   {
    "description": "The header that carries the secret, such as Authorization.",
@@ -62,15 +80,40 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "The value of the header, such as Token followed by the key; it is stored encrypted and never shown again.",
+   "description": "The value of the header, such as Token followed by the key; it is stored encrypted. A System Manager can read it.",
    "fieldname": "secret",
    "fieldtype": "Password",
    "label": "Secret"
+  },
+  {
+   "depends_on": "eval:doc.transport=='Mail'||doc.email_account||doc.recipient",
+   "fieldname": "mail_section",
+   "fieldtype": "Section Break",
+   "label": "Mail"
+  },
+  {
+   "description": "The outgoing email account the attachment is sent from.",
+   "fieldname": "email_account",
+   "fieldtype": "Link",
+   "label": "Email Account",
+   "mandatory_depends_on": "eval:doc.transport=='Mail'",
+   "options": "Email Account"
+  },
+  {
+   "fieldname": "column_break_mail",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "The one address the attachment is sent to, such as the upload address of an archive; it is stored encrypted. A System Manager can read it.",
+   "fieldname": "recipient",
+   "fieldtype": "Password",
+   "label": "Recipient",
+   "mandatory_depends_on": "eval:doc.transport=='Mail'"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-16 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Delivery Target",

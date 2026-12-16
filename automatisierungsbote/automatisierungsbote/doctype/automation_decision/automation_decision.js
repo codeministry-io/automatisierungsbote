@@ -8,6 +8,7 @@
 // for each parameter the action declares, filled with the rule's values. Confirm asks the server first which checks
 // the person confirms despite, which refuse, and what the failed checks offer to remember with the confirmation.
 const DECISIONS = "automatisierungsbote.decisions";
+const DELIVERIES = "automatisierungsbote.deliveries";
 const RULES = "automatisierungsbote.rules";
 const COLORS = ["orange", "green", "gray", "blue", "red"];
 const STYLE_ID = "automatisierungsbote-decision-style";
@@ -569,6 +570,12 @@ function change(frm) {
 						change_as_json(frm, form.problem);
 						return;
 					}
+					// What only the rule may set, such as where something is sent, the server refuses; it is not offered.
+					form.parameters = form.parameters.filter((parameter) => !parameter.rule_only);
+					if (!form.parameters.length) {
+						frappe.msgprint(__("Only the rule sets the values of this action. Release a new version of the rule to change them."));
+						return;
+					}
 					change_in_controls(frm, rule, form);
 				});
 		});
@@ -796,6 +803,37 @@ function add_review_buttons(frm, view) {
 	frm.add_custom_button(__("Reject"), () => ask(frm, "reject", __("Reject")));
 }
 
+// A mail that was handed over and whose end is not known: a person who asked the recipient says whether it arrived.
+// Neither button sends; a released mail goes out once more when the proposal is confirmed.
+function offer_settling(frm) {
+	const name = frm.doc.name;
+	if (frm.doc.executed || !(frm.doc.preview || "").includes('"delivery.send_mail"')) {
+		return;
+	}
+	frappe.call({ method: DELIVERIES + ".unsettled", args: { decision: name }, type: "GET", quiet: true, silent: true }).then(({ message }) => {
+		if (!message || frm.doc.name !== name) {
+			return;
+		}
+		frm.dashboard.add_comment(
+			e(__("The mail with {0} was handed over on {1}, and it is not known whether it arrived. Check at the recipient.", [message.source, message.since])),
+			"orange",
+			true
+		);
+		const settle = (arrived, title, description) =>
+			frappe.prompt(
+				[{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1, description }],
+				({ reason }) =>
+					frappe
+						.call({ method: DELIVERIES + ".settle", args: { decision: name, arrived, reason } })
+						.then(() => frm.reload_doc()),
+				title,
+				__("Confirm")
+			);
+		frm.add_custom_button(__("It Arrived"), () => settle(1, __("It Arrived"), __("The mail is kept as sent and is never sent again.")), __("Mail"));
+		frm.add_custom_button(__("It Did Not Arrive"), () => settle(0, __("It Did Not Arrive"), __("Confirming the proposal then sends the mail once more. If it did arrive after all, the recipient has the document twice.")), __("Mail"));
+	});
+}
+
 frappe.ui.form.on("Automation Decision", {
 	refresh(frm) {
 		frm.disable_save();
@@ -815,6 +853,7 @@ frappe.ui.form.on("Automation Decision", {
 		if (!frappe.user.has_role(["Automatisierungsbote Reviewer", "Automatisierungsbote Manager"])) {
 			return;
 		}
+		offer_settling(frm);
 		if (frm.doc.executed && frm.doc.result_document && !frm.doc.undone_at) {
 			frm.add_custom_button(__("Undo"), () => ask(frm, "undo", __("Undo")));
 		}

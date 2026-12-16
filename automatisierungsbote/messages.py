@@ -29,6 +29,8 @@ PARAMETER_PROBLEMS = {
 	"placeholder_not_a_fact": "{0}: {1} is not a fact of the trigger of the rule.",
 	"fact_unknown": "{0}: {1} is not a fact of the trigger of the rule.",
 	"fact_not_of_type": "{0}: the fact {1} does not name a {2}.",
+	"fact_tested": "{0}: no condition may test the fact {1}; a document without it would match no rule and be missed. "
+	"Test another fact, and the proposal says what is missing.",
 	"parameter_unknown": "The action declares no parameter {0}.",
 	"other_invalid": "{0} is not a JSON object whose numbers are exact.",
 	"other_repeats": "{0} repeat {1}, which has a field of its own.",
@@ -104,6 +106,13 @@ DECISION_PROBLEMS = {
 DRAFT_NOT_OPEN = "The draft {0} {1} is no longer an open draft, so the proposal cannot be confirmed."
 DRAFT_CHANGED = "A person changed the draft {0} {1}. Open it, check it and submit it there."
 DRAFT_CHANGE_REFUSED = "The proposal is a draft. Open the draft, correct it and submit it there."
+CHANGE_RULE_ONLY = "Only the rule sets this: {0}. Release a new version of the rule to change it."
+FRESH_PROBLEMS = {
+	"gone": "The document of this proposal is gone, so nothing was done.",
+	"no_case": "The document is no longer what this proposal was made for, such as an invoice that was cancelled, so "
+	"nothing was done.",
+	"changed": "The document has changed since this proposal was made ({0}), so nothing was done. Evaluate it again.",
+}
 DRAFT_NOTE = "Automatisierungsbote made this draft for the decision {0}."
 DRAFT_DISCARD_REJECTED = "The proposal was rejected."
 DRAFT_DISCARD_BY_HAND = "A person handled the document by hand."
@@ -129,6 +138,7 @@ ACCOUNT_UNREADABLE = (
 # Why a delivery target cannot be saved (records.delivery). No text shows the address or the header name back, which
 # may hold a secret typed into the wrong field.
 DELIVERY_TARGET_PROBLEMS = {
+	"base_url_missing": "A target of the transport HTTP needs a base URL.",
 	"base_url_invalid": "The base URL is not an address: write it with scheme and host, such as "
 	"https://archive.example.com, without spaces or backslashes.",
 	"base_url_scheme": "The base URL begins with http:// or https://, such as https://archive.example.com.",
@@ -142,6 +152,13 @@ DELIVERY_TARGET_PROBLEMS = {
 	"colons, such as Authorization.",
 	"secret_without_header": "A secret needs the header that carries it: enter the header name, or clear the secret.",
 	"header_without_secret": "A header name needs the secret it carries: enter the secret, or clear the header name.",
+	"transport_invalid": "The transport is HTTP or Mail.",
+	"mail_with_http": "A target of the transport Mail sends from an email account: clear the base URL, the header name "
+	"and the secret.",
+	"http_with_mail": "A target of the transport HTTP sends to its base URL: clear the email account and the recipient.",
+	"email_account_missing": "A target of the transport Mail needs the outgoing email account it sends from.",
+	"recipient_missing": "A target of the transport Mail needs the address it sends to in the field Recipient.",
+	"recipient_invalid": "The recipient is one mail address without a name, such as inbox@example.com.",
 }
 
 # The problems of a rule against the registry (core.rules.RuleProblem), with what it is about as {0}; a problem of

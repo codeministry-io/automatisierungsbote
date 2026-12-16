@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 c2743ed7869e3f79b026173ff22dadd7f37c389f090ded0d9ebe404de1c9f198 -->
+<!-- translated from docs/en/data-model.md sha256 effd25497509e7adcd6a0ee46c405f9ad6d862059f3170f2e6c770242bed8da5 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -14,7 +14,7 @@ Diese Seite beschreibt die DocTypes des Kerns: wofür jeder da ist, wer was mit 
 | Automation Decision | Entscheidung | nur von der App geschrieben, Änderungen protokolliert | Das Protokoll einer Auswertung eines Dokuments. |
 | Automation Decision Check | Prüfung | Untertabelle von Automation Decision | Das Ergebnis einer Prüfung einer Entscheidung. |
 | Automation Company Settings | Automatisierungs-Einstellungen | eine je Unternehmen, Änderungen protokolliert | Ob und wie die Dokumente eines Unternehmens ausgewertet werden und in wessen Namen die App handelt. |
-| Automation Delivery Target | Lieferziel | für die ganze Site, per Hash benannt, Änderungen protokolliert | Eine Adresse mit dem Header und dem Geheimnis, die dorthin mitgesendet werden ([Betrieb](operation.md#lieferziele)). |
+| Automation Delivery Target | Lieferziel | für die ganze Site, per Hash benannt, Änderungen protokolliert | Eine Basis-URL mit dem Header und dem Geheimnis, die dorthin mitgesendet werden, oder ein E-Mail-Konto mit der Adresse, an die es sendet ([Betrieb](operation.md#lieferziele)). |
 
 Die DocTypes gehören zum Modul Automatisierungsbote und sind in seiner Seitenleiste und seinem Arbeitsbereich verlinkt. Die App fügt keinem DocType von Frappe oder ERPNext ein Feld hinzu.
 

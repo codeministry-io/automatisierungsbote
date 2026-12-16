@@ -59,7 +59,7 @@ from frappe.utils import (
 )
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
-from automatisierungsbote import access, messages, parameter_links, site_registry
+from automatisierungsbote import access, fresh, messages, parameter_links, site_registry
 from automatisierungsbote.automatisierungsbote.doctype.automation_company_settings.automation_company_settings import (
 	acting_user,
 )
@@ -72,6 +72,7 @@ from automatisierungsbote.core.gate import ShadowRecord
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
+from automatisierungsbote.core.refusal import ActionRefused
 from automatisierungsbote.core.registry import RegistryError, Suggestion
 from automatisierungsbote.core.results import CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef
@@ -624,8 +625,12 @@ def _as(user: str) -> Iterator[None]:
 
 def _locked(decision: str):
 	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
-	handles decisions."""
+	handles decisions. Its document is locked before it, in the order of the engine's job, which holds the document while
+	it records a decision: two that lock in opposite orders would stop each other."""
 	access.only_reviewers()
+	subject = frappe.db.get_value(DECISION, decision, ["subject_type", "subject"])
+	if subject and subject[0] and frappe.db.exists("DocType", subject[0]):
+		frappe.db.get_value(subject[0], subject[1], "name", for_update=True)
 	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
 	return frappe.get_doc(DECISION, decision)
@@ -768,11 +773,22 @@ def _carry_out(action, preview, draft: tuple[str, str] | None, user: str):
 	return action.draft.submit({"doctype": draft[0], "name": draft[1]})
 
 
+def _refuse_stale(doc, rule, facts) -> None:
+	"""Refuses an action that cannot be taken back when the document is no longer what the proposal was made for."""
+	found = fresh.problem(site_registry.registry(), doc.subject_type, doc.subject, rule.rule_trigger, facts)
+	if found:
+		frappe.throw(_(messages.FRESH_PROBLEMS[found[0]]).format(found[1]))
+
+
 def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None = None, **review) -> None:
 	"""Executes a preview as the acting user and records it with the review of the person, the checks the person
-	confirmed it despite, and what the remedies the person chose created as the person, all or nothing."""
+	confirmed it despite, and what the remedies the person chose created as the person, all or nothing. An action that
+	refuses in words (`refusal.ActionRefused`) is a message to the person and no error."""
 	person = frappe.session.user
 	facts = restore(json.loads(doc.facts or "{}"))
+	if action.fresh_facts:
+		with _as(acting_user(doc.company)):
+			_refuse_stale(doc, rule, facts)
 	despite = _check(doc, rule, facts, preview)
 	chosen = _remedies(despite, remedies or {})
 	user = acting_user(doc.company)
@@ -805,6 +821,9 @@ def _execute(doc, rule, action, preview, remedies: Mapping[str, object] | None =
 			**review,
 		)
 		note_execution(doc.name, reference)
+	except ActionRefused as refused:
+		rollback_to(SAVEPOINT)
+		frappe.throw(escape_html(str(refused)))
 	except Exception:
 		rollback_to(SAVEPOINT)
 		raise
@@ -856,6 +875,16 @@ def confirm(decision: str, remedies: str | None = None) -> None:
 	_execute(doc, rule, action, restore(json.loads(doc.preview)), chosen, review=REVIEWS[Review.CONFIRMED])
 
 
+def _rule_only(action, own) -> list[str]:
+	"""The labels of the parameters among a person's own values that only the rule may set (`Parameter.rule_only`)."""
+	return [_(item.label) for item in action.parameters if item.rule_only and item.key in own]
+
+
+def _refuse_rule_only(action, own) -> None:
+	if kept := _rule_only(action, own):
+		frappe.throw(_(messages.CHANGE_RULE_ONLY).format(", ".join(kept)))
+
+
 @frappe.whitelist(methods=["POST"])
 def change(decision: str, values: str) -> None:
 	"""Executes the action of an open proposal with the person's own values in place of the rule's parameters;
@@ -871,6 +900,7 @@ def change(decision: str, values: str) -> None:
 	rule, action = _rule_and_action(doc, released=True)
 	if action.draft is not None:
 		frappe.throw(_(messages.DRAFT_CHANGE_REFUSED))
+	_refuse_rule_only(action, own)
 	parameter_links.refuse_execution(action.parameters, rule.name, doc.company, own)
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
@@ -902,6 +932,8 @@ def change_preview(decision: str, values: str) -> dict:
 	if own is None:
 		return {"remark": None, "problem": _(messages.VALUES_INVALID)}
 	rule, action = _rule_and_action(doc, released=False)
+	if kept := _rule_only(action, own):
+		return {"remark": None, "problem": _(messages.CHANGE_RULE_ONLY).format(", ".join(kept))}
 	facts = restore(json.loads(doc.facts or "{}"))
 	try:
 		parameters = with_rule(

@@ -811,7 +811,11 @@ class RecordUndoTest(ProviderTestCase):
 		later = proposal(row, self.rule)
 		self.assertEqual(frappe.db.get_value(DECISION, later, "generation"), 2)
 		table = frappe.qb.DocType(DECISION)
-		looked_at = engine._open_query(COMPANY, recent=True).select(table.name).run(pluck=True)
+		looked_at = (
+			engine._open_query(site_registry.registry(), COMPANY, recent=True)
+			.select(table.name)
+			.run(pluck=True)
+		)
 		self.assertIn(later, looked_at)
 		with as_user(RECONCILER):
 			self.assertEqual(PROVIDER.proposals([row])["rows"][row]["decision"], later)
@@ -819,7 +823,11 @@ class RecordUndoTest(ProviderTestCase):
 			confirmed = PROVIDER.confirm(later, digest)
 		self.assertTrue(confirmed["ok"], confirmed)
 		self.assertEqual(self.swept(row), [])
-		looked_at = engine._open_query(COMPANY, recent=True).select(table.name).run(pluck=True)
+		looked_at = (
+			engine._open_query(site_registry.registry(), COMPANY, recent=True)
+			.select(table.name)
+			.run(pluck=True)
+		)
 		self.assertNotIn(later, looked_at)
 		with as_user(CLERK):
 			self.assertEqual(

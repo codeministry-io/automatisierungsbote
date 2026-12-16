@@ -13,7 +13,7 @@ This page describes the DocTypes of the core: what each is for, who may do what 
 | Automation Decision | Entscheidung | written only by the app, changes tracked | The log of one evaluation of one document. |
 | Automation Decision Check | Prüfung | child table of Automation Decision | The result of one check of a decision. |
 | Automation Company Settings | Automatisierungs-Einstellungen | one per company, changes tracked | Whether and how the documents of a company are evaluated, and under whose name the app acts. |
-| Automation Delivery Target | Lieferziel | site-wide, named by hash, changes tracked | An address with the header and the secret sent there ([Operation](operation.md#delivery-targets)). |
+| Automation Delivery Target | Lieferziel | site-wide, named by hash, changes tracked | A base URL with the header and the secret sent there, or an email account with the address it sends to ([Operation](operation.md#delivery-targets)). |
 
 The DocTypes belong to the module Automatisierungsbote and are linked in its sidebar and workspace. The app adds no field to a DocType of Frappe or ERPNext.
 

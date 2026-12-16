@@ -578,7 +578,25 @@ class FactParametersTest(TestCase):
 			(ParameterProblem("fields", "text_invalid", "['a']"),),
 		)
 
+	def test_a_fact_that_would_hide_a_document_cannot_be_a_condition(self):
+		kept = (Parameter("file_fact", "text", "File", fact_document_type="File", untested=True),)
+		given = {"file_fact": "statement_file"}
+		self.assertEqual(
+			fact_problems(kept, given, TRIGGER_FACTS, {"statement_file"}),
+			(ParameterProblem("file_fact", "fact_tested", "statement_file"),),
+		)
+		for name in ("kind", "digest", "problem"):
+			with self.subTest(name=name):
+				self.assertEqual(
+					fact_problems(kept, given, TRIGGER_FACTS, {f"statement_file_{name}"}),
+					(ParameterProblem("file_fact", "fact_tested", f"statement_file_{name}"),),
+				)
+		self.assertEqual(
+			fact_problems(kept, given, TRIGGER_FACTS, {"statement_day", "statement_file_name"}), ()
+		)
+		self.assertEqual(fact_problems(FACTUAL, given, TRIGGER_FACTS, {"statement_file"}), ())
+
 	def test_every_problem_has_a_message(self):
-		for code in ("placeholder_not_a_fact", "fact_unknown", "fact_not_of_type"):
+		for code in ("placeholder_not_a_fact", "fact_unknown", "fact_not_of_type", "fact_tested"):
 			with self.subTest(code=code):
 				self.assertIn(code, messages.PARAMETER_PROBLEMS)

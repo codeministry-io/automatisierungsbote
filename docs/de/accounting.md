@@ -1,4 +1,4 @@
-<!-- translated from docs/en/accounting.md sha256 2cb375afa20594d2c7a051ae96ea9a1fcb75eb87f39651c2805320e468344b52 -->
+<!-- translated from docs/en/accounting.md sha256 1e565bb6bf3ed8223094b771ae3765d372c664c93fbd18bf0fbfe97823004718 -->
 # Paket Buchhaltung
 
 [English](../en/accounting.md)
@@ -201,6 +201,7 @@ Das Paket trägt seine Teile mit `register(registry)` in die Registry des Kerns 
 | Auslöser | `bank.transaction_submitted` | `on_submit` einer Banktransaktion; sein Filter liest nur das Dokument. |
 | Faktenlieferant | `bank.transaction` | Die Fakten einer Banktransaktion, siehe [Fakten](#fakten). |
 | Auslöser | `bank.statement_inserted` | `after_insert` eines Kontoauszugs (Bank Statement); sein Filter liest nur das Dokument, siehe [Kontoauszüge](#kontoauszüge). |
+| Auslöser | `sales.invoice_submitted` | `on_submit` einer Ausgangsrechnung (Sales Invoice); sein Filter liest nur das Dokument, siehe [Ausgangsrechnungen](#ausgangsrechnungen). |
 | Faktenlieferant | `bank.statement` | Die Fakten eines Kontoauszugs, siehe [Kontoauszüge](#kontoauszüge). |
 | Faktenlieferant | `bank.candidates` | Die nummerierten Kandidaten einer Zeile für einen Modellschritt, siehe [Kandidaten für einen Modellschritt](#kandidaten-für-einen-modellschritt). |
 | Aktion | `bank.transfer_leg` | Ein Teil einer Umbuchung zwischen eigenen Konten über das Geldtransitkonto. |
@@ -303,6 +304,28 @@ Der Faktenlieferant `bank.statement` liefert:
 | `statement_file_name` | Text | der Name der Datei |
 
 Ein Fakt, dessen Feld leer ist, fehlt und ist damit unbekannt. Der Transport schreibt 0 als Jahr und Nummer eines Auszugs, dessen Quelle sie nicht nennt, daher ist auch 0 unbekannt. Die Datei wird an den Auszug gehängt, wenn der Transport ihn speichert, nach dem Einfügen; der Lieferant findet sie über ihre URL, den Auszug und das Feld `file`, und ein Auszug, dessen Datei nicht angehängt ist, hat kein `statement_file`. Die Schlüssel weichen von denen einer Banktransaktion ab, weil ein Faktschlüssel unter allen Fakten der Pakete eindeutig ist.
+
+### Ausgangsrechnungen
+
+Das Paket erklärt einen Auslöser auf das Einreichen einer Ausgangsrechnung (Sales Invoice), `sales.invoice_submitted` (`sales.py`, auf der Site gelesen von `sales_site.py`); er bucht nichts und hat keine eigene Aktion, damit eine Regel auf ihm zum Beispiel die Rechnung mit dem [Paket Lieferung](delivery.md#senden-per-mail) mailen kann. Auch eine Gutschrift ist ein Fall; ein Entwurf und eine stornierte Rechnung sind keiner. Eine Rechnung ist nur ein Fall, solange eine freigegebene Regel ihres Unternehmens auf dem Auslöser nicht aus ist; ein Unternehmen ohne eine solche Regel hat keine Entscheidungen über seine Rechnungen.
+
+Der Faktenlieferant `sales.invoice` gibt:
+
+| Fakt | Typ | Wert |
+|---|---|---|
+| `sales_invoice` | Code, eine Ausgangsrechnung | der Name der Rechnung |
+| `sales_invoice_company` | Text, ein Unternehmen | ihr Unternehmen |
+| `sales_invoice_customer` | Text, ein Kunde | ihr Kunde |
+| `sales_invoice_date` | Datum | ihr Buchungsdatum |
+| `sales_invoice_is_return` | ja oder nein | ob sie eine Gutschrift ist |
+| `sales_invoice_pdfs` | Zahl | wie viele PDF-Dateien an ihr hängen |
+| `sales_invoice_file` | Text, eine Datei (File) | das PDF, das die Site beim Einreichen aus der Rechnung erzeugt hat |
+| `sales_invoice_file_kind`, `sales_invoice_file_digest` | Code | was dieses PDF nach seinem Inhalt ist, und sein SHA-256 |
+| `sales_invoice_file_problem` | Code | warum dieses PDF nicht bekannt ist: `file_missing`, `file_several` oder `file_unidentified` |
+
+Die App druckt keine Rechnung: Sie sendet die Datei, die die Site angehängt hat, damit der Empfänger die bekommt, die in den Büchern liegt. Erkannt wird diese Datei an ihrem Namen, dem der Rechnung, mit sechs Stellen des Inhalts dahinter, wo der Name vergeben war, und an ihrem Ordner, `Home/Sales Invoice` oder darunter. Jedes andere PDF ist nicht die Rechnung: eines, das eine Person angehängt hat, und das, das eine berichtigte Rechnung von der stornierten mitbringt. Eine Site, die die Dateien anders benennt, bekommt für jede Rechnung einen Vorschlag und sendet keine. Wird die Datei erst nach dem Einreichen angehängt, ist sie zunächst unbekannt, der Fall ist ein offener Vorschlag, und der Nachlauf nimmt ihn auf, sobald die Datei da ist ([Zweiter Blick auf offene Entscheidungen](engine.md#zweiter-blick-auf-offene-entscheidungen)). Bei mehreren, die es sein könnten, sagt niemand, welche es ist, also bleibt die Datei unbekannt, und eine Person entscheidet. Lassen Sie die Regel `sales_invoice` oder den Tag prüfen, nie die Datei: Dann sagt der Vorschlag, was fehlt. Wird eine Rechnung nach dem Senden storniert, ändert das beim Empfänger nichts; von selbst wird dann nichts gesendet.
+
+Die Auswertung wird für die Zeit nach dem Festschreiben des Einreichens eingeplant, ein PDF, das dieselbe Anfrage anhängt, ist also da, gleich welcher Hook zuerst läuft. Eines, das später angehängt wird, von einem Job oder einer Person, lässt den offenen Fall sofort erneut auswerten (`sales_site.on_file_inserted`, `engine.look_again`); fällt das zwischen das Lesen einer Auswertung und ihr Festschreiben, findet es der Durchlauf bei einem seiner nächsten Läufe. Nachdem die Rechnung gesendet wurde, ändert ein neu angehängtes PDF nichts. Ein Fall, der nach den 60 Tagen des Durchlaufs noch offen ist, bleibt offen und wird vom Zustand der Engine gezählt (`left_for_person`).
 
 ### Die Partei der Gegenseite
 

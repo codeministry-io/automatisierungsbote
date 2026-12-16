@@ -35,7 +35,14 @@ Automation Rule,Regel
 Automation Rule Condition,Bedingung
 Automation Company Settings,Automatisierungs-Einstellungen
 Automation Delivery Target,Lieferziel
-"A place the action Send File via HTTP may send to, with the header and secret it sends.","Ein Ort, an den die Aktion „Datei per HTTP senden“ senden darf, mit dem Header und dem Geheimnis, die sie mitsendet."
+"A place the actions Send File via HTTP and Send File by Mail may send to: a base URL with the header and secret it sends, or an outgoing email account and the address it sends to.","Ein Ort, an den die Aktionen „Datei per HTTP senden“ und „Datei per Mail senden“ senden dürfen: eine Basis-URL mit dem Header und dem Geheimnis, die mitgesendet werden, oder ein ausgehendes E-Mail-Konto und die Adresse, an die es sendet."
+Transport,Transport
+HTTP,HTTP
+Mail,Mail
+Email Account,E-Mail-Konto
+Recipient,Empfänger
+"How files reach the target: HTTP sends a form to the base URL, Mail sends an attachment from an email account.","Wie Dateien zum Ziel kommen: HTTP sendet ein Formular an die Basis-URL, Mail sendet einen Anhang von einem E-Mail-Konto."
+The outgoing email account the attachment is sent from.,"Das ausgehende E-Mail-Konto, von dem der Anhang gesendet wird."
 Delivery Targets,Lieferziele
 Base URL,Basis-URL
 Header,Header
@@ -45,7 +52,6 @@ Disabled,Deaktiviert
 The name rules show for this target.,"Der Name, unter dem Regeln dieses Ziel zeigen."
 "The address files are sent to, with scheme, host and port, such as https://archive.example.com; the action sends only to addresses that begin with it.","Die Adresse, an die Dateien gesendet werden, mit Schema, Host und Port, etwa https://archive.example.com; die Aktion sendet nur an Adressen, die damit beginnen."
 "The header that carries the secret, such as Authorization.","Der Header, der das Geheimnis trägt, etwa Authorization."
-"The value of the header, such as Token followed by the key; it is stored encrypted and never shown again.","Der Wert des Headers, etwa Token gefolgt vom Schlüssel; er wird verschlüsselt gespeichert und nie wieder angezeigt."
 Files are never sent to a disabled target; a rule that names one cannot be released or executed.,"An ein deaktiviertes Ziel gehen nie Dateien; eine Regel, die eines nennt, lässt sich weder freigeben noch ausführen."
 "The base URL is not an address: write it with scheme and host, such as https://archive.example.com, without spaces or backslashes.","Die Basis-URL ist keine Adresse: Schreiben Sie sie mit Schema und Host, etwa https://archive.example.com, ohne Leerzeichen oder umgekehrte Schrägstriche."
 "The base URL begins with http:// or https://, such as https://archive.example.com.","Die Basis-URL beginnt mit http:// oder https://, etwa https://archive.example.com."
@@ -1669,12 +1675,12 @@ Companies the document may be addressed to,"Unternehmen, an die der Beleg gerich
 "Uploaded for {start}, addressed to {company}.","Hochgeladen für {start}, gerichtet an {company}."
 "Addressed to {company}, which cannot evaluate it, so it stays with {start}.","Gerichtet an {company}, das ihn nicht auswerten kann, deshalb bleibt er bei {start}."
 "The e-invoice of the bundle is the data, alone or in its PDF","Die E-Rechnung des Bündels ist die Datengrundlage, allein oder in ihrem PDF"
-"What the text of the PDF contradicts of the e-invoice it carries","Worin der Text des PDF der eingebetteten E-Rechnung widerspricht"
-"The text of the PDF does not print the number or the total of the e-invoice it carries","Der Text des PDF zeigt die Nummer oder den Gesamtbetrag der eingebetteten E-Rechnung nicht"
+What the text of the PDF contradicts of the e-invoice it carries,Worin der Text des PDF der eingebetteten E-Rechnung widerspricht
+The text of the PDF does not print the number or the total of the e-invoice it carries,Der Text des PDF zeigt die Nummer oder den Gesamtbetrag der eingebetteten E-Rechnung nicht
 Try the Model Provider Again,Modellanbieter erneut versuchen
-"{0} cases that waited for the model provider are evaluated again.","{0} Fälle, die auf den Modellanbieter gewartet haben, werden erneut bewertet."
-"The provider of the model could not be reached or was busy.","Der Anbieter des Modells war nicht erreichbar oder ausgelastet."
-"Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
+{0} cases that waited for the model provider are evaluated again.,"{0} Fälle, die auf den Modellanbieter gewartet haben, werden erneut bewertet."
+The provider of the model could not be reached or was busy.,Der Anbieter des Modells war nicht erreichbar oder ausgelastet.
+Waiting for the provider of the model: the case is tried again by itself ({detail}).,Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail}).
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
 payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
 Acting User,Handelnder Benutzer,Automation Company Settings
@@ -1744,6 +1750,10 @@ Header,Header,Automation Delivery Target
 Header Name,Header-Name,Automation Delivery Target
 Secret,Geheimnis,Automation Delivery Target
 Title,Titel,Automation Delivery Target
+Transport,Transport,Automation Delivery Target
+Mail,Mail,Automation Delivery Target
+Email Account,E-Mail-Konto,Automation Delivery Target
+Recipient,Empfänger,Automation Delivery Target
 Action,Aktion,Automation Rule
 Additional Checks,Zusätzliche Prüfungen,Automation Rule
 Amended From,Berichtigung von,Automation Rule
@@ -1792,24 +1802,24 @@ Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen,Bank Posting 
 IBAN,IBAN,Bank Posting Stop Counterparty
 Note,Anmerkung,Bank Posting Stop Counterparty
 Reason,Grund,Bank Posting Stop Counterparty
-"{1} of {0} agree",{1} von {0} stimmen überein
+{1} of {0} agree,{1} von {0} stimmen überein
 passed,bestanden
-"1 shadow decision counted; {1} of 1 agrees with what the person did.","1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
+1 shadow decision counted; {1} of 1 agrees with what the person did.,"1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
 What was sent to the model,Was an das Modell gesendet wurde
-Where the tax template of the tax case comes from,"Woher die Steuervorlage des Steuerfalls kommt"
-The Tax Rule of ERPNext for the supplier,"Die Steuerregel von ERPNext für den Lieferanten"
+Where the tax template of the tax case comes from,Woher die Steuervorlage des Steuerfalls kommt
+The Tax Rule of ERPNext for the supplier,Die Steuerregel von ERPNext für den Lieferanten
 The template the supplier's last invoice was booked with,"Die Vorlage, mit der die letzte Rechnung des Lieferanten gebucht wurde"
 The one way the company posts the tax case,"Die eine Art, wie das Unternehmen den Steuerfall bucht"
 The template with a row for every rate the document prints,"Die Vorlage mit einer Zeile für jeden Satz, den der Beleg druckt"
-What ERPNext works out for the invoice of the document,"Was ERPNext für die Rechnung des Belegs ausrechnet"
-The German rate of each line of a reverse charge and where it comes from,"Der deutsche Satz jeder Zeile eines Reverse Charge und woher er kommt"
+What ERPNext works out for the invoice of the document,Was ERPNext für die Rechnung des Belegs ausrechnet
+The German rate of each line of a reverse charge and where it comes from,Der deutsche Satz jeder Zeile eines Reverse Charge und woher er kommt
 The reverse charge adds and deducts the tax,Der Reverse Charge fügt die Steuer hinzu und zieht sie ab
 The German tax rate of every line is known,Der deutsche Steuersatz jeder Zeile ist bekannt
 The reverse charge adds the input tax and deducts the tax owed: {detail}.,Der Reverse Charge fügt die Vorsteuer hinzu und zieht die geschuldete Steuer ab: {detail}.
 The tax case owes no reverse charge.,Der Steuerfall schuldet keinen Reverse Charge.
 The invoice would not post the reverse charge: ERPNext works out {detail}. Check the tax template and the item tax template of each line.,Die Rechnung würde den Reverse Charge nicht buchen: ERPNext rechnet {detail} aus. Prüfen Sie die Steuervorlage und die Artikelsteuervorlage jeder Zeile.
 The German tax rate of every line is known.,Der deutsche Steuersatz jeder Zeile ist bekannt.
-The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.,"Der deutsche Satz eines Reverse Charge ist vorgeschlagen und nicht aus früheren Rechnungen des Lieferanten bekannt: {detail}. Prüfen Sie ihn; der ermäßigte Satz von 7 % kann gelten."
+The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.,Der deutsche Satz eines Reverse Charge ist vorgeschlagen und nicht aus früheren Rechnungen des Lieferanten bekannt: {detail}. Prüfen Sie ihn; der ermäßigte Satz von 7 % kann gelten.
 "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.","Die Steuer jedes Satzes ({detail}) wird so übernommen, wie der Beleg sie druckt, weil eine Steuervorlage die Zeilen nicht unterschiedlich besteuern kann. Prüfen Sie sie."
 a discount of the whole document over several tax rates is not taken over,ein Nachlass auf den ganzen Beleg über mehrere Steuersätze wird nicht übernommen
 Domestic reverse charge (§ 13b UStG),Inländischer Reverse Charge (§ 13b UStG)
@@ -1894,3 +1904,135 @@ Number of the statement,Nummer des Kontoauszugs
 Day the statement arrived,"Tag, an dem der Kontoauszug ankam"
 File of the statement,Datei des Kontoauszugs
 File name of the statement,Dateiname des Kontoauszugs
+The transport is HTTP or Mail.,Der Transport ist HTTP oder Mail.
+"A target of the transport Mail sends from an email account: clear the base URL, the header name and the secret.","Ein Ziel mit dem Transport Mail sendet von einem E-Mail-Konto: Leeren Sie die Basis-URL, den Header-Namen und das Geheimnis."
+A target of the transport HTTP sends to its base URL: clear the email account and the recipient.,Ein Ziel mit dem Transport HTTP sendet an seine Basis-URL: Leeren Sie das E-Mail-Konto und den Empfänger.
+A target of the transport Mail needs the outgoing email account it sends from.,"Ein Ziel mit dem Transport Mail braucht das ausgehende E-Mail-Konto, von dem es sendet."
+A target of the transport Mail needs the address it sends to in the field Recipient.,"Ein Ziel mit dem Transport Mail braucht die Adresse, an die es sendet, im Feld Empfänger."
+"The recipient is one mail address without a name, such as inbox@example.com.","Der Empfänger ist eine E-Mail-Adresse ohne Namen, etwa inbox@example.com."
+Send File by Mail,Datei per Mail senden
+"Sends a file of the case as the attachment of a mail to a delivery target, once, and posts nothing.","Sendet eine Datei des Falls als Anhang einer Mail an ein Lieferziel, genau einmal, und bucht nichts."
+What is mailed where is known,"Was wohin gemailt wird, ist bekannt"
+"It counts as the delivery of {source}, which is sent to an address only once.","Das gilt als Lieferung von {source}, die an eine Adresse nur einmal gesendet wird."
+"It counts as the delivery of the content of the file, which is sent to an address only once.","Das gilt als Lieferung des Inhalts der Datei, der an eine Adresse nur einmal gesendet wird."
+Nothing is sent before {day}.,Vor dem {day} wird nichts gesendet.
+"The file, the target and the first day are known.","Die Datei, das Ziel und der erste Tag sind bekannt."
+The fact {detail} names nothing that could be delivered for this document.,"Der Fakt {detail} nennt für diesen Beleg nichts, was geliefert werden könnte."
+"The rule names no first day as YYYY-MM-DD, so nothing is sent: {detail}","Die Regel nennt keinen ersten Tag als JJJJ-MM-TT, deshalb wird nichts gesendet: {detail}"
+Sent: the mail server took the mail with the attachment {0} as {1}.,Gesendet: Der Mailserver hat die Mail mit dem Anhang {0} als {1} angenommen.
+Nothing was sent: the rule sends nothing before {0}.,Nichts wurde gesendet: Die Regel sendet vor dem {0} nichts.
+"Nothing was sent: the delivery target {0} does not exist, is disabled or is not one of the transport Mail.","Nichts wurde gesendet: Das Lieferziel {0} gibt es nicht, es ist deaktiviert, oder sein Transport ist nicht Mail."
+Nothing was sent: the email account of the delivery target does not exist or is not enabled for outgoing mail.,"Nichts wurde gesendet: Das E-Mail-Konto des Lieferziels gibt es nicht, oder es ist nicht für ausgehende Mails aktiviert."
+Nothing was sent: the delivery target holds no recipient.,Nichts wurde gesendet: Das Lieferziel hat keinen Empfänger.
+"Nothing was sent: the file {0} is neither a PDF nor a TIFF, and nothing is converted here.","Nichts wurde gesendet: Die Datei {0} ist weder PDF noch TIFF, und hier wird nichts umgewandelt."
+Nothing was sent: the mail server could not be used ({0}).,Nichts wurde gesendet: Der Mailserver war nicht nutzbar ({0}).
+Nothing was sent: the mail server refused the mail ({0}).,Nichts wurde gesendet: Der Mailserver hat die Mail abgelehnt ({0}).
+Sending failed after the mail was handed over ({0}). It may have arrived; check at the recipient. It is not sent again until a person says whether it arrived.,"Das Senden scheiterte, nachdem die Mail übergeben war ({0}). Sie kann angekommen sein; prüfen Sie es beim Empfänger. Sie wird erst wieder gesendet, wenn eine Person sagt, ob sie angekommen ist."
+"Nothing was sent: {0} was sent to this address already, on {1}.","Nichts wurde gesendet: {0} wurde schon an diese Adresse gesendet, am {1}."
+"Nothing was sent: {0} was being sent to this address on {1}, and it is not known whether it arrived. Check at the recipient; it is not sent again until a person says whether it arrived.","Nichts wurde gesendet: {0} war am {1} auf dem Weg an diese Adresse, und ob es angekommen ist, ist nicht bekannt. Prüfen Sie es beim Empfänger; es wird erst wieder gesendet, wenn eine Person sagt, ob es angekommen ist."
+A mail cannot be taken back: ask the recipient to remove the file. The decision stays executed.,"Eine Mail lässt sich nicht zurücknehmen: Bitten Sie den Empfänger, die Datei zu entfernen. Die Entscheidung bleibt ausgeführt."
+"Where the file is sent: a target of the transport Mail, with its email account and its recipient.","Wohin die Datei gesendet wird: ein Ziel mit dem Transport Mail, mit seinem E-Mail-Konto und seinem Empfänger."
+"The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once even if its file is made anew; the content of the file if empty.","Der Fakt, der nennt, was geliefert wird, etwa die Rechnung, zu der eine Datei gehört, damit es nur einmal gesendet wird, auch wenn die Datei neu entsteht; leer gilt der Inhalt der Datei."
+Fact of the source,Fakt der Quelle
+"The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.","Der erste Tag, an dem etwas gesendet wird, als JJJJ-MM-TT; ohne ihn wird nichts gesendet."
+Not before,Nicht vor
+There is no mail of this decision whose end is not known.,"Zu dieser Entscheidung gibt es keine Mail, deren Ausgang nicht bekannt ist."
+This mail may still be on its way out; try again a quarter of an hour after it was sent.,Diese Mail kann noch unterwegs sein; versuchen Sie es eine Viertelstunde nach dem Senden noch einmal.
+The mail with {0} is kept as sent: {1},Die Mail mit {0} gilt als gesendet: {1}
+The mail with {0} did not arrive and is sent once more when this proposal is confirmed: {1},"Die Mail mit {0} ist nicht angekommen und wird noch einmal gesendet, wenn dieser Vorschlag bestätigt wird: {1}"
+"Give a reason, such as how you know whether the mail arrived.","Geben Sie einen Grund an, etwa woher Sie wissen, ob die Mail angekommen ist."
+It Arrived,Sie ist angekommen
+It Did Not Arrive,Sie ist nicht angekommen
+"The mail with {0} was handed over on {1}, and it is not known whether it arrived. Check at the recipient.","Die Mail mit {0} wurde am {1} übergeben, und ob sie angekommen ist, ist nicht bekannt. Prüfen Sie es beim Empfänger."
+Company of the sales invoice,Unternehmen der Ausgangsrechnung
+Customer of the sales invoice,Kunde der Ausgangsrechnung
+Day of the sales invoice,Tag der Ausgangsrechnung
+The sales invoice is a credit note,Die Ausgangsrechnung ist eine Gutschrift
+PDF files attached to the sales invoice,PDF-Dateien an der Ausgangsrechnung
+Sales Invoice,Ausgangsrechnung
+Outgoing Documents,Ausgehende Belege
+File to deliver,Zu liefernde Datei
+File name of the file to deliver,Dateiname der zu liefernden Datei
+Company of the file to deliver,Unternehmen der zu liefernden Datei
+Day the file to deliver was placed,"Tag, an dem die zu liefernde Datei abgelegt wurde"
+"Kind of the file to deliver: pdf, tiff, image or other","Art der zu liefernden Datei: pdf, tiff, image oder other"
+SHA-256 of the file to deliver,SHA-256 der zu liefernden Datei
+"The archive holds the file, and it is due","Das Archiv hat die Datei, und sie ist fällig"
+The path of the search {detail} does not stay below the base URL of the archive.,Der Pfad der Suche {detail} bleibt nicht unter der Basis-URL des Archivs.
+{detail} is no name of a field of the search.,{detail} ist kein Name eines Feldes der Suche.
+The path of the file {detail} does not stay below the base URL of the archive or lacks the document.,"Der Pfad der Datei {detail} bleibt nicht unter der Basis-URL des Archivs, oder ihm fehlt das Dokument."
+The rule names no moment with a time zone since which the archive took in what is sent: {detail},"Die Regel nennt keinen Zeitpunkt mit Zeitzone, seit dem das Archiv aufgenommen hat, was gesendet wird: {detail}"
+The list {detail} holds a line that is no SHA-256.,"Die Liste {detail} enthält eine Zeile, die kein SHA-256 ist."
+The rule asks no archive.,Die Regel fragt kein Archiv.
+"The archive took the file in since the moment the rule names, or the rule takes it in.","Das Archiv hat die Datei seit dem Zeitpunkt der Regel aufgenommen, oder die Regel nimmt sie auf."
+"The archive took the file in on {detail}, before the moment the rule names.","Das Archiv hat die Datei am {detail} aufgenommen, vor dem Zeitpunkt der Regel."
+The rule leaves this file out.,Die Regel lässt diese Datei aus.
+The archive holds no document of this file.,Das Archiv hat kein Dokument zu dieser Datei.
+The answer of the archive does not read.,Die Antwort des Archivs lässt sich nicht lesen.
+The archive does not answer. {detail} It is asked again by itself.,Das Archiv antwortet nicht. {detail} Es wird von selbst erneut gefragt.
+The archive refused the question ({detail}); check its target and secret.,Das Archiv hat die Anfrage abgelehnt ({detail}); Ziel und Geheimnis prüfen.
+"The archive of the rule does not exist, is disabled, is no target of the transport HTTP, or its header lacks a secret.","Das Archiv der Regel gibt es nicht, es ist deaktiviert, es ist kein Ziel mit dem Transport HTTP, oder seinem Header fehlt das Geheimnis."
+The rule does not say completely what the archive is asked.,"Die Regel sagt nicht vollständig, was das Archiv gefragt wird."
+Nothing was sent: the archive gave no PDF of the picture {0} ({1}).,Nichts wurde gesendet: Das Archiv gab kein PDF zum Bild {0} heraus ({1}).
+Archive,Archiv
+The archive that is asked whether the file is due: a target of the transport HTTP with its header and secret; nothing is asked without one.,"Das Archiv, das gefragt wird, ob die Datei fällig ist: ein Ziel mit dem Transport HTTP samt Header und Geheimnis; ohne eines wird nichts gefragt."
+Path of the search,Pfad der Suche
+"Where the archive searches, below its base URL, such as api/documents/.","Wo das Archiv sucht, unter seiner Basis-URL, etwa api/documents/."
+Field of the search,Feld der Suche
+The name under which the SHA-256 of the file is asked for.,"Der Name, unter dem nach dem SHA-256 der Datei gefragt wird."
+Path of the file,Pfad der Datei
+"Where the archive hands out its PDF of a picture, with {id} for the document, such as api/documents/{id}/download/.","Wo das Archiv sein PDF eines Bildes herausgibt, mit {id} für das Dokument, etwa api/documents/{id}/download/."
+Taken in since,Aufgenommen seit
+"The moment from which on what the archive took in is sent, with its time zone, such as 2030-01-01T08:00:00+01:00.","Der Zeitpunkt, ab dem gesendet wird, was das Archiv aufgenommen hat, mit Zeitzone, etwa 2030-01-01T08:00:00+01:00."
+Never sent,Nie gesendet
+"The SHA-256 of each file that is never sent, one per line.","Der SHA-256 jeder Datei, die nie gesendet wird, einer je Zeile."
+Sent although older,Trotz Alter gesendet
+"The SHA-256 of each file that is sent although the archive took it in before, one per line.","Der SHA-256 jeder Datei, die gesendet wird, obwohl das Archiv sie vorher aufgenommen hat, einer je Zeile."
+The mail is kept as sent and is never sent again.,Die Mail gilt als gesendet und wird nie wieder gesendet.
+"Confirming the proposal then sends the mail once more. If it did arrive after all, the recipient has the document twice.","Wer den Vorschlag danach bestätigt, sendet die Mail noch einmal. Ist sie doch angekommen, hat der Empfänger den Beleg doppelt."
+"A file is attached, but it is not the one that was made for this document when it was submitted.","Eine Datei ist angehängt, aber nicht die, die beim Einreichen für dieses Dokument erzeugt wurde."
+A target of the transport HTTP needs a base URL.,Ein Ziel mit dem Transport HTTP braucht eine Basis-URL.
+"It was being sent to this address, and it is not known whether it arrived ({detail}).","Es wurde gerade an diese Adresse gesendet, und es ist nicht bekannt, ob es angekommen ist ({detail})."
+It was sent to this address already ({detail}).,Es wurde schon an diese Adresse gesendet ({detail}).
+"Kind of the PDF of the sales invoice, by its content","Art des PDF der Ausgangsrechnung, nach seinem Inhalt"
+Nothing was sent: the email account of the delivery target uses neither SSL nor STARTTLS.,Nichts wurde gesendet: Das E-Mail-Konto des Lieferziels nutzt weder SSL noch STARTTLS.
+Nothing was sent: the file {0} is gone or has changed since this proposal was made. Evaluate it again.,"Nichts wurde gesendet: Die Datei {0} ist weg oder hat sich geändert, seit dieser Vorschlag entstand. Werten Sie ihn erneut aus."
+"Nothing was sent: this site is not the one that sends files by mail. Only a site whose configuration names itself under {0} does, so that a copy of it never sends.","Nichts wurde gesendet: Diese Site ist nicht die, die Dateien per Mail sendet. Das tut nur eine Site, deren Konfiguration unter {0} sie selbst nennt, damit eine Kopie nie sendet."
+Nothing was sent: this site sends no mail (mute_emails).,Nichts wurde gesendet: Diese Site sendet keine Mail (mute_emails).
+Only the rule sets the values of this action. Release a new version of the rule to change them.,"Die Werte dieser Aktion setzt nur die Regel. Geben Sie eine neue Version der Regel frei, um sie zu ändern."
+Only the rule sets this: {0}. Release a new version of the rule to change it.,"Das setzt nur die Regel: {0}. Geben Sie eine neue Version der Regel frei, um es zu ändern."
+SHA-256 of the PDF of the sales invoice,SHA-256 des PDF der Ausgangsrechnung
+Several files could be the one made for this document; only a person can say which one it is.,"Mehrere Dateien könnten die für dieses Dokument erzeugte sein; nur eine Person kann sagen, welche es ist."
+The PDF made of the sales invoice when it was submitted,Das beim Einreichen erzeugte PDF der Ausgangsrechnung
+"The SHA-256 of the file is not known, so it could not be told whether it changed.","Der SHA-256 der Datei ist nicht bekannt, deshalb ließe sich nicht erkennen, ob sie sich geändert hat."
+The archive answered with a document that does not carry the SHA-256 asked for; check the field of the search.,"Das Archiv hat mit einem Dokument geantwortet, das den gefragten SHA-256 nicht trägt; prüfen Sie das Feld der Suche."
+The archive has no PDF of this picture ({detail}).,Das Archiv hat kein PDF dieses Bildes ({detail}).
+"The archive holds several documents of this file, or it does not know the field of the search.","Das Archiv hat mehrere Dokumente zu dieser Datei, oder es kennt das Feld der Suche nicht."
+The delivery target holds no recipient.,Das Lieferziel enthält keinen Empfänger.
+"The delivery target {detail} does not exist, is disabled or is not one of the transport Mail.","Das Lieferziel {detail} gibt es nicht, es ist deaktiviert oder keines mit dem Transport Mail."
+"The document changed before the action was carried out, so nothing was done; it is evaluated again by itself ({detail}).","Das Dokument hat sich geändert, bevor die Aktion ausgeführt wurde, deshalb ist nichts geschehen; es wird von selbst erneut ausgewertet ({detail})."
+"The document has changed since this proposal was made ({0}), so nothing was done. Evaluate it again.","Das Dokument hat sich geändert, seit dieser Vorschlag entstand ({0}), deshalb ist nichts geschehen. Werten Sie es erneut aus."
+"The document is no longer what this proposal was made for, such as an invoice that was cancelled, so nothing was done.","Das Dokument ist nicht mehr das, wofür dieser Vorschlag entstand, etwa eine stornierte Rechnung, deshalb ist nichts geschehen."
+"The document of this proposal is gone, so nothing was done.","Das Dokument dieses Vorschlags gibt es nicht mehr, deshalb ist nichts geschehen."
+The email account of the delivery target does not exist or is not enabled for outgoing mail.,"Das E-Mail-Konto des Lieferziels gibt es nicht, oder es ist nicht für ausgehende Mail aktiviert."
+The email account of the delivery target uses neither SSL nor STARTTLS.,Das E-Mail-Konto des Lieferziels nutzt weder SSL noch STARTTLS.
+"The file is a picture, and the rule names no archive that hands out a PDF of it.","Die Datei ist ein Bild, und die Regel nennt kein Archiv, das ein PDF davon herausgibt."
+The file is neither a PDF nor a TIFF nor a picture an archive has a PDF of; it is never sent.,"Die Datei ist weder ein PDF noch ein TIFF noch ein Bild, von dem ein Archiv ein PDF hat; sie wird nie gesendet."
+The file made for this document is not attached yet.,Die für dieses Dokument erzeugte Datei ist noch nicht angehängt.
+The first day has come,Der erste Tag ist gekommen
+The first day of the rule has come.,Der erste Tag der Regel ist gekommen.
+"The one address the attachment is sent to, such as the upload address of an archive; it is stored encrypted. A System Manager can read it.","Die eine Adresse, an die der Anhang gesendet wird, etwa die Upload-Adresse eines Archivs; sie wird verschlüsselt gespeichert. Ein System Manager kann sie lesen."
+The rule names no first day.,Die Regel nennt keinen ersten Tag.
+The rule sends nothing before {detail}; the case is looked at again on that day.,Die Regel sendet nichts vor dem {detail}; an diesem Tag wird der Fall erneut angesehen.
+The site can send the file,Die Site kann die Datei senden
+"The target, its email account and the site can send, and this was not sent to the address before.","Das Ziel, sein E-Mail-Konto und die Site können senden, und an die Adresse wurde dies noch nicht gesendet."
+"The value of the header, such as Token followed by the key; it is stored encrypted. A System Manager can read it.","Der Wert des Headers, etwa Token gefolgt vom Schlüssel; er wird verschlüsselt gespeichert. Ein System Manager kann ihn lesen."
+"This file is not sent: the folder it was placed in is not named after a company, or the person who placed it has no default company. Put it into the folder of a company as a new file.","Diese Datei wird nicht gesendet: Der Ordner, in den sie gelegt wurde, heißt nicht wie ein Unternehmen, oder die Person, die sie abgelegt hat, hat kein Standardunternehmen. Legen Sie sie als neue Datei in den Ordner eines Unternehmens."
+This file is not sent: the settings of the company {0} do not have it evaluated ({1}).,Diese Datei wird nicht gesendet: Nach den Einstellungen des Unternehmens {0} wird sie nicht ausgewertet ({1}).
+This site is not the one that sends files by mail ({detail} in its configuration).,"Diese Site ist nicht die, die Dateien per Mail sendet ({detail} in ihrer Konfiguration)."
+This site sends no mail (mute_emails).,Diese Site sendet keine Mail (mute_emails).
+"What the action needs could not be reached in every attempt, so nothing was done and a person decides ({detail}).","Was die Aktion braucht, war in keinem Versuch erreichbar, deshalb ist nichts geschehen und eine Person entscheidet ({detail})."
+"What the action needs could not be reached, so nothing was done; it is tried again by itself ({detail}).","Was die Aktion braucht, war nicht erreichbar, deshalb ist nichts geschehen; es wird von selbst erneut versucht ({detail})."
+"Why the PDF of the sales invoice is not known: file_missing, file_several or file_unidentified","Warum das PDF der Ausgangsrechnung nicht bekannt ist: file_missing, file_several oder file_unidentified"
+"{0}: no condition may test the fact {1}; a document without it would match no rule and be missed. Test another fact, and the proposal says what is missing.","{0}: Keine Bedingung darf den Fakt {1} prüfen; ein Dokument ohne ihn passte auf keine Regel und fiele niemandem auf. Prüfen Sie einen anderen Fakt, dann sagt der Vorschlag, was fehlt."
+The PDF the archive handed out breaks off before its end. It is asked again by itself.,"Das PDF, das das Archiv herausgegeben hat, bricht vor seinem Ende ab. Es wird von selbst erneut gefragt."

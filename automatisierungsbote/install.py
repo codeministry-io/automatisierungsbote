@@ -21,6 +21,7 @@ import frappe
 from automatisierungsbote.about import BLOCK
 from automatisierungsbote.core.lifecycle import ENGINE, MANAGER, REVIEWER
 from automatisierungsbote.packs.accounting import site as accounting_site
+from automatisierungsbote.packs.delivery import delivery_site
 from automatisierungsbote.packs.documents import actions_site, intake_site
 
 APP = "automatisierungsbote"
@@ -48,6 +49,7 @@ def after_install():
 	actions_site.make_custom_fields()
 	accounting_site.make_indexes()
 	intake_site.ensure_folders()
+	delivery_site.ensure_folder()
 
 
 def after_migrate():
@@ -75,6 +77,7 @@ def after_uninstall():
 	actions_site.remove_custom_fields()
 	accounting_site.remove_indexes()
 	intake_site.remove_folders()
+	delivery_site.remove_folder()
 	for dock in frappe.get_all("Dock", filters={"app": APP}, pluck="name"):
 		frappe.delete_doc("Dock", dock, ignore_permissions=True, force=True)
 	if frappe.db.exists("Custom HTML Block", BLOCK):
@@ -84,6 +87,8 @@ def after_uninstall():
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
 		# Frappe keeps the values of password fields in __Auth and drops only the table of the DocType.
 		frappe.db.delete("__Auth", {"doctype": doctype})
+		# The marks of the mails a site has sent refer to the DocType itself (packs/delivery/delivery_site.py).
+		frappe.db.delete("Comment", {"reference_doctype": "DocType", "reference_name": doctype})
 	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
 		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)

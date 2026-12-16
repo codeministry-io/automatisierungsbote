@@ -19,7 +19,8 @@
 				"company_of": "company_of",
 				"date_of": "date_of",
 				"missed": "missed",
-				"reroute": "routed_company"
+				"reroute": "routed_company",
+				"only_with_rule": false
 			}
 		},
 		{
@@ -237,7 +238,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -262,7 +264,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "check",
@@ -274,7 +278,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -286,7 +292,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe_invoice",
@@ -302,7 +310,8 @@
 					"submit": "submit",
 					"discard": "discard"
 				},
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -325,7 +334,8 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": true
+				"posts": true,
+				"fresh_facts": false
 			}
 		},
 		{
@@ -342,7 +352,9 @@
 				"title": "The document is addressed to the company",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -359,7 +371,9 @@
 				"title": "The invoice the document belongs to is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -376,7 +390,9 @@
 				"title": "The rule may act without a person",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -395,7 +411,9 @@
 				"title": "The bundle is not held",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -412,7 +430,9 @@
 				"title": "The document is in the currency of the company",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -429,7 +449,9 @@
 				"title": "The fixed rules are respected",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -446,7 +468,9 @@
 				"title": "Every line has an account",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -463,7 +487,9 @@
 				"title": "The document has not been seen before",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -480,7 +506,9 @@
 				"title": "The document prints its number",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -497,7 +525,9 @@
 				"title": "The period is not closed",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -514,7 +544,9 @@
 				"title": "The document names the company as its recipient",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -531,7 +563,9 @@
 				"title": "The reverse charge adds and deducts the tax",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -548,7 +582,9 @@
 				"title": "The supplier is found and enabled",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -565,7 +601,9 @@
 				"title": "The German tax rate of every line is known",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -582,7 +620,9 @@
 				"title": "The tax template of the tax case is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -599,7 +639,9 @@
 				"title": "ERPNext works out the totals of the document",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -616,7 +658,9 @@
 				"title": "The document prints its VAT or why it charges none",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{

@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.canonical import canonical_json
 from automatisierungsbote.core.decision import Decision, Origin
 from automatisierungsbote.core.drafts import DRAFT_CANCELLED, DRAFT_DELETED
@@ -374,8 +375,9 @@ def reevaluation_problem(rows: Iterable[Mapping[str, object]]) -> str | None:
 def recheck_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, object]]) -> str | None:
 	"""Why the sweep does not evaluate the document of a decision again, or None when the decision is open: the
 	latest of its document (`rows`, which may hold the decision itself), nothing executed for the document, also
-	nothing undone since except a decision by hand, not handled by a person, not certain, without a model step, and not a proposal left by an
-	execution that failed, which is never tried again."""
+	nothing undone since except a decision by hand, not handled by a person, not certain, without a model step, not a
+	proposal left by an execution that failed, which is never tried again, and not one whose execution did not begin,
+	which is tried again in its own time (`core/provider_retry.py`)."""
 	others = [row for row in rows if row.get("name") != fields.get("name")]
 	if any(int(row["generation"]) > int(fields["generation"]) for row in others):  # type: ignore[call-overload]
 		return "superseded"
@@ -387,8 +389,11 @@ def recheck_problem(fields: Mapping[str, object], rows: Iterable[Mapping[str, ob
 		return "certain"
 	if fields.get("prompt_template"):
 		return "model_step"
-	if "execution_failed" in _reason_codes(fields.get("reasons")):
+	codes = _reason_codes(fields.get("reasons"))
+	if "execution_failed" in codes:
 		return "execution_failed"
+	if codes & provider_retry.HELD:
+		return "execution_held"
 	return None
 
 

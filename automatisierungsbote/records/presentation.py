@@ -97,6 +97,12 @@ CORE_REASONS: Mapping[str, str] = {
 	"person decides; Try the Model Provider Again in the settings of the company tries every such case again.",
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",
 	"execution_failed": "Executing the action failed, so nothing was posted and a person decides ({detail}).",
+	"execution_waiting": "What the action needs could not be reached, so nothing was done; it is tried again by itself "
+	"({detail}).",
+	"execution_exhausted": "What the action needs could not be reached in every attempt, so nothing was done and a person "
+	"decides ({detail}).",
+	"facts_changed": "The document changed before the action was carried out, so nothing was done; it is evaluated again "
+	"by itself ({detail}).",
 	"sweep_result_changed": "Evaluated again by the sweep because the result changed.",
 	"recorded_by_hand": "Done by hand: a person posted or assigned the voucher outside the rules.",
 	"draft_changed": "A person changed the draft, so it was left as it is and nothing was submitted.",

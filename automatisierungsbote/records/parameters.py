@@ -15,13 +15,13 @@ Whether the documents the link parameters name exist, are enabled and meet their
 site through a lookup it is given, so that saving, releasing and executing a rule check them the same way."""
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
 from automatisierungsbote.core.canonical import CanonicalError, decimal_text, plain, written_json
 from automatisierungsbote.core.display import Formatter, text
-from automatisierungsbote.core.registry import LINK_TYPES, Fact, Parameter, ParameterType
+from automatisierungsbote.core.registry import COMPANIONS, LINK_TYPES, Fact, Parameter, ParameterType
 from automatisierungsbote.records.values import StoredValueError, parse_object
 
 NUMBER = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)?")
@@ -330,11 +330,15 @@ def linked_text(parameter: Parameter, value: object, formatter: Formatter) -> st
 
 
 def fact_problems(
-	declared: Iterable[Parameter], parameters: Mapping[str, object], facts: Iterable[Fact]
+	declared: Iterable[Parameter],
+	parameters: Mapping[str, object],
+	facts: Iterable[Fact],
+	tested: Collection[str] = (),
 ) -> tuple[ParameterProblem, ...]:
 	"""What is wrong with the facts of the trigger of a rule that its parameters use: a fact a text names that the
 	trigger does not declare, or declares without the document type the parameter takes, and a placeholder of a text
-	that uses the facts of the trigger that is none of them; a value that is no text or has a brace of its own. A
+	that uses the facts of the trigger that is none of them; a value that is no text or has a brace of its own; and a
+	fact a parameter keeps from being tested (`Parameter.untested`) that the conditions of the rule test. A
 	parameter that is not set has no problem."""
 	by_key = {fact.key: fact for fact in facts}
 	found: list[ParameterProblem] = []
@@ -352,6 +356,11 @@ def fact_problems(
 				found.append(
 					ParameterProblem(parameter.key, "fact_not_of_type", value, parameter.fact_document_type)
 				)
+			elif parameter.untested:
+				kept = (value, *(f"{value}_{name}" for name in COMPANIONS))
+				found += [
+					ParameterProblem(parameter.key, "fact_tested", key) for key in kept if key in tested
+				]
 		elif _stray_brace(value):
 			found.append(ParameterProblem(parameter.key, "brace_invalid", value))
 		else:

@@ -34,8 +34,12 @@ BANK_TRANSACTION_INDEXES = (
 	"bank_party_account_number_index",
 	"bank_party_name_index",
 )
-# The folders of the intake of documents in the file manager.
-INTAKE_FOLDERS = ("Home/Incoming Documents", "Home/Incoming Documents/To Clarify")
+# The folders of the intake and of the outgoing documents in the file manager.
+INTAKE_FOLDERS = (
+	"Home/Incoming Documents",
+	"Home/Incoming Documents/To Clarify",
+	"Home/Outgoing Documents",
+)
 ROLES = ("Automatisierungsbote Manager", "Automatisierungsbote Reviewer", "Automatisierungsbote")
 REPORTS = ("Automatic Postings by Month", "Open Money in Transit", "Rule Register", "Shadow Comparison")
 PRINT_FORMAT = "Rule Sheet"
@@ -141,6 +145,9 @@ def check_the_site_without_the_app():
 		assert not frappe.db.table_exists(doctype), doctype
 		assert not frappe.db.exists("Version", {"ref_doctype": doctype}), doctype
 		assert not frappe.db.exists("Comment", {"reference_doctype": doctype}), doctype
+		assert not frappe.db.exists("Comment", {"reference_doctype": "DocType", "reference_name": doctype}), (
+			doctype
+		)
 	for field in CUSTOM_FIELDS:
 		assert not frappe.db.exists("Custom Field", field), field
 	for index in BANK_ACCOUNT_INDEXES:

@@ -1,6 +1,94 @@
 {
 	"entries": [
 		{
+			"kind": "trigger",
+			"name": "delivery.file_placed",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Trigger",
+				"name": "delivery.file_placed",
+				"document_type": "File",
+				"event": "after_insert",
+				"applies": "applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": null,
+				"identity": null,
+				"pending": null,
+				"pending_fields": [],
+				"company_of": "company_of",
+				"date_of": "date_of",
+				"missed": "missed",
+				"reroute": null,
+				"only_with_rule": false
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "delivery.file",
+			"pack": "delivery",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "delivery.file",
+				"triggers": [
+					"delivery.file_placed"
+				],
+				"facts": [
+					{
+						"type": "text",
+						"key": "delivery_file",
+						"label": "File to deliver",
+						"choices": [],
+						"document_type": "File",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "delivery_file_name",
+						"label": "File name of the file to deliver",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "delivery_company",
+						"label": "Company of the file to deliver",
+						"choices": [],
+						"document_type": "Company",
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "delivery_date",
+						"label": "Day the file to deliver was placed",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "delivery_file_kind",
+						"label": "Kind of the file to deliver: pdf, tiff, image or other",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "delivery_file_digest",
+						"label": "SHA-256 of the file to deliver",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide_file",
+				"observe": null,
+				"with_proposal": null
+			}
+		},
+		{
 			"kind": "action",
 			"name": "delivery.send_file",
 			"pack": "delivery",
@@ -22,7 +110,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -34,7 +124,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": "File"
+						"fact_document_type": "File",
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -46,7 +138,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": false,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -58,7 +152,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": true,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
 					},
 					{
 						"type": "text",
@@ -70,7 +166,9 @@
 						"filters": [],
 						"placeholder_help": [],
 						"trigger_facts": true,
-						"fact_document_type": null
+						"fact_document_type": null,
+						"rule_only": false,
+						"untested": false
 					}
 				],
 				"describe": "describe",
@@ -81,7 +179,209 @@
 				"explain_decline": null,
 				"suggest_parameters": null,
 				"draft": null,
-				"posts": false
+				"posts": false,
+				"fresh_facts": false
+			}
+		},
+		{
+			"kind": "action",
+			"name": "delivery.send_mail",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Action",
+				"name": "delivery.send_mail",
+				"build": "build",
+				"execute": "send_mail",
+				"undo": "undo_mail",
+				"compared": false,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "target",
+						"label": "Delivery target",
+						"help": "Where the file is sent: a target of the transport Mail, with its email account and its recipient.",
+						"placeholders": [],
+						"document_type": "Automation Delivery Target",
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "file_fact",
+						"label": "Fact of the file",
+						"help": "The fact of the trigger that names the File to send.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": "File",
+						"rule_only": true,
+						"untested": true
+					},
+					{
+						"type": "text",
+						"key": "source_fact",
+						"label": "Fact of the source",
+						"help": "The fact that names what is delivered, such as the invoice a file belongs to, so that it is sent only once even if its file is made anew; the content of the file if empty.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "not_before",
+						"label": "Not before",
+						"help": "The first day on which anything is sent, as YYYY-MM-DD; nothing is sent without it.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "link",
+						"key": "archive",
+						"label": "Archive",
+						"help": "The archive that is asked whether the file is due: a target of the transport HTTP with its header and secret; nothing is asked without one.",
+						"placeholders": [],
+						"document_type": "Automation Delivery Target",
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "archive_path",
+						"label": "Path of the search",
+						"help": "Where the archive searches, below its base URL, such as api/documents/.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "archive_field",
+						"label": "Field of the search",
+						"help": "The name under which the SHA-256 of the file is asked for.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "archive_file",
+						"label": "Path of the file",
+						"help": "Where the archive hands out its PDF of a picture, with {id} for the document, such as api/documents/{id}/download/.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "text",
+						"key": "archive_since",
+						"label": "Taken in since",
+						"help": "The moment from which on what the archive took in is sent, with its time zone, such as 2030-01-01T08:00:00+01:00.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "lines",
+						"key": "archive_left_out",
+						"label": "Never sent",
+						"help": "The SHA-256 of each file that is never sent, one per line.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					},
+					{
+						"type": "lines",
+						"key": "archive_taken_in",
+						"label": "Sent although older",
+						"help": "The SHA-256 of each file that is sent although the archive took it in before, one per line.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [],
+						"trigger_facts": false,
+						"fact_document_type": null,
+						"rule_only": true,
+						"untested": false
+					}
+				],
+				"describe": "describe",
+				"summary": "Sends a file of the case as the attachment of a mail to a delivery target, once, and posts nothing.",
+				"title": "Send File by Mail",
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null,
+				"suggest_parameters": null,
+				"draft": null,
+				"posts": false,
+				"fresh_facts": true
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.archived",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.archived",
+				"evaluate": "archived",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "The archive holds the file, and it is due",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [
+					"archive_not_due",
+					"archive_left_out"
+				],
+				"waits": null
 			}
 		},
 		{
@@ -98,7 +398,71 @@
 				"title": "What is sent where is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"final": [],
+				"waits": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.mail_complete",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.mail_complete",
+				"evaluate": "complete",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "What is mailed where is known",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [
+					"kind_not_sent"
+				],
+				"waits": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.ready",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.ready",
+				"evaluate": "ready",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "The site can send the file",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [
+					"sent_before",
+					"unsettled"
+				],
+				"waits": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "delivery.started",
+			"pack": "delivery",
+			"declaration": {
+				"type": "Check",
+				"name": "delivery.started",
+				"evaluate": "started",
+				"actions": [
+					"delivery.send_mail"
+				],
+				"title": "The first day has come",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null,
+				"final": [],
+				"waits": "not_yet"
 			}
 		}
 	]

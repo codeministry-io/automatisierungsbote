@@ -886,6 +886,9 @@ class SweepTest(EngineTestCase):
 					"waiting_for_provider",
 					"provider_given_up",
 					"last_provider_error",
+					"final_by_check",
+					"waiting_to_execute",
+					"execution_given_up",
 				},
 			)
 			with self.scheduled() as scheduled:
