@@ -92,6 +92,14 @@
 					},
 					{
 						"type": "text",
+						"key": "company_printed_names",
+						"label": "Further names of the company on documents",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
 						"key": "routed_from",
 						"label": "The company the upload was meant for, when the document is addressed to another",
 						"choices": [],
@@ -838,7 +846,8 @@
 					"document_file",
 					"page_count",
 					"page_total",
-					"company_master_data"
+					"company_master_data",
+					"company_printed_names"
 				],
 				"render": "render_text",
 				"answer": {
@@ -2363,7 +2372,7 @@
 					"addressee.kind"
 				],
 				"ignored_fields": [],
-				"comparable": null,
+				"comparable": "comparable",
 				"blocks": [
 					"document_text",
 					"document_pages",
@@ -3054,7 +3063,8 @@
 				},
 				"skip": "einvoice_alone",
 				"company_facts": [
-					"company_master_data"
+					"company_master_data",
+					"company_printed_names"
 				]
 			}
 		},
