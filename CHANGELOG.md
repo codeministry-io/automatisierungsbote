@@ -25,6 +25,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A check may name reasons after which nothing changes by itself and a day before which nothing does (`Check.final`, `Check.waits`); the sweep leaves such decisions alone, and takes the second kind up on its day.
 - A parameter may be the rule's alone (`Parameter.rule_only`) and keep its fact from being a condition (`Parameter.untested`); a trigger may make its documents cases only where a rule wants them (`Trigger.only_with_rule`).
 - Files are sent by mail only from a site whose configuration names itself under `automatisierungsbote_mail_site`, over a connection whose certificate is checked ([Delivery pack](docs/en/delivery.md#sending-by-mail)).
+- Automation Company Settings has the field Further Names on Documents: names incoming documents print for the company besides its own, one per line, such as the name of the owner of a sole proprietorship. A document that prints one of them in full, and no other VAT ID, is addressed to the company, and two readings that only differ in calling the addressee the company or a person agree. Another word, such as a legal form, makes it another name; an empty field changes nothing ([Documents pack](docs/en/documents.md#further-names-of-the-company)).
 
 ### Changed
 
@@ -33,6 +34,11 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - The sweep begins no second look after 90 seconds and commits what each look came to ([Engine](docs/en/engine.md#second-look-at-open-decisions)).
 - A file in the intake whose content is attached to a posted Purchase Invoice or Journal Entry of the company already, such as a receipt a person booked by hand, is filed away whatever it reads and never drafted as a second invoice; the comment names the posted document, and a draft or a cancelled document does not count. The check of the currency still blocks a draft in another currency ([Documents pack](docs/en/documents.md#facts-of-the-document)).
 - A file in the intake that copies an earlier file of the same content, in the same folder or with a decision already, is no case of its own: sending one document twice, as a webhook that fires again does, makes one case and not two. The copy gets a comment that names the earlier file ([Documents pack](docs/en/documents.md#which-file-is-a-case)).
+
+### Fixed
+
+- An invoice of a seller of another member state is no longer held because only one kind of reading gives its reverse charge as a VAT row, where the VAT ID of the seller, which both give, decides the tax case anyway ([Documents pack](docs/en/documents.md#the-rules)).
+- The photo of a phone that carries further pictures after the photo, such as its preview, is read as an image instead of having no page.
 
 ## [0.11.3] - 2026-12-11
 
