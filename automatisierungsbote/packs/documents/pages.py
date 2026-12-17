@@ -22,8 +22,9 @@ JPEG_QUALITY = 85
 MEDIA_TYPE = "image/jpeg"
 MAX_BYTES = 25 * 1024 * 1024
 """The largest file rendered."""
-IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
-"""The formats of an image that is read as a single page."""
+IMAGE_FORMATS = ("JPEG", "MPO", "PNG", "WEBP")
+"""The formats of an image that is read as a single page. `MPO` is how the photo of many phones reads: a JPEG that
+carries further pictures after the photo, such as its preview; the photo, the first one, is the page."""
 
 NOT_A_DOCUMENT = "not_a_document"
 TOO_LARGE = "too_large"
