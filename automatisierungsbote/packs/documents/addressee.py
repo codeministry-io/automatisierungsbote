@@ -278,10 +278,16 @@ def kinds(structures: Iterable[Mapping[str, object]]) -> list[str]:
 
 
 def as_company(given: Sequence[Given]) -> list[Given]:
-	"""The readings with the company as their addressee, where they say nothing or a person (`SETTLED_BY_NAME`)."""
+	"""The readings with the company as their addressee, where they say nothing or a person (`SETTLED_BY_NAME`) and
+	print a name, which is a declared one (`names_company`). A reading that prints none confirms nothing."""
 	return [
 		replace(item, facts={**item.facts, KIND_FACT: fixed_rules.COMPANY})
-		if str(item.facts.get(KIND_FACT) or "").strip() in SETTLED_BY_NAME
+		if str(item.facts.get(KIND_FACT) or "").strip() in SETTLED_BY_NAME and _prints_a_name(item)
 		else item
 		for item in given
 	]
+
+
+def _prints_a_name(item: Given) -> bool:
+	structure = consensus.structure_of(item.facts)
+	return bool(_values([structure], "buyer", "name") or _values([structure], "addressee", "name_as_printed"))

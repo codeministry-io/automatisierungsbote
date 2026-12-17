@@ -33,7 +33,7 @@ from automatisierungsbote.core.questions import Image
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import ContextBlock, Facts, PromptTemplate, Reading, Then
 from automatisierungsbote.core.setups import Request
-from automatisierungsbote.packs.documents import addressee, consensus, pages, schema
+from automatisierungsbote.packs.documents import addressee, consensus, fixed_rules, pages, schema
 
 TEXT_TEMPLATE = "documents.structure_text"
 PAGES_TEMPLATE = "documents.structure_pages"
@@ -369,12 +369,14 @@ def einvoice_alone(facts: Facts) -> bool:
 
 
 def comparable(given: Sequence[Given], sent: Facts) -> Sequence[Given]:
-	"""The readings as the engine compares them: where every reading names the buyer by a further name of the company, one
-	that says nothing of the addressee or calls it a person means the company. Without further names the readings
-	are as they are. The VAT ID and the group are not known here; the stage that follows (`chain.py`) decides with
-	them, from the readings as they were given."""
+	"""The readings as the engine compares them: where every reading names the buyer by a further name of the company and
+	one says the addressee is the company, another that says nothing or a person means the company too. Otherwise
+	the readings are as they are, so that what is recorded is what a reading said. The VAT ID and the group are not
+	known here; the stage that follows (`chain.py`) decides with them, from the readings as they were given."""
 	names = addressee.declared_names(sent.get(PRINTED_NAMES_FACT))
 	structures = addressee.structures_of(given)
+	if fixed_rules.COMPANY not in addressee.kinds(structures):
+		return given
 	if not addressee.names_company(structures, names) or addressee.names_another(structures, names):
 		return given
 	return addressee.as_company(given)
