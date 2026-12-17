@@ -85,7 +85,8 @@ def master_data(company: str) -> CompanyMasterData | None:
 	"""The company and the other companies of its group as the master data the model is told of: names, VAT IDs,
 	addresses and the own bank accounts of the company, and its further names on documents from its settings. The group is the companies under the same top parent company
 	in ERPNext's tree of companies; a company without a parent and without children has none. The other companies of
-	a site are not its group by being there: they may be strangers, such as the clients of a bookkeeper."""
+	a site are not its group by being there: they may be strangers, such as the clients of a bookkeeper. They are the
+	`others`, whose names only the comparison of a buyer reads and no model is told."""
 	import frappe
 
 	rows = {
@@ -136,12 +137,11 @@ def master_data(company: str) -> CompanyMasterData | None:
 	]
 	further = addressee.declared_names(frappe.db.get_value(SETTINGS, company, "printed_names"))
 	own = site_values.entity(dict(rows[company]), addresses, accounts, places, further)
-	group = [
-		site_values.entity(dict(row))
-		for name, row in rows.items()
-		if name != company and top(name) == top(company)
-	]
-	return site_values.master_data(own, group)
+	group, others = [], []
+	for name, row in rows.items():
+		if name != company:
+			(group if top(name) == top(company) else others).append(site_values.entity(dict(row)))
+	return site_values.master_data(own, group, others)
 
 
 def frappe_currency(company: str) -> str | None:

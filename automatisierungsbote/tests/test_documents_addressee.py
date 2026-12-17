@@ -313,7 +313,12 @@ class FurtherLinesTest(TestCase):
 
 	def test_the_name_of_the_company_itself_is_no_other_one(self):
 		own = ("Muster GmbH", "Erika Muster", "Erika Muster e.K.")
-		for line in ("Muster GmbH", "c/o Muster GmbH, 2. OG", "Erika Muster Muster GmbH", "Erika Muster e.K."):
+		for line in (
+			"Muster GmbH",
+			"c/o Muster GmbH, 2. OG",
+			"Erika Muster Muster GmbH",
+			"Erika Muster e.K.",
+		):
 			with self.subTest(line=line):
 				self.assertFalse(self.names_another(line, own))
 		for line in ("Anna Muster GmbH", "Muster GmbH & Co. KG", "Erika Muster GmbH"):

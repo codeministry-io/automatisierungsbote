@@ -309,9 +309,12 @@ def entity(
 	)
 
 
-def master_data(company: Entity, group: Iterable[Entity] = ()) -> CompanyMasterData:
-	"""The master data the model is told of: the company and the other entities of the group."""
-	return CompanyMasterData(company, tuple(group))
+def master_data(
+	company: Entity, group: Iterable[Entity] = (), others: Iterable[Entity] = ()
+) -> CompanyMasterData:
+	"""The master data the model is told of, the company and the other entities of the group, and the other companies
+	of the site, which it is not told of."""
+	return CompanyMasterData(company, tuple(group), others=tuple(others))
 
 
 def seen_document(
