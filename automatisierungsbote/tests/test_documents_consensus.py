@@ -9,7 +9,7 @@ from automatisierungsbote.core.names import is_name
 from automatisierungsbote.core.questions import QuestionKind
 from automatisierungsbote.core.readings import Given, settle
 from automatisierungsbote.packs.documents import consensus as c
-from automatisierungsbote.packs.documents import reading_checks, schema
+from automatisierungsbote.packs.documents import fixed_rules, reading_checks, schema
 from automatisierungsbote.packs.documents.consensus import Reason, State
 from automatisierungsbote.tests import documents_data as data
 
@@ -385,6 +385,60 @@ class ConfirmationTest(TestCase):
 				other = document()
 				other["vat_breakdown"] = []
 				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+
+	@staticmethod
+	def foreign(*rows, **changes):
+		"""An invoice of a seller of another member state over 100.00 without VAT, with the VAT rows given."""
+		value = document(rate="0", seller__country="IE", seller__vat_id="IE1234567A", seller__tax_number="")
+		value["vat_breakdown"] = [dict(value["vat_breakdown"][0], **row) for row in rows]
+		for path, new in changes.items():
+			section, name = path.split("__")
+			value[section][name] = new
+		return value
+
+	def test_a_reverse_charge_row_of_one_kind_is_taken_where_the_seat_of_the_seller_decides_it_anyway(self):
+		for wording in ("", "Reverse charge applies"):
+			row = {"category": "reverse_charge", "exemption_reason": wording}
+			for one, other in (
+				(self.foreign(row), self.foreign()),
+				(self.foreign(), self.foreign(row, seller__country="")),
+			):
+				with self.subTest(wording=wording):
+					result = settle_pair(one, other)
+					self.assertEqual(result.state, State.SETTLED, result.reason)
+					self.assertEqual(
+						result.observations, (c.Observation(c.ROWS_FROM_ONE_KIND, "vat_breakdown"),)
+					)
+					silent = settle_pair(self.foreign(), self.foreign()).structure
+					found, without = (
+						fixed_rules.fixed_rules(each, "company") for each in (result.structure, silent)
+					)
+					self.assertEqual(found, without)
+
+	def test_a_reverse_charge_row_of_one_kind_is_held_where_the_seat_does_not_decide_it(self):
+		row = {"category": "reverse_charge"}
+		for name, changes, more in (
+			("a domestic seller", {"seller__country": "DE", "seller__vat_id": "DE123456789"}, {}),
+			(
+				"a third country",
+				{"seller__country": "US", "seller__vat_id": "", "seller__tax_number": "1"},
+				{},
+			),
+			("an unclear seat", {"seller__country": "US"}, {}),
+			("no vat id", {"seller__vat_id": "", "seller__tax_number": "1"}, {}),
+			("another category", {}, {"category": "intra_community"}),
+			("another wording", {}, {"exemption_reason": "Exempt supply"}),
+			("insurance tax", {}, {"exemption_reason": "Reverse charge, insurance tax"}),
+			("a rate", {}, {"rate": ""}),
+		):
+			with self.subTest(name):
+				one, other = self.foreign({**row, **more}, **changes), self.foreign(**changes)
+				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
+
+	def test_a_vat_id_only_one_kind_gives_does_not_decide_the_seat(self):
+		one = self.foreign({"category": "reverse_charge"}, seller__tax_number="1")
+		other = self.foreign(seller__tax_number="1", seller__vat_id="")
+		self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
 
 	def test_a_document_without_a_vat_breakdown_is_settled_when_no_reading_gives_one(self):
 		one = document()
