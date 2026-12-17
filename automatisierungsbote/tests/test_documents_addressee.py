@@ -222,6 +222,51 @@ class ReadingsTest(TestCase):
 		self.assertEqual(outcome(made), ("hold", "addressee_not_company", "other_group_entity"))
 
 
+class NameAloneTest(TestCase):
+	"""Where a reading said a person or nothing and the further name alone makes it the company, a person confirms."""
+
+	BY_NAME = (False, "addressee_by_name_alone")
+
+	def verdict(self, made):
+		found = checks.addressee_confirmed(made, {})
+		return found.passed, found.reason.code
+
+	def test_a_reading_that_said_a_person_or_nothing_needs_a_person(self):
+		for one, other in (("company", "person"), ("person", "company"), ("person", "person"), ("", "company")):
+			with self.subTest(kinds=(one, other)):
+				made = stage_of(reading(OWNER, one), reading(OWNER, other))
+				self.assertEqual(outcome(made), BOOKED)
+				self.assertTrue(checks.addressee_is_company(made, {}).passed)
+				self.assertEqual(self.verdict(made), self.BY_NAME)
+
+	def test_readings_that_all_say_the_company_need_none(self):
+		plain = Reads(master=master(group=()))
+		for made in (
+			stage_of(reading(OWNER)),
+			stage_of(reading(f"{OWNER} | Freelancer"), reads=plain),
+			stage_of(reading(OWNER, vat_id=VAT_ID), reads=plain),
+		):
+			self.assertEqual(outcome(made), BOOKED)
+			self.assertEqual(self.verdict(made), (True, "addressee_confirmed"))
+
+	def test_an_e_invoice_by_the_name_alone_needs_a_person_and_one_by_the_vat_id_none(self):
+		files = json.dumps([{"file": "X", "name": "x.xml", "role": "data", "hash": "a", "reason": ""}])
+		for vat_id, expected in (("", self.BY_NAME), (VAT_ID, (True, "addressee_confirmed"))):
+			with self.subTest(vat_id=vat_id):
+				value = reading(OWNER, "", vat_id)
+				made = run(Reads(master=SOLE, einvoice=value), given=[], bundle_files=files)[0].facts
+				self.assertEqual(outcome(made), BOOKED)
+				self.assertEqual(self.verdict(made), expected)
+
+	def test_a_missing_fact_fails(self):
+		self.assertEqual(self.verdict({}), self.BY_NAME)
+
+	def test_it_only_bars_automation(self):
+		only = {name: flag for name, _function, _actions, flag in checks.CHECKS}
+		self.assertEqual(checks.ADDRESSEE_CONFIRMED, "documents.addressee_confirmed")
+		self.assertTrue(only[checks.ADDRESSEE_CONFIRMED])
+
+
 class FurtherLinesTest(TestCase):
 	"""A company printed below the name of a person, which a reading puts into another line of the address."""
 
