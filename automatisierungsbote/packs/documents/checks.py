@@ -272,7 +272,7 @@ def _posted(preview: Mapping[str, object], side: str) -> Decimal:
 	return sum(
 		(
 			abs(_amount(row.get("amount")) or Decimal(0))
-			for row in (rows if isinstance(rows, list) else ())
+			for row in (rows if isinstance(rows, list | tuple) else ())
 			if isinstance(row, Mapping) and row.get("add_deduct") == side
 		),
 		Decimal(0),
@@ -301,7 +301,7 @@ def tax_rates_known(facts: Mapping[str, object], preview: Mapping[str, object]) 
 	sources = preview.get("rate_sources")
 	proposed = [
 		f"line {entry.get('line')}: {entry.get('rate')} % ({_SOURCES.get(str(entry.get('source')), entry.get('source'))})"
-		for entry in (sources if isinstance(sources, list) else ())
+		for entry in (sources if isinstance(sources, list | tuple) else ())
 		if isinstance(entry, Mapping) and entry.get("source") not in ("history", plans.BREAKDOWN_SOURCE)
 	]
 	if proposed:
@@ -332,7 +332,7 @@ def _record(facts: Mapping[str, object]) -> Mapping[str, object]:
 		found = json.loads(str(facts.get("document_record") or "null"))
 	except ValueError:
 		return {}
-	return found if isinstance(found, dict) else {}
+	return found if isinstance(found, Mapping) else {}
 
 
 def _why_not_charged(document: Mapping[str, object]) -> str:
@@ -340,7 +340,7 @@ def _why_not_charged(document: Mapping[str, object]) -> str:
 	rows = document.get("vat_breakdown")
 	said = {
 		str(row.get("category")) if row.get("category") in NOT_CHARGED else "exemption wording"
-		for row in (rows if isinstance(rows, list) else ())
+		for row in (rows if isinstance(rows, list | tuple) else ())
 		if isinstance(row, Mapping)
 		and (row.get("category") in NOT_CHARGED or str(row.get("exemption_reason") or "").strip())
 	}
