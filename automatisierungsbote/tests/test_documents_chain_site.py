@@ -58,6 +58,8 @@ class ChainSiteTest(IntakeTestCase):
 		told = chain_site.master_data(self.company)
 		self.assertEqual(sorted(entity.name for entity in told.group), sorted([parent, sister]))
 		self.assertEqual(chain_site.master_data(self.other).group, ())
+		self.assertIn(self.other, [entity.name for entity in told.others])
+		self.assertFalse({self.company, parent, sister} & {entity.name for entity in told.others})
 
 	def test_the_further_names_of_the_settings_are_master_data_and_a_fact(self):
 		self.assertEqual(chain_site.master_data(self.company).company.further_names, ())

@@ -33,6 +33,14 @@ def reading(name, kind="company", vat_id="", as_printed=""):
 	return value
 
 
+def with_lines(name=OWNER, kind="company", evidence="", **lines):
+	"""A reading of a buyer with further lines of the address."""
+	value = reading(name, kind)
+	value["buyer"] |= lines
+	value["addressee"]["evidence"] = evidence
+	return value
+
+
 def given(*values):
 	return [consensus.given_of(label, value) for label, value in zip(("text", "pages"), values, strict=True)]
 
@@ -212,6 +220,128 @@ class ReadingsTest(TestCase):
 		other = reading(f"{OWNER} GmbH", "")
 		made = run(Reads(master=SOLE, einvoice=other), given=[], bundle_files=files)[0].facts
 		self.assertEqual(outcome(made), ("hold", "addressee_not_company", "other_group_entity"))
+
+
+class FurtherLinesTest(TestCase):
+	"""A company printed below the name of a person, which a reading puts into another line of the address."""
+
+	SISTER = "Beispielfrau Holding GmbH"
+	ALONE = Reads(master=master(OWNER, group=()))
+
+	def test_a_company_in_another_line_of_one_reading_holds_the_document(self):
+		for line in ("address_line_2", "street", "city", "evidence"):
+			for kind in ("company", "person"):
+				with self.subTest(line=line, kind=kind):
+					made = stage_of(reading(OWNER), with_lines(kind=kind, **{line: self.SISTER}), self.ALONE)
+					self.assertEqual(made["document_route"], "hold")
+					self.assertIn(made["hold_reason"], ("addressee_not_company", "readings_disagree"))
+
+	def test_an_e_invoice_with_a_company_in_the_second_line_is_held(self):
+		files = json.dumps([{"file": "X", "name": "x.xml", "role": "data", "hash": "a", "reason": ""}])
+		value = with_lines(kind="", address_line_2=self.SISTER)
+		made = run(Reads(master=SOLE, einvoice=value), given=[], bundle_files=files)[0].facts
+		self.assertEqual((made["document_route"], made["hold_reason"]), ("hold", "addressee_not_company"))
+
+	def names_another(self, line, names=(OWNER,), others=()):
+		return addressee.names_another([with_lines(address_line_2=line)], names, others)
+
+	def test_a_legal_form_is_another_company(self):
+		for line in (
+			"Muster GmbH",
+			"Muster G.m.b.H.",
+			"c/o Muster gGmbH, 2. OG",
+			"Muster UG (haftungsbeschränkt)",
+			"Muster UG",
+			"Erika Beispielfrau UG",
+			"Muster AG",
+			"Autohaus KG",
+			"Muster & Co.",
+			"Muster und Co. KG",
+			"Muster OHG",
+			"Muster GbR",
+			"Muster e.K.",
+			"Muster eK",
+			"Verband Muster e. V.",
+			"Muster eG e.G.",
+			"Muster Aktiengesellschaft",
+			"Muster Gesellschaft mit beschränkter Haftung",
+			"Muster Ltd.",
+			"Muster S.à r.l.",
+			"Muster Sp. z o.o.",
+			"Muster B.V.",
+			"Muster SE",
+		):
+			with self.subTest(line=line):
+				self.assertTrue(self.names_another(line))
+
+	def test_an_ordinary_line_is_not(self):
+		for line in (
+			"",
+			"c/o Max Muster",
+			"c/o E. K. Muster",
+			"c/o Frau E. V. Muster",
+			"c/o Muster und Sohn",
+			"2. OG links",
+			"EG",
+			"UG",
+			"1. UG",
+			"KG rechts",
+			"im UG",
+			"Hinterhaus, UG",
+			"Hinterhaus UG",
+			"Musterstraße 5 UG",
+			"Gebäude A, Aufgang 3",
+			"Gebäude A UG",
+			"Am Zoo 1",
+			"Postfach 12 34",
+			"Coworking Muster, Etage 4",
+			OWNER,
+			f"c/o {OWNER}",
+		):
+			with self.subTest(line=line):
+				self.assertFalse(self.names_another(line, others=(self.SISTER,)))
+				made = stage_of(with_lines(address_line_2=line), reads=Reads(master=SOLE))
+				self.assertEqual(outcome(made), BOOKED)
+
+	def test_the_name_of_another_company_counts_without_its_legal_form_too(self):
+		for line in (self.SISTER, "c/o Beispielfrau Holding", "BEISPIELFRAU HOLDING, 2. OG"):
+			with self.subTest(line=line):
+				self.assertTrue(self.names_another(line, others=(self.SISTER,)))
+		self.assertTrue(self.names_another("Studio Nord", others=("Studio Nord",)))
+		self.assertFalse(self.names_another("Studio Süd", others=("Studio Nord", "", "GmbH")))
+		self.assertFalse(self.names_another(OWNER, others=(f"{OWNER} GmbH",)))
+
+	def test_the_name_of_the_company_itself_is_no_other_one(self):
+		own = ("Muster GmbH", "Erika Muster", "Erika Muster e.K.")
+		for line in ("Muster GmbH", "c/o Muster GmbH, 2. OG", "Erika Muster Muster GmbH", "Erika Muster e.K."):
+			with self.subTest(line=line):
+				self.assertFalse(self.names_another(line, own))
+		for line in ("Anna Muster GmbH", "Muster GmbH & Co. KG", "Erika Muster GmbH"):
+			with self.subTest(line=line):
+				self.assertTrue(self.names_another(line, own))
+
+	def test_another_company_of_the_site_counts_unless_it_is_a_copy_with_the_same_vat_id(self):
+		for vat_id, route in ((OTHER_VAT_ID, "hold"), ("", "hold"), (VAT_ID, "book")):
+			with self.subTest(vat_id=vat_id):
+				own = CompanyMasterData(
+					Entity("Erika | Freelancer", vat_id=VAT_ID, further_names=(OWNER,)),
+					others=(Entity("Studio Nord", vat_id=vat_id),),
+				)
+				made = stage_of(with_lines(address_line_2="Studio Nord"), reads=Reads(master=own))
+				self.assertEqual(made["document_route"], route)
+				self.assertNotIn("Studio Nord", templates.company_block(own))
+
+	def test_a_company_that_would_keep_the_document_still_sees_its_rival(self):
+		"""The line that keeps a document from the company that declares the name does not settle it for the other."""
+		sister = CompanyMasterData(Entity(f"{OWNER} GmbH", vat_id=OTHER_VAT_ID))
+		reads = Reads(master=sister, candidates={COMPANY: sister, "Sole": SOLE})
+		made = stage_of(with_lines(address_line_2=self.SISTER), reads=reads)
+		self.assertEqual(made["hold_reason"], chain.AMBIGUOUS)
+
+	def test_the_engine_does_not_settle_the_kind_over_a_legal_form(self):
+		template = templates.structure(lambda name: b"")
+		pair = given(reading(OWNER), with_lines(kind="person", address_line_2=self.SISTER))
+		self.assertEqual(template.comparable(pair, {templates.PRINTED_NAMES_FACT: OWNER}), pair)
 
 
 class RoutingTest(TestCase):
