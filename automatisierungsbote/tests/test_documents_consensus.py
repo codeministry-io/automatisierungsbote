@@ -435,6 +435,21 @@ class ConfirmationTest(TestCase):
 				one, other = self.foreign({**row, **more}, **changes), self.foreign(**changes)
 				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
 
+	def test_every_reading_must_leave_the_seat_in_another_member_state(self):
+		row = {"category": "reverse_charge"}
+		for country in ("DE", "US", "United States", "Irland", "XX"):
+			for one, other in (
+				(self.foreign(row), self.foreign(seller__country=country)),
+				(self.foreign(row, seller__country=country), self.foreign()),
+				(self.foreign(row, seller__country=""), self.foreign(seller__country=country)),
+			):
+				with self.subTest(country=country, row_of=one["seller"]["country"]):
+					self.assertEqual(
+						settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown")
+					)
+		settled = settle_pair(self.foreign(row), self.foreign(seller__country="ie"))
+		self.assertEqual(settled.state, State.SETTLED, settled.reason)
+
 	def test_a_vat_id_only_one_kind_gives_does_not_decide_the_seat(self):
 		one = self.foreign({"category": "reverse_charge"}, seller__tax_number="1")
 		other = self.foreign(seller__tax_number="1", seller__vat_id="")
