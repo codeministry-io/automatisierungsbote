@@ -46,6 +46,26 @@ class SettingsTest(IntegrationTestCase):
 		with self.assertRaises(frappe.DuplicateEntryError):
 			settings().insert(ignore_permissions=True)
 
+	def test_a_further_name_has_several_words_and_is_not_the_name_of_another_company(self):
+		made = settings(printed_names="Erika Beispielfrau\n\nErika Beispielfrau Beratung").insert(
+			ignore_permissions=True
+		)
+		self.assertEqual(made.printed_names, "Erika Beispielfrau\n\nErika Beispielfrau Beratung")
+		taken = frappe.db.get_value("Company", helpers.COMPANY, "company_name")
+
+		def save(names: str) -> None:
+			document = frappe.get_doc(SETTINGS, OTHER_COMPANY)
+			document.printed_names = names
+			document.save(ignore_permissions=True)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "only one word"):
+			save("Beispielfrau")
+		with self.assertRaisesRegex(frappe.ValidationError, "is the name of the company"):
+			save(f"Erika Beispielfrau\n{taken}")
+		for company in (helpers.COMPANY, OTHER_COMPANY):
+			frappe.db.set_value("Company", company, "tax_id", "DE999999999")
+		save(f"Erika Beispielfrau\n{taken}")
+
 	def test_the_acting_user_is_an_enabled_system_user_with_the_engine_role(self):
 		settings(acting_user=user("acting")).insert(ignore_permissions=True)
 		disabled = make_user("automatisierungsbote-disabled@example.com", ["Automatisierungsbote"])

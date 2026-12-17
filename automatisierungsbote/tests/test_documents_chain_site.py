@@ -58,6 +58,18 @@ class ChainSiteTest(IntakeTestCase):
 		told = chain_site.master_data(self.company)
 		self.assertEqual(sorted(entity.name for entity in told.group), sorted([parent, sister]))
 		self.assertEqual(chain_site.master_data(self.other).group, ())
+		self.assertIn(self.other, [entity.name for entity in told.others])
+		self.assertFalse({self.company, parent, sister} & {entity.name for entity in told.others})
+
+	def test_the_further_names_of_the_settings_are_master_data_and_a_fact(self):
+		self.assertEqual(chain_site.master_data(self.company).company.further_names, ())
+		names = ("Erika Beispielfrau", "Erika Beispielfrau Beratung")
+		frappe.db.set_value("Automation Company Settings", self.company, "printed_names", "\n".join(names))
+		self.assertEqual(chain_site.master_data(self.company).company.further_names, names)
+		name = make_file("rechnung.pdf", self.folder_of_the_company(), invented.pdf([TEXT]))
+		found = chain_site.provide(frappe.get_doc(FILE, name))
+		self.assertEqual(found["company_printed_names"], "\n".join(names))
+		self.assertIn("Further name on documents: Erika Beispielfrau\n", found["company_master_data"])
 
 	def test_a_bundle_of_an_xml_alone_has_no_file_to_read(self):
 		name = make_file("rechnung.xml", self.folder_of_the_company(), invented.cii())

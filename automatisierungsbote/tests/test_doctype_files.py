@@ -118,6 +118,7 @@ FIELDS = {
 		"model": ("Autocomplete", None),
 		"second_model": ("Autocomplete", None),
 		"model_setup": ("JSON", None),
+		"printed_names": ("Small Text", None),
 	},
 	"Automation Delivery Target": {
 		"title": ("Data", None),

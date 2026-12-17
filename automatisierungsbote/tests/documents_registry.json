@@ -92,6 +92,14 @@
 					},
 					{
 						"type": "text",
+						"key": "company_printed_names",
+						"label": "Further names of the company on documents",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
 						"key": "routed_from",
 						"label": "The company the upload was meant for, when the document is addressed to another",
 						"choices": [],
@@ -336,6 +344,25 @@
 				"draft": null,
 				"posts": true,
 				"fresh_facts": false
+			}
+		},
+		{
+			"kind": "check",
+			"name": "documents.addressee_confirmed",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.addressee_confirmed",
+				"evaluate": "addressee_confirmed",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The addressee is the company by more than a further name",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null,
+				"final": [],
+				"waits": null
 			}
 		},
 		{
@@ -838,7 +865,8 @@
 					"document_file",
 					"page_count",
 					"page_total",
-					"company_master_data"
+					"company_master_data",
+					"company_printed_names"
 				],
 				"render": "render_text",
 				"answer": {
@@ -2363,7 +2391,7 @@
 					"addressee.kind"
 				],
 				"ignored_fields": [],
-				"comparable": null,
+				"comparable": "comparable",
 				"blocks": [
 					"document_text",
 					"document_pages",
@@ -2692,6 +2720,14 @@
 							"type": "number",
 							"key": "observation_count",
 							"label": "Observations of the consensus",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "addressee_by_name_alone",
+							"label": "The addressee is the company by a further name alone, and a reading said a person or nothing",
 							"choices": [],
 							"document_type": null,
 							"observed": false
@@ -3054,7 +3090,8 @@
 				},
 				"skip": "einvoice_alone",
 				"company_facts": [
-					"company_master_data"
+					"company_master_data",
+					"company_printed_names"
 				]
 			}
 		},

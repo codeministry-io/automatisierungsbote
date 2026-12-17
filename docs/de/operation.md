@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 d0b2306c0bccfb4c5ffb6926562cc44878a54d21e06c73af0d964787985f4884 -->
+<!-- translated from docs/en/operation.md sha256 8aaaf0eeefaa7ff4151ad215d3a39f7373929b04580a78d2ea7cf2f3b09a9011 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -23,6 +23,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
 4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber. Ein zweites Modell, optional, lässt eine Antwort nur zählen, wenn beide Modelle übereinstimmen; die Trefferquoten-Schwelle zählt dann je Menge der Modelle ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)).
+5. Wo Belege einen anderen Namen drucken, als das Unternehmen in ERPNext trägt, etwa den der Inhaberin, jeden solchen Namen unter Weitere Namen auf Belegen eintragen, einen je Zeile und vollständig ([Paket Belege](documents.md#weitere-namen-des-unternehmens)).
 
 ## Lieferziele
 

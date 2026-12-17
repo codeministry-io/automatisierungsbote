@@ -17,7 +17,9 @@
   "model_steps_allowed",
   "model",
   "second_model",
-  "model_setup"
+  "model_setup",
+  "documents_section",
+  "printed_names"
  ],
  "fields": [
   {
@@ -95,11 +97,22 @@
    "fieldname": "model_setup",
    "fieldtype": "JSON",
    "label": "Model Setup"
+  },
+  {
+   "fieldname": "documents_section",
+   "fieldtype": "Section Break",
+   "label": "Incoming Documents"
+  },
+  {
+   "description": "Further names incoming documents print for this company, one per line and each as it is printed, such as the name of the owner, or that name with the trade after it. A document is addressed to the company when it prints one of them in full and no other VAT ID. Empty: only the name of the company counts.",
+   "fieldname": "printed_names",
+   "fieldtype": "Small Text",
+   "label": "Further Names on Documents"
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 18:00:00.000000",
+ "modified": "2026-12-17 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Company Settings",

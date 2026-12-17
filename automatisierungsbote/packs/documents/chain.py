@@ -23,7 +23,7 @@ What the site gives the chain is `Reads`, so that everything here runs without a
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -34,6 +34,7 @@ from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import Fact, Stage, Then
 from automatisierungsbote.packs.documents import (
+	addressee,
 	consensus,
 	credit_notes,
 	duplicates,
@@ -91,6 +92,11 @@ TEMPLATE_SOURCES = (
 )
 
 STAGE_FACTS = (
+	Fact(
+		addressee.BY_NAME_FACT,
+		FactType.BOOLEAN,
+		"The addressee is the company by a further name alone, and a reading said a person or nothing",
+	),
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
 	Fact("hold_reason", FactType.CODE, "Why the document is held for a person"),
 	Fact(
@@ -197,21 +203,88 @@ def addressee_company(
 	company: str,
 	kind: str,
 	candidates: Mapping[str, CompanyMasterData | None],
+	printed: Sequence[Mapping[str, object]] = (),
 ) -> tuple[str | None, tuple[str, ...]]:
 	"""The company a document is addressed to, among the companies that allow model steps, where it is not the company
 	it started in: `(company, ())` for exactly one other, `(None, names)` for several of them that the document is
 	addressed to by one VAT ID (the starting company is not among them, or it would be kept), and `(None, ())` for none
-	or where the addressee is the starting company. The comparison is that of the fixed rules (`master_kind`)."""
-	if structure is None or kind == fixed_rules.COMPANY:
+	or where the addressee is the starting company. The comparison is that of the fixed rules (`master_kind`).
+
+	A further name is declared for one company. Where the document is addressed to the starting company and another
+	candidate declares the printed name as one of its own, the document may be either's and all of them are named,
+	unless the two share a VAT ID or the printed name is the starting company's word for word."""
+	if structure is None:
 		return None, ()
+	if kind == fixed_rules.COMPANY:
+		rivals = _rivals(structure, company, candidates, printed)
+		return None, (company, *rivals) if rivals else ()
 	hits = tuple(
 		sorted(
 			name
 			for name, master in candidates.items()
-			if name != company and master_kind(structure, master) == fixed_rules.COMPANY
+			if name != company and master_kind(structure, master, printed) == fixed_rules.COMPANY
 		)
 	)
 	return (hits[0], ()) if len(hits) == 1 else (None, hits)
+
+
+def _rivals(
+	structure: Mapping[str, object],
+	company: str,
+	candidates: Mapping[str, CompanyMasterData | None],
+	printed: Sequence[Mapping[str, object]],
+) -> tuple[str, ...]:
+	"""The other candidates that declare the name of the buyer, where nothing else says it is the starting company."""
+	own = candidates.get(company)
+	if own is None or addressee.same_words(
+		fixed_rules.section(structure, "buyer").get("name"), own.company.name
+	):
+		return ()
+	vat_id = supplier.normalise_vat_id(own.company.vat_id)
+	return tuple(
+		sorted(
+			name
+			for name, master in candidates.items()
+			if name != company
+			and master is not None
+			and (vat_id is None or supplier.normalise_vat_id(master.company.vat_id) != vat_id)
+			and _prints_name((structure, *printed), master)
+		)
+	)
+
+
+def _prints_name(structures: Sequence[Mapping[str, object]], master: CompanyMasterData) -> bool:
+	"""Whether the buyer has one of the further names of the company, and no other VAT ID: never without further
+	names."""
+	company = master.company
+	if not company.further_names:
+		return False
+	return addressee.names_company(
+		structures, (company.name, *company.further_names), [entity.name for entity in master.group]
+	) and not addressee.other_vat_id(structures, company.vat_id)
+
+
+def _declared(structures: Sequence[Mapping[str, object]], master: CompanyMasterData) -> bool:
+	"""Whether the buyer is the company by one of its further names (`addressee.py`), and no other line of the buyer
+	names another company. Another company of the site with the VAT ID of this one is a copy of it and not another."""
+	if not _prints_name(structures, master):
+		return False
+	company = master.company
+	vat_id = supplier.normalise_vat_id(company.vat_id)
+	strangers = [
+		entity
+		for entity in master.others
+		if vat_id is None or supplier.normalise_vat_id(entity.vat_id) != vat_id
+	]
+	return not addressee.names_another(
+		structures,
+		(company.name, *company.further_names),
+		[entity.name for entity in (*master.group, *strangers)],
+	)
+
+
+def _without_further_names(master: CompanyMasterData | None) -> CompanyMasterData | None:
+	return master and replace(master, company=replace(master.company, further_names=()))
 
 
 def _street(value: object) -> str:
@@ -244,9 +317,14 @@ def _company_with_addition(name: object, buyer: Mapping[str, object], master: Co
 	)
 
 
-def master_kind(structure: Mapping[str, object], master: CompanyMasterData | None) -> str:
+def master_kind(
+	structure: Mapping[str, object],
+	master: CompanyMasterData | None,
+	printed: Sequence[Mapping[str, object]] = (),
+) -> str:
 	"""What the master data say the addressee is: `company` when the buyer printed is the company (by its VAT ID or its
-	name, legal form aside, or by its name with an addition in brackets at one of its addresses), `other_group_entity` when it is
+	name, legal form aside, by one of its further names, which each of `printed`, the single readings of the document,
+	must give too, or by its name with an addition in brackets at one of its addresses), `other_group_entity` when it is
 	another entity of the group, the kind the reading gives for a person or no addressee, and `neither` otherwise and
 	without master data."""
 	buyer = structure.get("buyer")
@@ -261,7 +339,7 @@ def master_kind(structure: Mapping[str, object], master: CompanyMasterData | Non
 		)
 
 	if master is not None:
-		if same(master.company):
+		if same(master.company) or _declared((structure, *printed), master):
 			return fixed_rules.COMPANY
 		if any(same(entity) for entity in master.group):
 			return "other_group_entity"
@@ -407,6 +485,12 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	hold = facts.get(BUNDLE_HOLD_FACT)
 	bundle = str(facts.get(BUNDLE_FILES_FACT) or "[]")
 	thawed = [Given(item.label, plain(item.facts)) for item in given]
+	printed = addressee.structures_of(thawed)
+	master = reads.master_data(company) if thawed else None
+	overruled = False
+	if master is not None and _declared(printed, master):
+		told, thawed = thawed, addressee.as_company(thawed)
+		overruled = told != thawed
 	differs = facts.get(TEXT_DIFFERS_FACT)
 	result = consensus.settle_document(
 		thawed,
@@ -418,14 +502,22 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure
-	master = reads.master_data(company) if structure is not None else None
-	kind = master_kind(structure, master) if structure is not None else NEITHER
+	if structure is not None and not thawed:
+		master = reads.master_data(company)
+	kind = master_kind(structure, master, printed) if structure is not None else NEITHER
 	if (
 		result.data_source == consensus.EINVOICE
 		and not made.get(ADDRESSEE_FACT)
 		and kind in schema.ADDRESSEE_KINDS
 	):
 		made[ADDRESSEE_FACT] = kind
+	made[addressee.BY_NAME_FACT] = kind == fixed_rules.COMPANY and (
+		overruled
+		or (
+			master_kind(structure, _without_further_names(master)) != kind
+			and kind not in addressee.kinds(printed)
+		)
+	)
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
 	seen = None
@@ -438,7 +530,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	target, ambiguous = (
 		(None, ())
 		if posted
-		else addressee_company(structure, company, kind, reads.candidates() if structure else {})
+		else addressee_company(structure, company, kind, reads.candidates() if structure else {}, printed)
 	)
 	if target:
 		routed = Routed(Route.HOLD, MOVED)

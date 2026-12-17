@@ -19,7 +19,7 @@ from automatisierungsbote.core.registry import Fact
 from automatisierungsbote.packs.documents import intake, pages, structure_templates, text
 from automatisierungsbote.packs.documents.chain import COMPANY_FACT, RECEIVED_FACT
 from automatisierungsbote.packs.documents.structure_templates import COMPANY_FACT as MASTER_FACT
-from automatisierungsbote.packs.documents.structure_templates import CompanyMasterData
+from automatisierungsbote.packs.documents.structure_templates import PRINTED_NAMES_FACT, CompanyMasterData
 
 CURRENCY_FACT = "company_currency"
 CLOSED_FACT = "books_closed_through"
@@ -37,6 +37,7 @@ FACTS = (
 	Fact("page_count", FactType.NUMBER, "Pages that are sent as images"),
 	Fact("page_total", FactType.NUMBER, "Pages of the document"),
 	Fact(MASTER_FACT, FactType.TEXT, "Master data of the company"),
+	Fact(PRINTED_NAMES_FACT, FactType.TEXT, "Further names of the company on documents"),
 	Fact(
 		"routed_from",
 		FactType.TEXT,
@@ -153,6 +154,7 @@ def facts(
 		COMPANY_FACT: company,
 		RECEIVED_FACT: day_of(received),
 		MASTER_FACT: structure_templates.company_block(master) or None,
+		PRINTED_NAMES_FACT: "\n".join(master.company.further_names) or None if master else None,
 		CURRENCY_FACT: currency or None,
 		CLOSED_FACT: day_of(closed_through),
 		"routed_from": None,

@@ -292,9 +292,10 @@ def entity(
 	addresses: Sequence[str] = (),
 	accounts: Sequence[BankAccount] = (),
 	places: Sequence[Place] = (),
+	further_names: Sequence[str] = (),
 ) -> Entity:
 	"""A company as the master data hold it, from the fields `company_name`, `tax_id`, `email`, `phone_no` and
-	`website`, with its addresses as lines and as places."""
+	`website`, with its addresses as lines and as places and its further names on documents."""
 	return Entity(
 		str(row.get("company_name") or row.get("name") or ""),
 		vat_id=str(row.get("tax_id") or ""),
@@ -304,12 +305,16 @@ def entity(
 		addresses=tuple(addresses),
 		bank_accounts=tuple(accounts),
 		places=tuple(places),
+		further_names=tuple(further_names),
 	)
 
 
-def master_data(company: Entity, group: Iterable[Entity] = ()) -> CompanyMasterData:
-	"""The master data the model is told of: the company and the other entities of the group."""
-	return CompanyMasterData(company, tuple(group))
+def master_data(
+	company: Entity, group: Iterable[Entity] = (), others: Iterable[Entity] = ()
+) -> CompanyMasterData:
+	"""The master data the model is told of, the company and the other entities of the group, and the other companies
+	of the site, which it is not told of."""
+	return CompanyMasterData(company, tuple(group), others=tuple(others))
 
 
 def seen_document(

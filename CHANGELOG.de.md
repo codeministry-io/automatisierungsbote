@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 fbecaff13407d6dc72f310a2f0fe56aaa7743b1377aa278382db021ed5f7029a -->
+<!-- translated from CHANGELOG.md sha256 6c393131027cdd6421a3182fb612f2a227acf24e5a8d66096bbde4116118097a -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -26,6 +26,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Prüfung kann Gründe nennen, nach denen sich von selbst nichts ändert, und einen Tag, vor dem es das nicht tut (`Check.final`, `Check.waits`); der Durchlauf lässt solche Entscheidungen in Ruhe und nimmt die zweite Art an ihrem Tag auf.
 - Ein Parameter kann der Regel allein gehören (`Parameter.rule_only`) und seinen Fakt als Bedingung ausschließen (`Parameter.untested`); ein Auslöser kann seine Dokumente nur dort zu Fällen machen, wo eine Regel sie will (`Trigger.only_with_rule`).
 - Dateien werden nur von einer Site per Mail gesendet, deren Konfiguration sie selbst unter `automatisierungsbote_mail_site` nennt, über eine Verbindung, deren Zertifikat geprüft wird ([Paket Lieferung](docs/de/delivery.md#senden-per-mail)).
+- Die Automation Company Settings haben das Feld Weitere Namen auf Belegen: Namen, die eingehende Belege für das Unternehmen neben seinem eigenen drucken, einer je Zeile, etwa der Name der Inhaberin eines Einzelunternehmens. Ein Beleg, der einen davon vollständig und keine andere USt-IdNr. druckt, ist an das Unternehmen gerichtet, und zwei Lesungen, die den Adressaten nur einmal das Unternehmen und einmal eine Person nennen, stimmen überein. Ein weiteres Wort, etwa eine Rechtsform, macht daraus einen anderen Namen, und ein anderes Unternehmen in einer weiteren Zeile der Anschrift hält den Beleg vom Unternehmen fern. Wo eine Lesung eine Person oder nichts nannte oder eine E-Rechnung nur den Namen liefert, lässt die neue Prüfung `documents.addressee_confirmed` eine Person den Entwurf bestätigen; ein leeres Feld ändert nichts ([Paket Belege](docs/de/documents.md#weitere-namen-des-unternehmens)).
 
 ### Geändert
 
@@ -34,6 +35,12 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Der Durchlauf beginnt nach 90 Sekunden keinen zweiten Blick mehr und schreibt fest, was jeder Blick ergab ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
 - Eine Datei im Eingang, deren Inhalt schon an einer eingereichten Eingangsrechnung oder einem eingereichten Buchungssatz der Firma hängt, etwa ein Beleg, den eine Person von Hand gebucht hat, wird abgelegt, was sie auch liest, und nie als zweite Rechnung entworfen; der Kommentar nennt den gebuchten Beleg, ein Entwurf oder ein stornierter Beleg zählt nicht. Die Prüfung der Währung sperrt einen Entwurf in anderer Währung weiter ([Paket Belege](docs/de/documents.md#fakten-des-belegs)).
 - Eine Datei im Eingang, die eine frühere Datei desselben Inhalts kopiert, im selben Ordner oder schon mit einer Entscheidung, ist kein eigener Fall: Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook tut, entsteht ein Fall und nicht zwei. Die Kopie bekommt einen Kommentar, der die frühere Datei nennt ([Paket Belege](docs/de/documents.md#welche-datei-ein-fall-ist)).
+
+### Behoben
+
+- Eine Rechnung eines Verkäufers aus einem anderen Mitgliedstaat wird nicht mehr angehalten, weil nur eine Art von Lesung ihre Steuerschuldnerschaft des Leistungsempfängers als Steuerzeile liefert, wo die USt-IdNr. des Verkäufers, die beide liefern, den Steuerfall ohnehin entscheidet ([Paket Belege](docs/de/documents.md#die-regeln)).
+- Das Foto eines Telefons, das hinter dem Foto weitere Bilder trägt, etwa seine Vorschau, wird als Bild gelesen, statt keine Seite zu haben.
+- Ein quer aufgenommenes Foto wird vor dem Lesen gedreht, wie seine EXIF-Ausrichtung es sagt.
 
 ## [0.11.3] - 2026-12-11
 

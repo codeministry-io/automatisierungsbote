@@ -24,21 +24,24 @@ The pack asks the question once, as `structure`: one template whose two readings
 engine asks of every model and settles on the fields the instruction fixes (`consensus.ENGINE_FIELDS`); the rest of
 the agreement of the readings is `consensus.py`. The two single-reading templates are what its readings are made of."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
 from automatisierungsbote.core.context import Block
 from automatisierungsbote.core.questions import Image
+from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import ContextBlock, Facts, PromptTemplate, Reading, Then
 from automatisierungsbote.core.setups import Request
-from automatisierungsbote.packs.documents import consensus, pages, schema
+from automatisierungsbote.packs.documents import addressee, consensus, fixed_rules, pages, schema
 
 TEXT_TEMPLATE = "documents.structure_text"
 PAGES_TEMPLATE = "documents.structure_pages"
 STRUCTURE_TEMPLATE = "documents.structure"
 STRUCTURE_VERSION = 1
 COMPANY_FACT = "company_master_data"
+PRINTED_NAMES_FACT = "company_printed_names"
+"""The further names of the company as documents print them, one per line (`Entity.further_names`)."""
 MAX_TOKENS = 16000
 """A full document with many lines is a long answer, and a model that reasons first needs room for that too."""
 TIMEOUT_SECONDS = 600
@@ -101,6 +104,13 @@ MASTER_DATA_USE = (
 	"buyer fields stay empty.",
 )
 
+FURTHER_NAMES_USE = (
+	"A document that prints one of the further names as its addressee, and no other company, is addressed to the "
+	"company, also where the name is that of a person or the address is a private one: its addressee.kind is company. "
+	"A name with a legal form or other words added is not one of them."
+)
+"""What the block adds where the company has further names."""
+
 
 @dataclass(frozen=True)
 class BankAccount:
@@ -122,7 +132,8 @@ class Place:
 class Entity:
 	"""The company or another entity of its group, as the master data hold it. Every value but the name is
 	optional. `places` are the street and postcode of each of its addresses, which only the comparison of a buyer
-	reads; the model is told the addresses as lines."""
+	reads; the model is told the addresses as lines. `further_names` are the names documents print for the company
+	besides its own (`addressee.py`)."""
 
 	name: str
 	vat_id: str = ""
@@ -133,6 +144,7 @@ class Entity:
 	addresses: tuple[str, ...] = ()
 	bank_accounts: tuple[BankAccount, ...] = ()
 	places: tuple[Place, ...] = ()
+	further_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -146,15 +158,18 @@ class Person:
 @dataclass(frozen=True)
 class CompanyMasterData:
 	"""What the model is told of the company: the company, the other entities of its group and the people who act
-	for it."""
+	for it. `others` are the companies of the site outside the group, which only the comparison of a buyer reads; the
+	model is not told of them."""
 
 	company: Entity
 	group: tuple[Entity, ...] = ()
 	people: tuple[Person, ...] = ()
+	others: tuple[Entity, ...] = ()
 
 
 def _entity(entity: Entity, label: str) -> list[str]:
 	lines = [f"{label}: {entity.name}"]
+	lines += [f"  Further name on documents: {name}" for name in entity.further_names]
 	for title, value in (
 		("VAT ID", entity.vat_id),
 		("Registration", entity.registration),
@@ -184,6 +199,8 @@ def company_block(master: CompanyMasterData | None) -> str:
 		lines.append(
 			f"Person acting for the company: {person.name}" + (f" ({person.role})" if person.role else "")
 		)
+	if master.company.further_names:
+		lines.append(FURTHER_NAMES_USE)
 	return "\n".join((*lines, *MASTER_DATA_USE))
 
 
@@ -351,6 +368,20 @@ def einvoice_alone(facts: Facts) -> bool:
 	return facts.get("einvoice_is_data") is True or facts.get("einvoice_only") is True
 
 
+def comparable(given: Sequence[Given], sent: Facts) -> Sequence[Given]:
+	"""The readings as the engine compares them: where every reading names the buyer by a further name of the company and
+	one says the addressee is the company, another that says nothing or a person means the company too. Otherwise
+	the readings are as they are, so that what is recorded is what a reading said. The VAT ID and the group are not
+	known here; the stage that follows (`chain.py`) decides with them, from the readings as they were given."""
+	names = addressee.declared_names(sent.get(PRINTED_NAMES_FACT))
+	structures = addressee.structures_of(given)
+	if fixed_rules.COMPANY not in addressee.kinds(structures):
+		return given
+	if not addressee.names_company(structures, names) or addressee.names_another(structures, names):
+		return given
+	return addressee.as_company(given)
+
+
 def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptTemplate:
 	"""The one template of the pack that reads a document: a text reading and a reading of the page images of the same
 	question, which the engine asks of every model and settles on `consensus.ENGINE_FIELDS`; the consensus of the
@@ -361,7 +392,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 	return PromptTemplate(
 		STRUCTURE_TEMPLATE,
 		STRUCTURE_VERSION,
-		("document_text", "document_file", "page_count", "page_total", COMPANY_FACT),
+		("document_text", "document_file", "page_count", "page_total", COMPANY_FACT, PRINTED_NAMES_FACT),
 		render_text,
 		answer=schema.record(),
 		required=("document_file", "page_count"),
@@ -378,6 +409,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 			),
 		),
 		core_fields=consensus.ENGINE_FIELDS,
+		comparable=comparable,
 		title="Structure of a document, read from its text and its page images",
 		max_tokens=MAX_TOKENS,
 		timeout_seconds=TIMEOUT_SECONDS,
@@ -386,7 +418,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 		compose=compose_text,
 		then=then,
 		skip=einvoice_alone if then is not None else None,
-		company_facts=(COMPANY_FACT,),
+		company_facts=(COMPANY_FACT, PRINTED_NAMES_FACT),
 	)
 
 

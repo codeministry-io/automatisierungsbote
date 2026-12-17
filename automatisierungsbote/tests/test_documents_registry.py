@@ -69,7 +69,7 @@ class DeclarationsTest(TestCase):
 			("documents.attach_to_invoice", "documents.draft_invoice", "documents.file_away"),
 		)
 		self.assertEqual(self.registry.names(Kind.COMPARER), ("documents.compared",))
-		self.assertEqual(len(self.registry.names(Kind.CHECK)), 17)
+		self.assertEqual(len(self.registry.names(Kind.CHECK)), 18)
 		self.assertEqual(self.registry.problems(), ())
 
 	def test_every_block_of_the_two_questions_is_declared_for_the_dialog_of_the_model_setup(self):

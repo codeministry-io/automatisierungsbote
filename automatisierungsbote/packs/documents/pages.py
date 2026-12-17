@@ -9,7 +9,7 @@ import io
 from typing import NamedTuple
 
 import pypdfium2
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 LONG_EDGE = 2000
 """Pixels on the long edge: about 170 dpi on A4, below the size at which a reading model scales a page down."""
@@ -22,8 +22,9 @@ JPEG_QUALITY = 85
 MEDIA_TYPE = "image/jpeg"
 MAX_BYTES = 25 * 1024 * 1024
 """The largest file rendered."""
-IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
-"""The formats of an image that is read as a single page."""
+IMAGE_FORMATS = ("JPEG", "MPO", "PNG", "WEBP")
+"""The formats of an image that is read as a single page. `MPO` is how the photo of many phones reads: a JPEG that
+carries further pictures after the photo, such as its preview; the photo, the first one, is the page."""
 
 NOT_A_DOCUMENT = "not_a_document"
 TOO_LARGE = "too_large"
@@ -85,6 +86,7 @@ def _render_image(content: bytes, long_edge: int) -> Pages:
 		if image.format not in IMAGE_FORMATS:
 			return Pages((), 0, NOT_A_DOCUMENT)
 		image.load()
+		image = _upright(image)
 		longest = max(image.size)
 		if longest > long_edge:
 			image = image.resize(
@@ -92,6 +94,15 @@ def _render_image(content: bytes, long_edge: int) -> Pages:
 				Image.Resampling.LANCZOS,
 			)
 		return Pages((_jpeg(image),), 1, "")
+
+
+def _upright(image: Image.Image) -> Image.Image:
+	"""The photo turned as its EXIF orientation says: the JPEG that is sent carries none. A photo whose EXIF data
+	cannot be read is taken as it is."""
+	try:
+		return ImageOps.exif_transpose(image)
+	except Exception:
+		return image
 
 
 def _jpeg(image: Image.Image) -> bytes:
