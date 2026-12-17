@@ -106,6 +106,8 @@ BUILDING = frozenset(
 )
 STREET_ENDINGS = ("strasse", "str")
 AND_COMPANY = frozenset(("&", "+", "und", "and", "et"))
+BY_NAME_FACT = "addressee_by_name_alone"
+"""The fact that a further name alone makes the addressee the company, which a person confirms."""
 SETTLED_BY_NAME = ("", "person")
 """What a reading may say of the addressee where the declared name settles that it is the company: nothing, or that it
 is a person. Any other kind says that the reading saw something else on the document, and stays."""
@@ -268,6 +270,11 @@ def other_vat_id(structures: Sequence[Mapping[str, object]], vat_id: object) -> 
 def structures_of(given: Sequence[Given]) -> list[dict[str, object]]:
 	"""What each reading gave, as structures."""
 	return [consensus.structure_of(item.facts) for item in given]
+
+
+def kinds(structures: Iterable[Mapping[str, object]]) -> list[str]:
+	"""Who each structure says the document is addressed to, where it says so."""
+	return _values(structures, "addressee", "kind")
 
 
 def as_company(given: Sequence[Given]) -> list[Given]:

@@ -1834,6 +1834,10 @@ How the document was read,Wie der Beleg gelesen wurde
 "From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"
 The document names the company as its recipient,Der Beleg nennt das Unternehmen als Empfänger
 The document prints its number,Der Beleg weist seine Nummer aus
+The addressee is the company by more than a further name,Der Adressat ist das Unternehmen nicht allein durch einen weiteren Namen
+No further name alone decides that the document is addressed to the company.,"Kein weiterer Name allein entscheidet, dass der Beleg an das Unternehmen gerichtet ist."
+The document is addressed to the company only because it prints one of its further names; it may be a private purchase. Confirm that it belongs to the business.,"Der Beleg ist nur deshalb an das Unternehmen gerichtet, weil er einen seiner weiteren Namen nennt; er kann ein privater Einkauf sein. Bestätigen Sie, dass er zum Betrieb gehört."
+"The addressee is the company by a further name alone, and a reading said a person or nothing","Der Adressat ist das Unternehmen allein durch einen weiteren Namen, und eine Lesung nannte eine Person oder nichts"
 "The document is an invoice of a small amount and names no recipient, which it need not; it is booked for the company whose documents it lies among.","Der Beleg ist eine Kleinbetragsrechnung und nennt keinen Empfänger, was er nicht muss; er wird für das Unternehmen gebucht, bei dessen Belegen er liegt."
 The document names the company as its recipient.,Der Beleg nennt das Unternehmen als Empfänger.
 The document names no recipient. Confirm that it belongs to the company.,"Der Beleg nennt keinen Empfänger. Bestätigen Sie, dass er zum Unternehmen gehört."

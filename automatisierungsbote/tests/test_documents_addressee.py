@@ -232,7 +232,12 @@ class NameAloneTest(TestCase):
 		return found.passed, found.reason.code
 
 	def test_a_reading_that_said_a_person_or_nothing_needs_a_person(self):
-		for one, other in (("company", "person"), ("person", "company"), ("person", "person"), ("", "company")):
+		for one, other in (
+			("company", "person"),
+			("person", "company"),
+			("person", "person"),
+			("", "company"),
+		):
 			with self.subTest(kinds=(one, other)):
 				made = stage_of(reading(OWNER, one), reading(OWNER, other))
 				self.assertEqual(outcome(made), BOOKED)
