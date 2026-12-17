@@ -1597,6 +1597,7 @@ The invoice cannot be made: {detail}.,Die Rechnung kann nicht gemacht werden: {d
 The invoice the document belongs to is known,"Die Rechnung, zu der der Beleg gehört, ist bekannt"
 The invoice the document belongs to is not known.,"Die Rechnung, zu der der Beleg gehört, ist nicht bekannt."
 The lines of the document were not taken over: one line per tax rate.,Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.
+The tax is booked as the document prints it: it differs from the net total times the rate by a rounding difference of the seller.,"Die Steuer wird gebucht, wie der Beleg sie ausweist: Sie weicht um eine Rundungsdifferenz des Verkäufers von Nettosumme mal Steuersatz ab."
 The period is not closed,Der Zeitraum ist nicht geschlossen
 The posting date lies in a closed period (closed through {detail}). Choose a later posting date.,Das Buchungsdatum liegt in einem geschlossenen Zeitraum (geschlossen bis {detail}). Wählen Sie ein späteres Buchungsdatum.
 The posting date lies in an open period.,Das Buchungsdatum liegt in einem offenen Zeitraum.

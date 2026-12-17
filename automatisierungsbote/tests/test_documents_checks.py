@@ -1,15 +1,27 @@
 """The checks of the documents pack: each passes or fails with a reason a person can act on, and a check whose input is
 missing fails. The class of each check says whether it protects the books or only bars automation."""
 
+import ast
 import copy
+import inspect
 import json
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.registry import Check
-from automatisierungsbote.packs.documents import chain, checks, consensus, duplicates, plans
+from automatisierungsbote.packs.documents import (
+	actions,
+	chain,
+	checks,
+	comparison,
+	consensus,
+	duplicates,
+	plans,
+	views,
+)
 from automatisierungsbote.packs.documents.history import NO_TAX
 from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests.test_documents_chain import Reads, answered, run
@@ -22,8 +34,10 @@ DRAFT_FACTS, PREVIEW = made()
 
 
 def result(name, facts=None, preview=None):
+	"""The result of a check as the engine asks for it: with the facts and the preview frozen (`canonical.freeze`), in
+	which a list is a tuple and an object a read-only mapping."""
 	function = next(item[1] for item in checks.CHECKS if item[0] == name)
-	return function({**DRAFT_FACTS, **(facts or {})}, {**PREVIEW, **(preview or {})})
+	return function(freeze({**DRAFT_FACTS, **(facts or {})}), freeze({**PREVIEW, **(preview or {})}))
 
 
 def code(name, facts=None, preview=None):
@@ -33,14 +47,65 @@ def code(name, facts=None, preview=None):
 
 class PassTest(TestCase):
 	def test_a_document_that_is_all_right_passes_every_check_of_the_draft(self):
-		for name, function, actions, _only in checks.CHECKS:
-			if plans.DRAFT_INVOICE in actions:
+		for name, function, applies, _only in checks.CHECKS:
+			if plans.DRAFT_INVOICE in applies:
 				with self.subTest(name=name):
 					self.assertTrue(function(DRAFT_FACTS, PREVIEW).passed, name)
 
 	def test_the_names_of_the_results_are_the_names_of_the_checks(self):
 		for name, function, _actions, _only in checks.CHECKS:
 			self.assertEqual(function(DRAFT_FACTS, PREVIEW).check, name)
+
+
+class EngineFormTest(TestCase):
+	"""The engine hands a check, a remedy, an action and a view frozen values. Code that asks whether a value is a
+	`list` or a `dict` finds none in them and reads an empty one, which a check may pass on."""
+
+	READ_FROZEN = (checks, views, actions, comparison)
+
+	def test_a_frozen_preview_gives_every_check_the_result_of_the_plain_one(self):
+		posted = [
+			{"account": "1577", "add_deduct": "Add", "amount": "19.00"},
+			{"account": "1787", "add_deduct": "Deduct", "amount": "19.00"},
+		]
+		previews = (
+			{},
+			{"tax_case": "eu_service_rc", "tax_posted": posted},
+			{"rate_sources": [{"line": "1", "rate": "19", "source": "standard"}]},
+			{"tax_as_printed": True},
+			{"blockers": ["lines_held"]},
+			{"tax_problem": {"code": "tax_rate_unknown", "detail": "7"}},
+		)
+		for change in previews:
+			preview = {**PREVIEW, **change}
+			for name, function, _actions, _only in checks.CHECKS:
+				with self.subTest(name=name, change=sorted(change)):
+					self.assertEqual(
+						function(freeze(DRAFT_FACTS), freeze(preview)), function(DRAFT_FACTS, preview)
+					)
+
+	def test_a_reverse_charge_and_a_proposed_rate_are_read_from_a_frozen_preview(self):
+		posted = ({"add_deduct": "Add", "amount": "19.00"}, {"add_deduct": "Deduct", "amount": "19.00"})
+		preview = freeze({"tax_case": "eu_service_rc", "tax_posted": posted})
+		found = checks.reverse_charge_posts({}, preview)
+		self.assertEqual((found.passed, found.reason.detail), (True, "input tax 19.00, tax owed 19.00"))
+		proposed = freeze({"rate_sources": [{"line": "1", "rate": "19", "source": "standard"}]})
+		self.assertEqual(checks.tax_rates_known({}, proposed).reason.code, "reverse_charge_rate_proposed")
+
+	def test_no_module_that_reads_frozen_values_asks_for_a_list_or_a_dict(self):
+		for module in self.READ_FROZEN:
+			for node in ast.walk(ast.parse(inspect.getsource(module))):
+				if (
+					isinstance(node, ast.Call)
+					and isinstance(node.func, ast.Name)
+					and node.func.id == "isinstance"
+				):
+					asked = {item.id for item in ast.walk(node.args[1]) if isinstance(item, ast.Name)}
+					with self.subTest(module=module.__name__, line=node.lineno):
+						self.assertFalse(
+							asked & {"list", "dict"} and not asked & {"tuple", "Mapping"},
+							"ask for `list | tuple` or `Mapping`: a frozen value is neither a list nor a dict",
+						)
 
 
 class FailTest(TestCase):
@@ -304,8 +369,8 @@ class VatPrintedTest(TestCase):
 			[found[key] for key in ("tax_case_is_latest", "account_is_majority", "fixed_rules_respected")],
 			[True, True, True],
 		)
-		for name, function, actions, _only in checks.CHECKS:
-			if plans.DRAFT_INVOICE in actions and name != checks.VAT_PRINTED:
+		for name, function, applies, _only in checks.CHECKS:
+			if plans.DRAFT_INVOICE in applies and name != checks.VAT_PRINTED:
 				with self.subTest(name=name):
 					self.assertTrue(function(found, preview).passed, name)
 		self.assertEqual(preview["tax_rows"], [])

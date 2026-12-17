@@ -326,6 +326,14 @@ def per_rate():
 	)
 
 
+def both_ways():
+	"""A site with a template per rate and three templates of both rates that post alike, their rates in item tax
+	templates."""
+	both = taxes.LOCALISED_DOMESTIC
+	named = [values.TaxTemplate(name, both.rows) for name in ("Both A", "Both B", "Both C")]
+	return (*per_rate(), *values.with_item_rates(named, taxes.item_templates(taxes.LOCALISED)))
+
+
 class IdentificationSourceTest(TestCase):
 	"""Where the template of each tax case comes from."""
 
@@ -350,6 +358,76 @@ class IdentificationSourceTest(TestCase):
 			"domestic", values.identify(per_rate(), needed=frozenset({Decimal(7), Decimal(19)})).missing
 		)
 		self.assertIn("domestic", values.identify(per_rate()).missing)
+
+	def test_the_template_of_a_tax_rule_stands_only_where_it_has_the_rates_the_document_prints(self):
+		"""A site with a template per rate and templates of both rates, and a Tax Rule that gives the one of 19 %."""
+		site = both_ways()
+		for printed, name, source in (
+			((19,), "VAT 19", "tax_rule"),
+			((), "VAT 19", "tax_rule"),
+			((7,), "VAT 7", "rates"),
+			((19, 7), "Both A", "rates"),
+		):
+			with self.subTest(printed=printed):
+				needed = frozenset(Decimal(rate) for rate in printed)
+				found = values.identify(site, rule="VAT 19", needed=needed)
+				self.assertEqual(
+					(found.templates["domestic"].name, found.sources["domestic"]), (name, source)
+				)
+		found = values.identify(site, rule="Both B", needed=frozenset({Decimal(7)}))
+		self.assertEqual(
+			(found.templates["domestic"].name, found.sources["domestic"]), ("Both B", "tax_rule")
+		)
+		alone = values.identify(per_rate()[:1], rule="VAT 19", needed=frozenset({Decimal(7)}))
+		self.assertEqual(
+			(alone.templates["domestic"].name, alone.sources["domestic"]), ("VAT 19", "tax_rule")
+		)
+
+	def test_without_a_tax_rule_the_template_with_exactly_the_printed_rates_is_taken(self):
+		site = both_ways()
+		for printed, name in (((19,), "VAT 19"), ((7,), "VAT 7"), ((19, 7), "Both A")):
+			with self.subTest(printed=printed):
+				found = values.identify(site, needed=frozenset(Decimal(rate) for rate in printed))
+				self.assertEqual(
+					(found.templates["domestic"].name, found.sources["domestic"]), (name, "rates")
+				)
+		last = values.identify(site, {"Both B"}, needed=frozenset({Decimal(19), Decimal(7)}))
+		self.assertEqual((last.templates["domestic"].name, last.sources["domestic"]), ("Both B", "supplier"))
+		self.assertIn("domestic", values.identify(site, needed=frozenset({Decimal(5)})).missing)
+		self.assertIn("domestic", values.identify(site).missing)
+
+	def test_templates_of_the_printed_rates_that_post_differently_need_the_one_the_supplier_used_last(self):
+		other = template(
+			"Other accounts",
+			taxes.row("Add", 19, "1406", "Asset", "Abziehbare Vorsteuer 19 %"),
+			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
+		)
+		site = (*both_ways(), other)
+		both = frozenset({Decimal(19), Decimal(7)})
+		self.assertIn("domestic", values.identify(site, needed=both).missing)
+		found = values.identify(site, {"Other accounts"}, needed=both)
+		self.assertEqual(
+			(found.templates["domestic"].name, found.sources["domestic"]), ("Other accounts", "supplier")
+		)
+		self.assertIn("domestic", values.identify(site, {"VAT 19"}, needed=both).missing)
+
+	def test_a_rate_the_seller_prints_does_not_change_the_template_of_a_reverse_charge(self):
+		half = template(
+			"13b at 19",
+			taxes.row("Add", 19, "1577", "Asset", "Abziehbare Vorsteuer nach § 13b UStG 19 %"),
+			taxes.row("Deduct", 19, "1787", "Liability", "Umsatzsteuer nach § 13b UStG 19 %"),
+		)
+		site = (*both_ways(), *taxes.TEMPLATES[1:], half)
+		for printed in ((), (7,), (19,), (19, 7), (5,)):
+			needed = frozenset(Decimal(rate) for rate in printed)
+			with self.subTest(printed=printed):
+				found = values.identify(site, rule="13b at 19", needed=needed)
+				self.assertEqual(
+					(found.templates["eu_service_rc"].name, found.sources["eu_service_rc"]),
+					("13b at 19", "tax_rule"),
+				)
+		self.assertNotIn("eu_service_rc", values.identify(site, needed=frozenset({Decimal(7)})).missing)
+		self.assertIn("eu_service_rc", values.identify(site, {"13b at 19"}, needed=frozenset()).missing)
 
 	def test_the_domestic_reverse_charge_posts_with_the_template_of_section_13b(self):
 		found = values.identify(taxes.TEMPLATES)

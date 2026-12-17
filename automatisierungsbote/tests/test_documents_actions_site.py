@@ -8,7 +8,7 @@ import json
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
+from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
@@ -425,6 +425,19 @@ class DocumentsActions:
 		]
 		found = actions_site.erpnext_values(self.preview(file, tax_rows=rows))
 		self.assertEqual(found["by_rate"], {"19": "19.00"})
+
+	def test_a_tax_taken_as_printed_for_a_rounding_difference_is_booked_and_named_in_the_remarks(self):
+		file = make_file()
+		rows = self.preview(file)["tax_rows"]
+		rows[0] |= {"tax_amount": "19.01", "for_rate": "19"}
+		totals = {"net": "100.00", "vat": "19.01", "gross": "119.01"}
+		preview = self.preview(
+			file, tax_rows=rows, totals=totals, expected=totals, tax_note=plans.TAX_ROUNDED
+		)
+		self.assertEqual(actions_site.erpnext_values(preview)["vat"], "19.01")
+		invoice = frappe.get_doc(INVOICE, actions_site.prepare(preview, None)["name"])
+		self.assertEqual((invoice.total_taxes_and_charges, invoice.grand_total), (19.01, 119.01))
+		self.assertEqual(invoice.remarks, f"30 days net\n{plans.TAX_ROUNDED}")
 
 	def test_a_preview_erpnext_cannot_work_out_says_why(self):
 		file = make_file()

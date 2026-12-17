@@ -721,6 +721,162 @@ class LineRateTest(TestCase):
 		self.assertIn("vat_breakdown_differs", preview["blockers"])
 
 
+def rounded_per_line(vat="10.54", nets=("18.48", "18.48", "18.48")):
+	"""Lines at 19 % that come to 55.44, whose tax is 10.53 on the net total and 10.54 where the seller rounds the tax
+	of each line (3.5112 each, 3.51) or works with unrounded prices."""
+	net = sum(Decimal(each) for each in nets)
+	lines = [line(f"Plan {number}", net=each) for number, each in enumerate(nets, 1)]
+	return printed(lines, f"{net:.2f}", vat, f"{net + Decimal(vat):.2f}")
+
+
+def computed_as_printed(preview):
+	"""What ERPNext works out of a preview whose tax row is a fixed amount: the net total and that amount."""
+	(row,) = preview["tax_rows"]
+	net, tax = Decimal(preview["totals"]["net"]), Decimal(str(row.get("tax_amount") or "0"))
+	if row["charge_type"] != "Actual":
+		tax = (net * Decimal(row["rate"]) / 100).quantize(Decimal("0.01"))
+	return json.dumps(
+		{
+			"net": f"{net:.2f}",
+			"vat": f"{tax:.2f}",
+			"gross": f"{net + tax:.2f}",
+			"by_rate": {"19": f"{tax:.2f}"},
+			"rows": [{"account": row["account_head"], "add_deduct": "Add", "amount": f"{tax:.2f}"}],
+		}
+	)
+
+
+class TaxRoundingTest(TestCase):
+	"""A seller that rounds the tax of each line, or works it out of unrounded prices, prints a tax a cent or two off
+	the net total times the rate. The net total agrees, so the tax is booked as it is printed, in a row of a fixed
+	amount, and the draft says so."""
+
+	def decided(self, value, reads=None, **more):
+		from automatisierungsbote.core.canonical import freeze
+		from automatisierungsbote.packs.documents import checks
+
+		accounts_of = accounts(*["4930"] * len(value["lines"]))
+		found, preview = made(value, reads=reads, answer=accounts_of, **more)
+		if not preview["blockers"] and len(preview["tax_rows"]) == 1:
+			found["tax_computed"] = computed_as_printed(preview)
+			preview = plans.invoice(found, {})
+		return preview, checks.totals_reproduce(freeze(found), freeze(preview))
+
+	def test_a_tax_a_cent_off_over_several_lines_is_booked_as_printed_and_the_draft_says_so(self):
+		preview, totals = self.decided(rounded_per_line())
+		(row,) = preview["tax_rows"]
+		self.assertEqual(
+			(row["charge_type"], row["tax_amount"], row["for_rate"], row.get("rate")),
+			("Actual", "10.54", "19", None),
+		)
+		self.assertEqual(preview["tax_note"], plans.TAX_ROUNDED)
+		self.assertIn(plans.TAX_ROUNDED, plans.TEXTS)
+		self.assertEqual((preview["tax_as_printed"], preview["tax_included"]), (False, False))
+		self.assertEqual(preview["expected"], {"net": "55.44", "vat": "10.54", "gross": "65.98"})
+		self.assertEqual((totals.passed, totals.reason.code), (True, "totals_reproduce"))
+		self.assertEqual(len(preview["items"]), 3)
+
+	def test_how_far_off_the_tax_may_be_depends_on_the_number_of_lines_and_is_never_above_two_cents(self):
+		one, two, three = ("55.44",), ("27.72", "27.72"), ("18.48", "18.48", "18.48")
+		six = ("9.24",) * 6
+		for nets, vat, taken in (
+			(two, "10.54", True),
+			(two, "10.52", True),
+			(two, "10.55", False),
+			(three, "10.55", True),
+			(three, "10.51", True),
+			(three, "10.56", False),
+			(six, "10.55", True),
+			(six, "10.56", False),
+			(three, "10.53", False),
+		):
+			with self.subTest(lines=len(nets), vat=vat):
+				preview, totals = self.decided(rounded_per_line(vat, nets))
+				self.assertEqual(preview["tax_rows"][0]["charge_type"] == "Actual", taken)
+				self.assertEqual("tax_note" in preview, taken)
+				self.assertEqual(totals.passed, taken or vat == "10.53")
+				if not taken and vat != "10.53":
+					self.assertEqual(totals.reason.code, "totals_differ")
+		held = made(rounded_per_line("10.55", one), answer=accounts("4930"))[1]
+		self.assertEqual(held["blockers"], ["record_missing"])
+		self.assertEqual(
+			[plans.rounding_bound(lines) for lines in (0, 1, 2, 3, 4, 50)],
+			[Decimal(cents) / 100 for cents in (1, 1, 1, 2, 2, 2)],
+		)
+
+	def test_one_line_a_cent_off_is_booked_from_its_gross_amount_as_before_or_else_as_printed(self):
+		included = made(one_cent_off())[1]
+		self.assertTrue(included["tax_included"])
+		self.assertNotIn("tax_note", included)
+		preview, totals = self.decided(printed([line("Plan", net="10.00")], "10.00", "1.91", "11.91"))
+		self.assertEqual(preview["tax_rows"][0]["tax_amount"], "1.91")
+		self.assertTrue(totals.passed)
+
+	def test_a_credit_note_keeps_its_sign(self):
+		value = rounded_per_line()
+		value["document"]["type"] = "credit_note"
+		preview, _totals = self.decided(value)
+		self.assertEqual(preview["tax_rows"][0]["tax_amount"], "-10.54")
+
+	def test_what_is_not_one_domestic_rate_on_the_rows_of_a_template_is_left_as_it_is(self):
+		preview, _totals = self.decided(rounded_per_line(), reads=localised())
+		self.assertNotIn("tax_note", preview)
+		self.assertNotIn("Actual", [row["charge_type"] for row in preview["tax_rows"]])
+		self.assertFalse(made(two_rates(), answer=two_accounts())[1].get("tax_note"))
+		discounted = rounded_per_line()
+		discounted["totals"]["allowances"] = "1.00"
+		self.assertNotIn("tax_note", self.decided(discounted)[0])
+		row = {"charge_type": "On Net Total", "rate": "19"}
+		structure = {"vat_breakdown": [{"rate": "19", "taxable_amount": "55.44", "tax_amount": "10.54"}]}
+		items = [{"vat_rate": "19"}] * 3
+
+		def taken(structure=structure, case="domestic", **changes):
+			tax = plans.Taxes([dict(row)], Decimal("10.54"))
+			for name, value in changes.items():
+				setattr(tax, name, value)
+			return plans._take_printed_tax(case, structure, items, tax, 1)
+
+		self.assertTrue(taken())
+		for case in plans.REVERSE_CHARGE:
+			self.assertFalse(taken(case=case))
+		for changes in (
+			{"problem": ("tax_rate_unknown", "19")},
+			{"from_gross": True},
+			{"as_printed": True},
+			{"rows": []},
+			{"rows": [{"charge_type": "Actual"}]},
+		):
+			self.assertFalse(taken(**changes), changes)
+		for change in ({"tax_amount": ""}, {"taxable_amount": ""}, {"rate": "0"}):
+			broken = {"vat_breakdown": [structure["vat_breakdown"][0] | change]}
+			self.assertFalse(taken(broken), change)
+		self.assertFalse(taken({"vat_breakdown": structure["vat_breakdown"] * 2}))
+
+	def test_german_vat_printed_on_a_reverse_charge_still_fails_the_totals(self):
+		"""A seller of another member state that prints German VAT although the case is a reverse charge: neither the
+		frozen preview nor the rounding lets it through."""
+		from automatisierungsbote.core.canonical import freeze
+		from automatisierungsbote.packs.documents import checks
+
+		value = rounded_per_line()
+		value["seller"].update(country="IE", vat_id="IE1234567A", tax_number="")
+		found, preview = made(value, answer=accounts("4930", "4930", "4930", case="eu_service_rc"))
+		self.assertEqual(preview["tax_case"], "eu_service_rc")
+		self.assertNotIn("tax_note", preview)
+		self.assertNotIn("Actual", [row["charge_type"] for row in preview["tax_rows"]])
+		posted = [
+			{"account": row["account_head"], "add_deduct": row["add_deduct_tax"], "amount": "10.53"}
+			for row in preview["tax_rows"]
+		]
+		worked = {"net": "55.44", "vat": "0.00", "gross": "55.44", "by_rate": {}, "rows": posted}
+		found["tax_computed"] = json.dumps(worked)
+		preview = freeze(plans.invoice(found, {}))
+		totals = checks.totals_reproduce(freeze(found), preview)
+		self.assertEqual((totals.passed, totals.reason.code), (False, "totals_differ"))
+		self.assertIn("vat 10.54 printed, 0.00 worked out", totals.reason.detail)
+		self.assertTrue(checks.reverse_charge_posts(freeze(found), preview).passed)
+
+
 def one_cent_off(**changes):
 	"""One line of 32.76 at 19 %, which is 6.2244, printed with the tax 6.23."""
 	return printed([line("Plan", net="32.76", **changes)], "32.76", "6.23", "38.99")

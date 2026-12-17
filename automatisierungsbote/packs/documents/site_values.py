@@ -21,7 +21,14 @@ Which template a case takes, and where it comes from (`Identified.sources`): the
 the supplier where it posts the case (`tax_rule`); else, among templates that post the same, the one the supplier used
 last (`supplier`) or the first by name (`only`); else, where templates of the case post differently, the one way of
 posting that has a row for every rate the document prints (`rates`). Otherwise no template is identified for the case:
-the case is then a proposal that names the case, never a wrong template. On the standard German charts the cases domestic,
+the case is then a proposal that names the case, never a wrong template.
+
+The domestic case is taxed at the rates the document prints, so its template must have them. The template of the Tax
+Rule stands only where it has a row for each of them, or where every domestic template posts alike; a rule that gives
+the template of 19 % does not keep a document at 7 % from the template that has that rate. Among the templates that
+have the printed rates, those with exactly these rates come first (the template of 7 % before one of 19 % and 7 %),
+and where they still post differently the one the supplier used last is taken, else none. A reverse charge is taxed
+at the German rate of each line and not at what the seller prints, so its template is chosen as before. On the standard German charts the cases domestic,
 `eu_goods`, `eu_service_rc` and `third_country_rc` are identified (the last two by the same template); the tax case
 without tax needs no template; a company whose accounts have no standard numbers and no telling words in their names
 identifies no reverse charge."""
@@ -233,20 +240,28 @@ def _adds_rates(template: TaxTemplate) -> frozenset[Decimal]:
 
 
 def _choose(
-	found: Sequence[TaxTemplate], preferred: Collection[str], rule: str | None, needed: frozenset[Decimal]
+	found: Sequence[TaxTemplate],
+	preferred: Collection[str],
+	rule: str | None,
+	needed: frozenset[Decimal],
+	by_rates: bool = False,
 ) -> tuple[TaxTemplate, str] | None:
-	"""The template of one case among those that post it, and where it comes from (see the module)."""
+	"""The template of one case among those that post it, and where it comes from (see the module). `by_rates` is for
+	the case whose document prints the rates it is taxed at, the domestic one."""
 	ruled = next((item for item in found if item.name == rule), None)
-	if ruled is not None:
+	several = len({signature(item) for item in found}) > 1
+	if ruled is not None and not (by_rates and several and not needed <= _adds_rates(ruled)):
 		return ruled, TAX_RULE
 	narrowed = list(found)
 	source = ONLY
-	if len({signature(item) for item in found}) > 1 and needed:
+	if several and needed:
 		narrowed = [item for item in found if needed <= _adds_rates(item)]
+		if by_rates:
+			narrowed = [item for item in narrowed if _adds_rates(item) == needed] or narrowed
 		source = RATES
-	if not narrowed or len({signature(item) for item in narrowed}) != 1:
-		return None
 	last = next((item for item in narrowed if item.name in preferred), None)
+	if len({signature(item) for item in narrowed}) != 1:
+		return (last, SUPPLIER) if by_rates and needed and last is not None else None
 	return (last, SUPPLIER) if last is not None else (narrowed[0], source)
 
 
@@ -268,7 +283,7 @@ def identify(
 	chosen: dict[str, TaxTemplate] = {}
 	sources: dict[str, str] = {}
 	for case in NEEDS_TEMPLATE:
-		picked = _choose(candidates.get(case, []), preferred, rule, needed)
+		picked = _choose(candidates.get(case, []), preferred, rule, needed, case == fixed_rules.DOMESTIC)
 		if picked is not None:
 			chosen[case], sources[case] = picked
 	return Identified(chosen, tuple(case for case in NEEDS_TEMPLATE if case not in chosen), sources)

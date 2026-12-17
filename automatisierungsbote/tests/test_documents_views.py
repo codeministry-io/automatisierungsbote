@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Sentence, Term, render, text
 from automatisierungsbote.packs.documents import chain, consensus, plans, site_values, views
 from automatisierungsbote.tests import documents_taxes as taxes
@@ -172,14 +173,17 @@ class InvoiceViewTest(TestCase):
 			"tax_template_missing": None,
 			"tax_computed": reverse_charge_computed(template.name),
 		}
-		view = views.describe_invoice(plans.invoice(found, {}))
-		amounts = sorted(
-			(read(line.debit), read(line.credit))
-			for line in view.voucher.lines
-			if "13b" in read(line.account)
-		)
-		self.assertEqual(amounts, [("", "19.00 EUR"), ("19.00 EUR", "")])
-		self.assert_balanced(view)
+		preview = plans.invoice(found, {})
+		for stored in (preview, freeze(preview)):
+			with self.subTest(frozen=stored is not preview):
+				view = views.describe_invoice(stored)
+				amounts = sorted(
+					(read(line.debit), read(line.credit))
+					for line in view.voucher.lines
+					if "13b" in read(line.account)
+				)
+				self.assertEqual(amounts, [("", "19.00 EUR"), ("19.00 EUR", "")])
+				self.assert_balanced(view)
 
 	def test_a_decision_recorded_before_the_tax_of_each_account_shows_its_tax_rows_as_they_were(self):
 		preview = {
@@ -235,6 +239,7 @@ class InvoiceViewTest(TestCase):
 			"blockers": ["lines_held", "odd_code"],
 			"proposal_only": True,
 			"note": plans.NOT_TAKEN_OVER,
+			"tax_note": plans.TAX_ROUNDED,
 		}
 		said = [render(item, F) for item in views.describe_invoice(preview).why]
 		self.assertIn("No invoice can be made: a line has no account", said)
@@ -242,6 +247,7 @@ class InvoiceViewTest(TestCase):
 		self.assertTrue(any("tax case eu_goods" in line for line in said))
 		self.assertIn("This rule only proposes: a person confirms what it makes.", said)
 		self.assertIn(plans.NOT_TAKEN_OVER, said)
+		self.assertIn(plans.TAX_ROUNDED, said)
 
 	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
 		view = views.describe_invoice(

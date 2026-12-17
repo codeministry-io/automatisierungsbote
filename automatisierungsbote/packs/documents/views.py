@@ -222,7 +222,7 @@ def _side(
 
 def _tax_lines(preview: Mapping[str, Any], currency: object) -> tuple[Line, ...]:
 	posted = preview.get("tax_posted")
-	if isinstance(posted, list):
+	if isinstance(posted, list | tuple):
 		return tuple(
 			_side(
 				Link(ACCOUNT, str(row.get("account"))),
@@ -307,9 +307,10 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	for rate, name in sorted(_item_templates_by_rate(preview).items()):
 		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
 		states.append("info")
-	if preview.get("note"):
-		why.append(Sentence(str(preview["note"])))
-		states.append("info")
+	for note in (preview.get("note"), preview.get("tax_note")):
+		if note:
+			why.append(Sentence(str(note)))
+			states.append("info")
 	if preview.get("proposal_only"):
 		why.append(Sentence(checks.SENTENCES["proposal_only_rule"], {"detail": ""}))
 		states.append("info")
@@ -415,13 +416,13 @@ def _stored_record(found: Mapping[str, object]) -> Mapping[str, object]:
 		stored = json.loads(str(found.get("document_record") or "null"))
 	except ValueError:
 		return {}
-	return stored if isinstance(stored, dict) else {}
+	return stored if isinstance(stored, Mapping) else {}
 
 
 def _record_detail(found: Mapping[str, object], code: str) -> str:
 	"""The detail of the reason the record of the document gives, where it is the reason `code`."""
 	reason = _stored_record(found).get("reason")
-	if not isinstance(reason, dict) or reason.get("code") != code:
+	if not isinstance(reason, Mapping) or reason.get("code") != code:
 		return ""
 	return _text(reason.get("detail")) or ""
 
