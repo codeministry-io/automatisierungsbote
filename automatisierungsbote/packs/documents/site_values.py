@@ -292,9 +292,10 @@ def entity(
 	addresses: Sequence[str] = (),
 	accounts: Sequence[BankAccount] = (),
 	places: Sequence[Place] = (),
+	further_names: Sequence[str] = (),
 ) -> Entity:
 	"""A company as the master data hold it, from the fields `company_name`, `tax_id`, `email`, `phone_no` and
-	`website`, with its addresses as lines and as places."""
+	`website`, with its addresses as lines and as places and its further names on documents."""
 	return Entity(
 		str(row.get("company_name") or row.get("name") or ""),
 		vat_id=str(row.get("tax_id") or ""),
@@ -304,6 +305,7 @@ def entity(
 		addresses=tuple(addresses),
 		bank_accounts=tuple(accounts),
 		places=tuple(places),
+		further_names=tuple(further_names),
 	)
 
 

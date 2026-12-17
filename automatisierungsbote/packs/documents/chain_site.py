@@ -14,6 +14,7 @@ from typing import Any
 
 from automatisierungsbote.packs.documents import (
 	actions_site,
+	addressee,
 	consensus,
 	document_facts,
 	documents_site,
@@ -82,7 +83,7 @@ def _address_line(row: Any) -> str:
 
 def master_data(company: str) -> CompanyMasterData | None:
 	"""The company and the other companies of its group as the master data the model is told of: names, VAT IDs,
-	addresses and the own bank accounts of the company. The group is the companies under the same top parent company
+	addresses and the own bank accounts of the company, and its further names on documents from its settings. The group is the companies under the same top parent company
 	in ERPNext's tree of companies; a company without a parent and without children has none. The other companies of
 	a site are not its group by being there: they may be strangers, such as the clients of a bookkeeper."""
 	import frappe
@@ -133,7 +134,8 @@ def master_data(company: str) -> CompanyMasterData | None:
 		)
 		if row.iban or row.bank_account_no
 	]
-	own = site_values.entity(dict(rows[company]), addresses, accounts, places)
+	further = addressee.declared_names(frappe.db.get_value(SETTINGS, company, "printed_names"))
+	own = site_values.entity(dict(rows[company]), addresses, accounts, places, further)
 	group = [
 		site_values.entity(dict(row))
 		for name, row in rows.items()

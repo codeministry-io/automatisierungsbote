@@ -271,6 +271,10 @@ FLOW_MISSING = "This site has no Flow module, so model steps cannot be allowed a
 MODEL_MISSING = "Allowing model steps needs a model."
 MODEL_UNKNOWN = "{0} is not an enabled Flow Model of this site."
 SECOND_MODEL_SAME = "The second model must be another Flow Model than the first."
+PRINTED_NAME_SHORT = (
+	"The further name {0} has only one word, which would name others as well. Enter the name in full."
+)
+PRINTED_NAME_TAKEN = "The further name {0} is the name of the company {1}."
 
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."

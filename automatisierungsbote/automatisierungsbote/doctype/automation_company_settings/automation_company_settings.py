@@ -4,14 +4,20 @@ name it acts there. One document per company, named by it.
 The model of the model steps is a Flow Model of Frappe's Flow module, and so is the optional second model: when it is
 named, every reading of a model step is asked of both and an answer counts only when they agree. The fields are no
 Link, so that the app installs on a site whose Frappe has no Flow module; the controller checks them against the Flow
-Models of the site instead, and without the module model steps cannot be allowed at all."""
+Models of the site instead, and without the module model steps cannot be allowed at all.
+
+The further names are what incoming documents print for the company besides its name; how they are compared is
+`packs/documents/addressee.py`."""
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import escape_html
 
 from automatisierungsbote import messages, model_setup
 from automatisierungsbote.core.lifecycle import ENGINE
+from automatisierungsbote.packs.documents import addressee
+from automatisierungsbote.packs.documents.supplier import normalise_vat_id
 from automatisierungsbote.records.settings import NOT_ALLOWED, AccountOfUser, acting_user_problem
 
 FLOW_MODEL = "Flow Model"
@@ -38,6 +44,7 @@ class AutomationCompanySettings(Document):
 		model: DF.Autocomplete | None
 		model_setup: DF.JSON | None
 		model_steps_allowed: DF.Check
+		printed_names: DF.SmallText | None
 		second_model: DF.Autocomplete | None
 	# end: auto-generated types
 
@@ -50,7 +57,33 @@ class AutomationCompanySettings(Document):
 			if problem:
 				frappe.throw(problem)
 		self.check_model()
+		self.check_printed_names()
 		model_setup.prepare(self)
+
+	def check_printed_names(self) -> None:
+		"""A further name has at least two words and is not the name of another company, unless the two share a VAT ID
+		as the copies of one company do."""
+		names = addressee.declared_names(self.printed_names)
+		if not names:
+			return
+		companies = {
+			row.name: row for row in frappe.get_all("Company", fields=["name", "company_name", "tax_id"])
+		}
+		own = companies.get(self.company)
+		vat_id = normalise_vat_id(own.tax_id) if own else None
+		for name in names:
+			if addressee.too_short(name):
+				frappe.throw(_(messages.PRINTED_NAME_SHORT).format(escape_html(name)))
+			for other in companies.values():
+				shared = vat_id is not None and normalise_vat_id(other.tax_id) == vat_id
+				if (
+					other.name != self.company
+					and not shared
+					and addressee.printed_as(other.company_name, name)
+				):
+					frappe.throw(
+						_(messages.PRINTED_NAME_TAKEN).format(escape_html(name), escape_html(other.name))
+					)
 
 	def check_model(self) -> None:
 		if not self.model_steps_allowed and not self.model and not self.second_model:

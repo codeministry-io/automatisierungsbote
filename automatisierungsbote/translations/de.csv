@@ -2036,3 +2036,10 @@ This site sends no mail (mute_emails).,Diese Site sendet keine Mail (mute_emails
 "Why the PDF of the sales invoice is not known: file_missing, file_several or file_unidentified","Warum das PDF der Ausgangsrechnung nicht bekannt ist: file_missing, file_several oder file_unidentified"
 "{0}: no condition may test the fact {1}; a document without it would match no rule and be missed. Test another fact, and the proposal says what is missing.","{0}: Keine Bedingung darf den Fakt {1} prüfen; ein Dokument ohne ihn passte auf keine Regel und fiele niemandem auf. Prüfen Sie einen anderen Fakt, dann sagt der Vorschlag, was fehlt."
 The PDF the archive handed out breaks off before its end. It is asked again by itself.,"Das PDF, das das Archiv herausgegeben hat, bricht vor seinem Ende ab. Es wird von selbst erneut gefragt."
+Further Names on Documents,Weitere Namen auf Belegen
+Further Names on Documents,Weitere Namen auf Belegen,Automation Company Settings
+Incoming Documents,Belegeingang,Automation Company Settings
+"Further names incoming documents print for this company, one per line and each as it is printed, such as the name of the owner, or that name with the trade after it. A document is addressed to the company when it prints one of them in full and no other VAT ID. Empty: only the name of the company counts.","Weitere Namen, die eingehende Belege für dieses Unternehmen drucken, einer je Zeile und jeder so, wie er gedruckt ist, etwa der Name der Inhaberin oder dieser Name mit dem Beruf dahinter. Ein Beleg ist an das Unternehmen gerichtet, wenn er einen davon vollständig und keine andere USt-IdNr. druckt. Leer: Nur der Name des Unternehmens zählt."
+Further names of the company on documents,Weitere Namen des Unternehmens auf Belegen
+"The further name {0} has only one word, which would name others as well. Enter the name in full.","Der weitere Name {0} hat nur ein Wort, das auch andere nennen würde. Trage den Namen vollständig ein."
+The further name {0} is the name of the company {1}.,Der weitere Name {0} ist der Name des Unternehmens {1}.
