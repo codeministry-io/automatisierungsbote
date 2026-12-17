@@ -40,6 +40,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - An invoice of a seller of another member state is no longer held because only one kind of reading gives its reverse charge as a VAT row, where the VAT ID of the seller, which both give, decides the tax case anyway ([Documents pack](docs/en/documents.md#the-rules)).
 - The photo of a phone that carries further pictures after the photo, such as its preview, is read as an image instead of having no page.
 - A photo taken sideways is turned as its EXIF orientation says before it is read.
+- The checks of a draft invoice read the lists of the preview as the engine hands them over. `documents.reverse_charge_posts` failed every reverse charge with an input tax and a tax owed of 0.00 although the preview held both rows, and `documents.tax_rates_known` passed a reverse charge whose German rate was only proposed, so that such a draft could be made without a person. The decision form shows the tax rows ERPNext worked out again.
+- The template ERPNext's Tax Rule gives a supplier no longer keeps a domestic document from the template that has its rate: a document at 7 % of a supplier whose rule gives the template of 19 % failed with `tax_rate_unknown`. Among several domestic templates the one with exactly the printed rates is taken ([Documents pack](docs/en/documents.md#the-tax-template)).
+- A reverse charge row only one kind of reading gives is also taken where the invoice prints no VAT total and no tax on the row, as most such invoices do; it was still held with `core_field_weak`.
+- A printed tax a cent or two off the net total times the rate, because the seller rounds the tax of each line, no longer fails `documents.totals_reproduce` on every invoice of that seller: the tax is booked as printed and the draft says so, within a bound of one cent for one or two lines and two cents from three lines on ([Documents pack](docs/en/documents.md#the-tax-template)).
 
 ## [0.11.3] - 2026-12-11
 

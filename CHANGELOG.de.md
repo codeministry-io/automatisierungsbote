@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 6c393131027cdd6421a3182fb612f2a227acf24e5a8d66096bbde4116118097a -->
+<!-- translated from CHANGELOG.md sha256 25624ed14cfa21518a31a7dff4d40f7f0350775a1d2995e2870f117280833572 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -41,6 +41,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Rechnung eines Verkäufers aus einem anderen Mitgliedstaat wird nicht mehr angehalten, weil nur eine Art von Lesung ihre Steuerschuldnerschaft des Leistungsempfängers als Steuerzeile liefert, wo die USt-IdNr. des Verkäufers, die beide liefern, den Steuerfall ohnehin entscheidet ([Paket Belege](docs/de/documents.md#die-regeln)).
 - Das Foto eines Telefons, das hinter dem Foto weitere Bilder trägt, etwa seine Vorschau, wird als Bild gelesen, statt keine Seite zu haben.
 - Ein quer aufgenommenes Foto wird vor dem Lesen gedreht, wie seine EXIF-Ausrichtung es sagt.
+- Die Prüfungen eines Rechnungsentwurfs lesen die Listen der Vorschau so, wie die Maschine sie übergibt. `documents.reverse_charge_posts` ließ jede Steuerschuldumkehr mit einer Vorsteuer und einer geschuldeten Steuer von 0,00 fehlschlagen, obwohl die Vorschau beide Zeilen enthielt, und `documents.tax_rates_known` ließ eine Steuerschuldumkehr bestehen, deren deutscher Satz nur vorgeschlagen war, sodass ein solcher Entwurf ohne eine Person entstehen konnte. Das Formular der Entscheidung zeigt wieder die Steuerzeilen, die ERPNext ausgerechnet hat.
+- Die Vorlage, die ERPNexts Steuerregel einem Lieferanten gibt, hält einen inländischen Beleg nicht mehr von der Vorlage fern, die seinen Satz hat: Ein Beleg zu 7 % eines Lieferanten, dessen Regel die Vorlage für 19 % gibt, schlug mit `tax_rate_unknown` fehl. Unter mehreren inländischen Vorlagen wird die mit genau den gedruckten Sätzen genommen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Eine Zeile mit Steuerschuldumkehr, die nur eine Art von Lesung liefert, wird auch übernommen, wo die Rechnung keine Steuersumme und keine Steuer in der Zeile druckt, wie die meisten solchen Rechnungen; sie wurde noch mit `core_field_weak` angehalten.
+- Eine gedruckte Steuer, die um einen oder zwei Cent von Nettosumme mal Satz abweicht, weil der Verkäufer die Steuer jeder Zeile rundet, lässt `documents.totals_reproduce` nicht mehr bei jeder Rechnung dieses Verkäufers fehlschlagen: Die Steuer wird wie gedruckt gebucht, und der Entwurf sagt das, innerhalb einer Grenze von einem Cent bei einer oder zwei Zeilen und zwei Cent ab drei Zeilen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
 
 ## [0.11.3] - 2026-12-11
 
