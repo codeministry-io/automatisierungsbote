@@ -435,6 +435,87 @@ class ConfirmationTest(TestCase):
 				one, other = self.foreign({**row, **more}, **changes), self.foreign(**changes)
 				self.assertEqual(settle_pair(one, other).reason, Reason(c.CORE_FIELD_WEAK, "vat_breakdown"))
 
+	def unprinted(self, *rows, **changes):
+		"""The same invoice as it is often printed: no VAT total, no tax on its row, and the amount due."""
+		value = self.foreign(*({**row, "tax_amount": ""} for row in rows), **changes)
+		value["totals"].update(total_vat="", amount_due=value["totals"]["total_gross"])
+		value["buyer"]["vat_id"] = "DE999999999"
+		return value
+
+	def test_a_reverse_charge_row_of_one_kind_is_taken_where_the_document_prints_no_vat_at_all(self):
+		row = {"category": "reverse_charge", "exemption_reason": "Reverse charge applies"}
+		for one, other in (
+			(self.unprinted(row), self.unprinted()),
+			(self.unprinted(), self.unprinted(row)),
+			(self.unprinted(row), self.foreign()),
+			(self.foreign({**row, "tax_amount": ""}), self.foreign()),
+		):
+			with self.subTest(row_of_text=bool(one["vat_breakdown"]), vat=other["totals"]["total_vat"]):
+				result = settle_pair(one, other)
+				self.assertEqual(result.state, State.SETTLED, result.reason)
+				self.assertIn(c.Observation(c.ROWS_FROM_ONE_KIND, "vat_breakdown"), result.observations)
+				self.assertEqual(result.structure["totals"]["total_vat"], "0.00")
+				self.assertEqual(result.structure["vat_breakdown"][0]["tax_amount"], "")
+
+	def test_it_is_held_where_any_reading_prints_vat_above_nil(self):
+		row = {"category": "reverse_charge", "exemption_reason": "Reverse charge applies"}
+		weak = Reason(c.CORE_FIELD_WEAK, "vat_breakdown")
+		taxed_line = self.unprinted()
+		taxed_line["lines"][0]["vat_rate"] = "19"
+		taxed_total = {"totals__total_vat": "19.00", "totals__total_gross": "119.00"}
+		for name, one, other in (
+			("a rate on a line", self.unprinted(row), taxed_line),
+			("a rate on the row", self.unprinted({**row, "rate": "19"}), self.unprinted()),
+			(
+				"a base that is not the net total",
+				self.unprinted({**row, "taxable_amount": "90.00"}),
+				self.unprinted(),
+			),
+			("no base", self.unprinted({**row, "taxable_amount": ""}), self.unprinted()),
+			(
+				"a vat total",
+				self.foreign({**row, "tax_amount": ""}, **taxed_total),
+				self.foreign(**taxed_total),
+			),
+		):
+			with self.subTest(name):
+				result = settle_pair(one, other)
+				self.assertNotEqual(result.state, State.SETTLED)
+				self.assertNotIn(c.ROWS_FROM_ONE_KIND, [seen.code for seen in result.observations])
+		domestic = {"seller__country": "DE", "seller__vat_id": "DE123456789"}
+		self.assertEqual(
+			settle_pair(self.unprinted(row, **domestic), self.unprinted(**domestic)).reason, weak
+		)
+		exempt = {"category": "exempt", "exemption_reason": "Exempt supply"}
+		self.assertEqual(settle_pair(self.unprinted(exempt), self.unprinted()).reason, weak)
+
+	def test_vat_is_taken_as_nil_only_where_no_reading_prints_any(self):
+		row = {"category": "reverse_charge", "exemption_reason": "Reverse charge applies"}
+		merged = self.unprinted(row)
+
+		def filled(*others):
+			reads = [c._Read("pages", c.PAGES, other, {}, None, 0, []) for other in others]
+			made = c._with_no_vat(reads, merged)
+			return made["totals"]["total_vat"], made["vat_breakdown"][0]["tax_amount"]
+
+		self.assertEqual(filled(self.unprinted()), ("0.00", "0.00"))
+		self.assertEqual(merged["totals"]["total_vat"], "")
+		for name, path, value in (
+			("a rate on a line", ("lines", 0, "vat_rate"), "19"),
+			("a tax on a row", ("vat_breakdown", 0, "tax_amount"), "19.00"),
+			("a rate on a row", ("vat_breakdown", 0, "rate"), "19"),
+			("a vat total", ("totals", "total_vat"), "19.00"),
+			("a vat total that is no number", ("totals", "total_vat"), "n/a"),
+		):
+			other = self.unprinted(row)
+			*way, last = path
+			place = other
+			for step in way:
+				place = place[step]
+			place[last] = value
+			with self.subTest(name):
+				self.assertEqual(filled(self.unprinted(), other), ("", ""))
+
 	def test_every_reading_must_leave_the_seat_in_another_member_state(self):
 		row = {"category": "reverse_charge"}
 		for country in ("DE", "US", "United States", "Irland", "XX"):
