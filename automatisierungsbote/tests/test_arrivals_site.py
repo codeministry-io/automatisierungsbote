@@ -247,4 +247,8 @@ class ArrivalsTest(IntegrationTestCase):
 	def test_the_method_is_open_to_any_user_who_is_logged_in_and_reads_with_get(self):
 		self.assertIn(arrivals.arrived, frappe.whitelisted)
 		self.assertNotIn(arrivals.arrived, frappe.guest_methods)
-		self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[arrivals.arrived], ["GET"])
+		verbs = set(frappe.allowed_http_methods_for_whitelisted_func[arrivals.arrived])
+		# Newer Frappe adds QUERY, the other safe verb, wherever GET is allowed (a tuple then, a list before); no verb
+		# that changes something.
+		self.assertIn("GET", verbs)
+		self.assertEqual(verbs - {"GET", "QUERY"}, set())
