@@ -381,6 +381,13 @@ TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start
 DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 
+# Which files of a sender arrived (arrivals.arrived), with the most hashes of one request as {0}.
+ARRIVALS = {
+	"guest": "Log in to ask which of your files arrived.",
+	"malformed": "Each hash must be the MD5 of a file: 32 hexadecimal digits.",
+	"too_many": "Ask for at most {0} hashes at a time.",
+}
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

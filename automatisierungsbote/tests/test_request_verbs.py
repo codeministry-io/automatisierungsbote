@@ -58,6 +58,9 @@ READ_AS_GET = {
 	("automation_rule.js", "engine.evaluated_again"),
 	("purchase_invoice.js", "documents_upload.queue_prefill"),
 }
+FROM_OUTSIDE = {"automatisierungsbote.arrivals.arrived"}
+"""The reads no page of the app calls: a job outside the site asks them with its API key, by GET. They allow GET only,
+and no script of the app may call them otherwise."""
 DYNAMIC = {"automation_decision.js": 1, "bank_posting_settings.js": 1}
 """The scripts that call a method whose name they build at run time, and how many such calls each has."""
 
@@ -242,6 +245,10 @@ class VerbsTest(TestCase):
 				continue
 			with self.subTest(method=name):
 				callers = [call for call in self.calls if call["method"] == name]
+				if name in FROM_OUTSIDE:
+					self.assertEqual(verbs, frozenset({"GET"}))
+					self.assertEqual({call["verb"] for call in callers} - {"GET"}, set())
+					continue
 				self.assertTrue(callers)
 				self.assertEqual({call["verb"] for call in callers}, {"GET"})
 
