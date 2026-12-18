@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 7c8ebefd541bc79414a9d31ec63b8ec65c18821f7616d68672295686030870b8 -->
+<!-- translated from docs/en/documents.md sha256 048b75110381929ddc1739becc535a2fccb4fda4555da5c5778b51ae2c1ac306 -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -88,6 +88,10 @@ Startregeln, Vorlagen und Aktionen der Kette kommen mit den Teilen hinzu, die si
 ## Hochladen von der Liste der Eingangsrechnungen
 
 Die Liste der Eingangsrechnungen hat die Aktion **Belege hochladen**. Ihr Dialog fragt nach dem Unternehmen (das Standardunternehmen des Benutzers ist voreingestellt) und nimmt mehrere Dateien, gewählt oder hineingezogen. Ein Hochladen nimmt höchstens 50 Dateien der Typen PDF, XML, PNG, JPEG und WEBP, jede höchstens 25 MB; eine Datei, die nicht angenommen wird, weist das ganze Hochladen ab, bevor etwas geschrieben wird. Die Methode `automatisierungsbote.documents_upload.upload_documents` braucht das Recht, Eingangsrechnungen anzulegen und das Unternehmen zu lesen, und legt die Dateien als private Files im neuen Bündelordner ab.
+
+## Welche Dateien eines Absenders angekommen sind
+
+Ein Absender, der der Site Dokumente übergibt, etwa ein Dokumentenarchiv, das jedes per Webhook hochlädt, kann später fragen, welche davon angekommen sind, um die zu nennen, die nie kamen. Die Methode `automatisierungsbote.arrivals.arrived` (GET) nimmt höchstens 100 Inhalts-Hashes (MD5, der `content_hash` eines File) und antwortet je Hash mit den Ordnern, in denen eine Datei dieses Inhalts angekommen ist, sortiert, oder mit einer leeren Liste. Sie zählt nur Dateien, die der aufrufende Benutzer angelegt hat; ein unbekannter Hash liest sich also wie der einer Datei eines anderen Benutzers, und sie nennt nichts außer Hashes und Ordnern. Eine Datei zählt weiter, nachdem sie an ein Dokument gehängt wurde, und nachdem das Paket sie durch eine Kopie an einer Eingangsrechnung ersetzt hat: Frappe hebt das gelöschte Original als Deleted Document mit Besitzer, Ordner und Hash auf, und es zählt, solange eine Datei desselben Inhalts an einem Dokument hängt. Eine Datei, die eine Person ohne eine solche Kopie gelöscht hat, zählt nicht. Keine Rolle gibt die Methode frei; jeder angemeldete Benutzer darf fragen, nur nach seinen eigenen Dateien.
 
 ## Die Upload-Warteschlange des Frameworks
 

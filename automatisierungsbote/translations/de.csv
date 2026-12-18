@@ -2048,3 +2048,6 @@ Incoming Documents,Belegeingang,Automation Company Settings
 Further names of the company on documents,Weitere Namen des Unternehmens auf Belegen
 "The further name {0} has only one word, which would name others as well. Enter the name in full.","Der weitere Name {0} hat nur ein Wort, das auch andere nennen würde. Trage den Namen vollständig ein."
 The further name {0} is the name of the company {1}.,Der weitere Name {0} ist der Name des Unternehmens {1}.
+Log in to ask which of your files arrived.,"Melden Sie sich an, um zu fragen, welche Ihrer Dateien angekommen sind."
+Each hash must be the MD5 of a file: 32 hexadecimal digits.,Jeder Hash muss der MD5 einer Datei sein: 32 hexadezimale Ziffern.
+Ask for at most {0} hashes at a time.,Fragen Sie nach höchstens {0} Hashes auf einmal.
