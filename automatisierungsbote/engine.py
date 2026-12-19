@@ -38,7 +38,7 @@ the facts, the preview and the details of the reasons are in the decision and ne
 
 import json
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from functools import partial
@@ -322,10 +322,14 @@ def job_id(subject_type: str, subject: str, generation: int) -> str:
 	return f"automatisierungsbote:evaluate:{subject_type}:{subject}:{generation}"
 
 
-def _enqueue_after_commit(subject_type: str, subject: str, generation: int) -> None:
+def _enqueue_after_commit(
+	subject_type: str, subject: str, generation: int, reopened: tuple[str, str] | None = None
+) -> None:
 	"""Schedules the job for after the commit of the transaction; a rollback drops it. The enqueue itself is
-	guarded, because a callback that raises after the commit would fail the request that committed."""
-	frappe.db.after_commit.add(partial(_enqueue, subject_type, subject, generation))
+	guarded, because a callback that raises after the commit would fail the request that committed. `reopened` is
+	the final decision and the rule version the job evaluates it again for (`_reopen_final`)."""
+	more = {"reopened": reopened} if reopened else {}
+	frappe.db.after_commit.add(partial(_enqueue, subject_type, subject, generation, **more))
 
 
 def _longest_call(registry: Registry) -> int:
@@ -368,7 +372,13 @@ def _job_limits() -> tuple[str, int]:
 	return job_limits(longest)
 
 
-def _enqueue(subject_type: str, subject: str, generation: int, retry: int = 0) -> None:
+def _enqueue(
+	subject_type: str,
+	subject: str,
+	generation: int,
+	retry: int = 0,
+	reopened: tuple[str, str] | None = None,
+) -> None:
 	try:
 		queue, timeout = _job_limits()
 		frappe.enqueue(
@@ -382,6 +392,7 @@ def _enqueue(subject_type: str, subject: str, generation: int, retry: int = 0) -
 			subject=subject,
 			generation=generation,
 			**({"retry": retry} if retry else {}),
+			**({"reopened": list(reopened)} if reopened else {}),
 		)
 	except Exception as error:
 		_log(
@@ -395,15 +406,26 @@ def _enqueue(subject_type: str, subject: str, generation: int, retry: int = 0) -
 # The job
 
 
-def evaluate(subject_type: str, subject: str, generation: int = 1, retry: int = 0) -> str | None:
+def evaluate(
+	subject_type: str,
+	subject: str,
+	generation: int = 1,
+	retry: int = 0,
+	reopened: Sequence[str] | None = None,
+) -> str | None:
 	"""The job: evaluates one generation of one document and returns the name of the decision it recorded, or None
 	when it recorded nothing. Never raises, so that no retry of the queue repeats it blindly and no traceback with
-	the values of the case reaches the Error Log."""
+	the values of the case reaches the Error Log. A job that evaluates a final decision again for a rule version
+	(`reopened`, `_reopen_final`) and ends without a decision marks it after its commit, so that the sweep passes it
+	over for that version; one that fails or never runs does not, and the sweep schedules it again."""
+	again = tuple(reopened) if reopened else None
 	before = frappe.session.user
 	_started(subject_type, subject, generation)
 	frappe.db.savepoint(JOB_STEP)
 	try:
 		decision = _evaluate(subject_type, subject, int(generation))
+		if decision is None and again:
+			frappe.db.after_commit.add(partial(_mark_reopened, *again))
 	except Exception as error:
 		rollback_to(JOB_STEP)
 		if _lost(error) and int(retry) < LOST_RETRIES:
@@ -417,7 +439,14 @@ def evaluate(subject_type: str, subject: str, generation: int = 1, retry: int = 
 				error=type(error).__name__,
 			)
 			frappe.db.after_commit.add(
-				partial(_enqueue, subject_type, subject, int(generation), int(retry) + 1)
+				partial(
+					_enqueue,
+					subject_type,
+					subject,
+					int(generation),
+					int(retry) + 1,
+					**({"reopened": again} if again else {}),
+				)
 			)
 		else:
 			_failed(subject_type, subject, generation, error, logged=int(retry) >= LOST_RETRIES)
@@ -1500,9 +1529,9 @@ def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) ->
 				.orderby(decision.creation)
 				.orderby(decision.name)
 			)
-			# A case scheduled once for a version and given no new decision, such as one no rule applies to any
+			# A case whose job for a version ended without a new decision, such as one no rule applies to any
 			# more, stays in the query; it is passed over, so that it is neither scheduled in every pass nor keeps
-			# the newer ones out (Spec 040).
+			# the newer ones out (Spec 040). One whose job failed or never ran is scheduled again.
 			for page in range(REOPEN_PAGES):
 				found = query.limit(limit).offset(page * limit).run(as_dict=True)
 				rows += [row for row in found if not _reopened(row.name, released[row.rule_key])]
@@ -1515,8 +1544,9 @@ def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) ->
 		return 0
 	frappe.db.release_savepoint(SWEEP)
 	for row in rows:
-		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
-		frappe.db.after_commit.add(partial(_mark_reopened, row.name, released[row.rule_key]))
+		_enqueue_after_commit(
+			row.subject_type, row.subject, row.generation + 1, reopened=(row.name, released[row.rule_key])
+		)
 	_log("final_reopened", company=company, count=len(rows))
 	return len(rows)
 
@@ -1534,7 +1564,8 @@ def _reopened(decision: str, version: str) -> bool:
 
 
 def _mark_reopened(decision: str, version: str) -> None:
-	"""Notes, after the commit that scheduled it, that a final decision was scheduled for a rule version. Never raises."""
+	"""Notes, after the commit of the job that evaluated it again and recorded nothing, that a final decision is done
+	with for a rule version. Never raises."""
 	with suppress(Exception):
 		frappe.cache.set_value(
 			REOPENED_KEY.format(decision=decision, version=version),
