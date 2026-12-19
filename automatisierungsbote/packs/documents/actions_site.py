@@ -294,6 +294,25 @@ def _differing(preview: Mapping[str, Any], document: Any) -> str:
 	)
 
 
+def _due_too_early(preview: Mapping[str, Any]) -> str:
+	"""Why the due date of the preview cannot stand: where it lies before the supplier's invoice date, or before the
+	posting date where the document gives none. ERPNext checks this only for a draft that takes the default payment
+	terms (`validate_due_date`), which the draft of a document does not (F5), so the bot checks it."""
+	since = preview.get("bill_date") or preview.get("posting_date")
+	due = preview.get("due_date")
+	if due and since and str(due) < str(since):
+		return f"the due date {due} lies before the date of the invoice {since}"
+	return ""
+
+
+def _due_differing(preview: Mapping[str, Any], document: Any) -> str:
+	"""The due date ERPNext keeps where it is not the one of the preview."""
+	kept = str(document.get("due_date") or "")
+	if kept != str(preview.get("due_date") or ""):
+		return f"due date {preview.get('due_date')} proposed, {kept} kept by ERPNext"
+	return ""
+
+
 def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> dict[str, str]:
 	"""Makes the draft purchase invoice for the preview, or brings the draft `existing` up to date, with the original
 	and the record attached; the draft is not made where ERPNext works out other totals than the document prints."""
@@ -303,11 +322,16 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	if plain["blockers"]:
 		raise Refused(f"the invoice cannot be made: {plain['blockers'][0]}")
 	_require_files(plain)
+	early = _due_too_early(plain)
+	if early:
+		raise Refused(early)
 	values = _values(plain)
 	taxes = _taxes(plain["tax_rows"])
 	if existing:
 		document = frappe.get_doc(INVOICE, existing["name"])
-		document.update(values | {"items": [], "taxes": []})
+		# ERPNext sets the due date from the payment schedule it finds and makes a new one only where there is none:
+		# a schedule kept from before would keep its due date (review of ist.7).
+		document.update(values | {"items": [], "taxes": [], "payment_schedule": []})
 		for item in values["items"]:
 			document.append("items", item)
 		document.taxes_and_charges = plain["tax_template"]
@@ -318,7 +342,7 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 		document = frappe.get_doc(
 			{"doctype": INVOICE, **values, "taxes_and_charges": plain["tax_template"], "taxes": taxes}
 		).insert()
-	differing = _differing(plain, document)
+	differing = _differing(plain, document) or _due_differing(plain, document)
 	if differing:
 		raise Refused(differing)
 	_attach(plain, document.name)

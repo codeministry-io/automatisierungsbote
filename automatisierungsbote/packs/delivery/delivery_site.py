@@ -633,10 +633,12 @@ def remove_folder() -> None:
 def first_halves(names: Collection[str]) -> dict[str, tuple[bool, str | None]]:
 	"""What each of the files that was decided was when it arrived, read from the first decision that says it: whether
 	it was to be sent, and the company of that decision. A decision says it by the facts of the file it records (a file
-	to send, a bundle to book), and where it records neither, as after a provider that failed, by the trigger of its rule:
-	the trigger of the outgoing folder or the one of the intake (Spec 040). A decision of a rule of another trigger, or
-	of none, says nothing and is passed over; a file no decision says it of is left out, and the folder it lies in says
-	it. A person may move a file afterwards, also before its second look; what it was stays."""
+	to send, a bundle to book), and where it records neither, as after a provider that failed, by the trigger of the
+	rules it names: the one it rests on, or the rules that might have matched where it rests on none, so long as they
+	share one trigger, the one of the outgoing folder or the one of the intake (Spec 040). A decision of rules of another
+	trigger, of several triggers or of none says nothing and is passed over; a file no decision says it of is left out,
+	and the folder it lies in says it. A person may move a file afterwards, also before its second look; what it was
+	stays."""
 	import frappe
 
 	from automatisierungsbote.packs.documents import intake
@@ -646,24 +648,49 @@ def first_halves(names: Collection[str]) -> dict[str, tuple[bool, str | None]]:
 		frappe.qb.from_(decision)
 		.left_join(rule)
 		.on(rule.name == decision.rule)
-		.select(decision.subject, decision.company, decision.facts, rule.rule_trigger)
+		.select(
+			decision.subject, decision.company, decision.facts, decision.canonical_json, rule.rule_trigger
+		)
 		.where(decision.subject_type == outgoing.FILE)
 		.where(decision.subject.isin(list(names) or [""]))
 		.orderby(decision.generation)
 		.orderby(decision.creation)
 		.run(as_dict=True)
 	)
+	named = [[] if row.rule_trigger else _named_rules(row.canonical_json) for row in rows]
+	triggers = _triggers_of({name for listed in named for name in listed})
 	found: dict[str, tuple[bool, str | None]] = {}
-	for row in rows:
+	for row, listed in zip(rows, named, strict=True):
 		facts = row.facts or ""
 		if SENT_FACT in facts or BOOKED_FACT in facts:
 			sent = SENT_FACT in facts
-		elif row.rule_trigger in (outgoing.TRIGGER, intake.TRIGGER):
-			sent = row.rule_trigger == outgoing.TRIGGER
 		else:
-			continue
+			of = {row.rule_trigger} if row.rule_trigger else {triggers.get(name) for name in listed}
+			if len(of) != 1 or not of <= {outgoing.TRIGGER, intake.TRIGGER}:
+				continue
+			sent = of == {outgoing.TRIGGER}
 		found.setdefault(row.subject, (sent, row.company))
 	return found
+
+
+def _named_rules(stored: str | None) -> list[str]:
+	"""The names of the rule versions a stored decision names (its canonical JSON), none where it cannot be read."""
+	from automatisierungsbote.records.rules import rule_name
+
+	try:
+		listed = json.loads(stored or "{}").get("rules") or []
+		return [rule_name(str(ref["key"]), int(ref["version"])) for ref in listed]
+	except ValueError, TypeError, KeyError, AttributeError:
+		return []
+
+
+def _triggers_of(names: Collection[str]) -> dict[str, str]:
+	"""The trigger of each of the rule versions, by the name of its document."""
+	import frappe
+
+	if not names:
+		return {}
+	return dict(frappe.get_all(RULE, {"name": ["in", sorted(names)]}, ["name", "rule_trigger"], as_list=True))
 
 
 def first_companies(names: Collection[str]) -> dict[str, str | None]:

@@ -166,6 +166,15 @@ def line_net(line: Mapping[str, Any]) -> Decimal | None:
 	return quantity * abs(price) - allowance + charge
 
 
+def _as_printed(quantity: str, price: Decimal | None, allowance: Decimal, charge: Decimal) -> str:
+	"""What a line that becomes one piece printed: its quantity, its price where it prints one, its allowance and its
+	charge."""
+	parts = [quantity + (f" x {money(price)}" if price is not None else "")]
+	parts += [f"less {money(allowance)}"] if allowance else []
+	parts += [f"plus {money(charge)}"] if charge else []
+	return "quantity and price as printed: " + ", ".join(parts)
+
+
 def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	"""One item from a line of the assignment: its amounts as the invoice holds them, none where the line prints none."""
 	quantity = abs(_decimal(line.get("quantity")) or Decimal(1))
@@ -182,7 +191,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 		# line is one piece at its net amount, and its description keeps what it printed (F6).
 		rate, quantity = net, Decimal(1)
 		unit = f" {line.get('unit')}" if line.get("unit") else ""
-		notes.append(f"quantity and price as printed: {line.get('quantity')}{unit} x {money(price)}")
+		notes.append(_as_printed(f"{line.get('quantity')}{unit}", price, allowance, charge))
 	elif net is None:
 		rate = None
 	elif (
@@ -204,7 +213,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 			notes.append(f"list price {money(price)}, allowance {money(allowance)}, charge {money(charge)}")
 	else:
 		rate, quantity = net, Decimal(1)
-		notes.append(f"quantity and price as printed: {line.get('quantity')} x {money(price)}")
+		notes.append(_as_printed(str(line.get("quantity")), price, allowance, charge))
 	amount = None if rate is None else sign * quantity * rate
 	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
 	return {
@@ -621,7 +630,8 @@ def _take_printed_tax(
 ) -> bool:
 	"""Makes the one tax row of a document of one domestic rate a row of the tax the document prints, where that tax is
 	a rounding difference off its base times the rate (see the module); whether it did. `items` are the lines of the
-	document, whose number at the rate gives the bound; a line of no amount has no tax to round and does not count."""
+	document, whose number at the rate gives the bound; a line of an amount of 0.00 has no tax to round and does not
+	count, one that prints no amount does."""
 	if case in REVERSE_CHARGE or tax.problem or tax.as_printed or tax.from_gross:
 		return False
 	if len(tax.rows) != 1 or tax.rows[0].get("charge_type") != "On Net Total":
@@ -637,7 +647,9 @@ def _take_printed_tax(
 		return False
 	gap = abs(abs(printed) - _cents(abs(base) * rate / 100))
 	lines = sum(
-		1 for item in items if _decimal(item.get("vat_rate")) == rate and _decimal(item.get("amount"))
+		1
+		for item in items
+		if _decimal(item.get("vat_rate")) == rate and _decimal(item.get("amount")) != Decimal(0)
 	)
 	if not 0 < gap <= rounding_bound(lines):
 		return False
