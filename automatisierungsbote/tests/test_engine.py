@@ -174,7 +174,9 @@ class EngineTestCase(IntegrationTestCase):
 		"""Records what the hook schedules for after the commit, instead of scheduling it."""
 		scheduled: list[tuple] = []
 		with mock.patch.object(
-			engine, "_enqueue_after_commit", side_effect=lambda *args: scheduled.append(args)
+			engine,
+			"_enqueue_after_commit",
+			side_effect=lambda *args, **more: scheduled.append(args + ((more,) if more else ())),
 		):
 			yield scheduled
 
@@ -522,6 +524,47 @@ class JobTest(EngineTestCase):
 			engine.job_id("Bank Transaction", "ACC-BTN-2026-00001", 3) + ":retry1",
 		)
 		self.assertEqual(enqueue.call_args.kwargs["retry"], 1)
+
+	def test_a_reopened_evaluation_marks_its_case_only_where_it_ended_and_recorded_nothing(self):
+		"""Review of ist.7: the sweep marked a final decision as scheduled before its job had run, so a job that was never
+		queued or that failed left the case passed over for the rule version. The job marks it, after its commit, and
+		only where it ended without a decision; a retry carries what it reopens."""
+		reopened = ("DEC-0001", "receipts-v2")
+		name = "ACC-BTN-2026-00001"
+		for result, marked in (({"return_value": None}, True), ({"return_value": "DEC-0002"}, False)):
+			with (
+				self.subTest(result=result),
+				mock.patch.object(engine, "_evaluate", **result),
+				mock.patch.object(frappe.db, "after_commit") as after,
+			):
+				engine.evaluate("Bank Transaction", name, 2, reopened=reopened)
+				callbacks = [(call.args[0].func, call.args[0].args) for call in after.add.call_args_list]
+				self.assertEqual(callbacks, [(engine._mark_reopened, reopened)] if marked else [])
+		with (
+			mock.patch.object(engine, "_evaluate", side_effect=ValueError("the test fails")),
+			mock.patch.object(frappe.db, "after_commit") as after,
+		):
+			engine.evaluate("Bank Transaction", name, 2, reopened=reopened)
+		self.assertNotIn(
+			engine._mark_reopened, [getattr(call.args[0], "func", None) for call in after.add.call_args_list]
+		)
+		with (
+			mock.patch.object(engine, "_evaluate", side_effect=frappe.QueryDeadlockError("the test loses")),
+			mock.patch.object(frappe.db, "after_commit") as after,
+		):
+			engine.evaluate("Bank Transaction", name, 2, reopened=reopened)
+		(callback,) = [call.args[0] for call in after.add.call_args_list]
+		self.assertEqual(
+			(callback.func, callback.args, callback.keywords),
+			(engine._enqueue, ("Bank Transaction", name, 2, 1), {"reopened": reopened}),
+		)
+		with mock.patch.object(frappe, "enqueue") as enqueue:
+			engine._enqueue("Bank Transaction", name, 2, reopened=reopened)
+		self.assertEqual(enqueue.call_args.kwargs["reopened"], list(reopened))
+		with mock.patch.object(frappe.db, "after_commit") as after:
+			engine._enqueue_after_commit("Bank Transaction", name, 2, reopened)
+		(callback,) = [call.args[0] for call in after.add.call_args_list]
+		self.assertEqual(callback.keywords, {"reopened": reopened})
 
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)
