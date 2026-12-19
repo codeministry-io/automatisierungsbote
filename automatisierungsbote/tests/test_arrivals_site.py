@@ -57,16 +57,25 @@ def todo() -> str:
 	)
 
 
-def decide(file: str, generation: int, facts: dict, trigger: str | None = None) -> None:
+def a_rule(trigger: str) -> tuple[str, str]:
+	"""A rule version of the trigger, as its key and the name of its document."""
+	key = f"arrivals.rule-{frappe.generate_hash(length=8)}"
+	name = f"{key}-v1"
+	with guard.writing():
+		frappe.get_doc(
+			{"doctype": "Automation Rule", "name": name, "rule_key": key, "rule_trigger": trigger}
+		).db_insert()
+	return key, name
+
+
+def decide(
+	file: str, generation: int, facts: dict, trigger: str | None = None, candidates: tuple[str, ...] = ()
+) -> None:
 	"""A decision of the bot about the file, stored as the engine stores it (without its hooks: only its facts and the
-	trigger of its rule count); `trigger` gives it a rule of that trigger."""
-	rule = None
-	if trigger:
-		rule = f"Arrivals Rule {frappe.generate_hash(length=8)}"
-		with guard.writing():
-			frappe.get_doc(
-				{"doctype": "Automation Rule", "name": rule, "rule_key": rule, "rule_trigger": trigger}
-			).db_insert()
+	rules it names count); `trigger` gives it the one rule it rests on, of that trigger, and `candidates` the rules it
+	names without resting on one, as a decision of several possible rules does, one of each trigger given."""
+	rule = a_rule(trigger)[1] if trigger else None
+	named = [{"key": a_rule(each)[0], "version": 1, "hash": "0" * 64} for each in candidates]
 	with guard.writing():
 		frappe.get_doc(
 			{
@@ -76,6 +85,7 @@ def decide(file: str, generation: int, facts: dict, trigger: str | None = None) 
 				"generation": generation,
 				"facts": json.dumps(facts),
 				"rule": rule,
+				"canonical_json": json.dumps({"rules": named}),
 			}
 		).db_insert()
 
@@ -185,6 +195,28 @@ class ArrivalsTest(IntegrationTestCase):
 		self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [INTAKE]})
 		self.assertEqual(delivery_site.first_companies([inbound.name]), {inbound.name: None})
 		self.assertFalse(delivery_site.applies(frappe.get_doc(FILE, inbound.name)))
+
+	def test_a_decision_of_several_possible_rules_says_it_by_their_trigger_where_they_share_one(self):
+		# Review of ist.7: a decision that rests on no one rule, such as one of the five starter rules of the intake
+		# whose facts are unknown after a provider failed, has no rule of its own; the rules it names still say it.
+		inbound = make_file(self.sender, IN, self.content())
+		decide(inbound.name, 1, {}, candidates=(intake.TRIGGER, intake.TRIGGER))
+		frappe.db.set_value(FILE, inbound.name, "folder", outgoing.FOLDER, update_modified=False)
+		self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [INTAKE]})
+		self.assertEqual(delivery_site.first_companies([inbound.name]), {inbound.name: None})
+		sent = self.outgoing_file(self.content())
+		decide(sent.name, 1, {}, candidates=(outgoing.TRIGGER,))
+		frappe.db.set_value(FILE, sent.name, "folder", intake.INTAKE, update_modified=False)
+		self.assertEqual(self.ask([sent.content_hash]), {sent.content_hash: [OUTGOING]})
+
+	def test_a_decision_whose_rules_name_two_triggers_or_none_says_nothing(self):
+		for candidates in ((intake.TRIGGER, outgoing.TRIGGER), ()):
+			with self.subTest(candidates=candidates):
+				inbound = make_file(self.sender, IN, self.content())
+				decide(inbound.name, 1, {}, candidates=candidates)
+				frappe.db.set_value(FILE, inbound.name, "folder", outgoing.FOLDER, update_modified=False)
+				self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [OUTGOING]})
+				self.assertEqual(delivery_site.first_halves([inbound.name]), {})
 
 	def test_facts_say_it_before_the_trigger_and_a_rule_of_another_trigger_says_nothing(self):
 		inbound = make_file(self.sender, IN, self.content())
