@@ -177,7 +177,13 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	values: dict[str, object] = {}
 	unit_discount = allowance / quantity if quantity else None
 	rate: Decimal | None
-	if net is None:
+	if quantity != quantity.to_integral_value():
+		# A unit the site counts in whole pieces ("Nos", UOM must be whole number) refuses 0.211 h or 1.5 months: the
+		# line is one piece at its net amount, and its description keeps what it printed (F6).
+		rate, quantity = net, Decimal(1)
+		unit = f" {line.get('unit')}" if line.get("unit") else ""
+		notes.append(f"quantity and price as printed: {line.get('quantity')}{unit} x {money(price)}")
+	elif net is None:
 		rate = None
 	elif (
 		price is not None
@@ -615,7 +621,7 @@ def _take_printed_tax(
 ) -> bool:
 	"""Makes the one tax row of a document of one domestic rate a row of the tax the document prints, where that tax is
 	a rounding difference off its base times the rate (see the module); whether it did. `items` are the lines of the
-	document, whose number at the rate gives the bound."""
+	document, whose number at the rate gives the bound; a line of no amount has no tax to round and does not count."""
 	if case in REVERSE_CHARGE or tax.problem or tax.as_printed or tax.from_gross:
 		return False
 	if len(tax.rows) != 1 or tax.rows[0].get("charge_type") != "On Net Total":
@@ -630,7 +636,9 @@ def _take_printed_tax(
 	if rate is None or base is None or printed is None:
 		return False
 	gap = abs(abs(printed) - _cents(abs(base) * rate / 100))
-	lines = sum(1 for item in items if _decimal(item.get("vat_rate")) == rate)
+	lines = sum(
+		1 for item in items if _decimal(item.get("vat_rate")) == rate and _decimal(item.get("amount"))
+	)
 	if not 0 < gap <= rounding_bound(lines):
 		return False
 	row = tax.rows[0]

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 25624ed14cfa21518a31a7dff4d40f7f0350775a1d2995e2870f117280833572 -->
+<!-- translated from CHANGELOG.md sha256 16d249b4b3f576aed1c5a59faad044f1349de0717a2fe85c34fe3df8da3b4a3b -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -45,6 +45,13 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Die Vorlage, die ERPNexts Steuerregel einem Lieferanten gibt, hält einen inländischen Beleg nicht mehr von der Vorlage fern, die seinen Satz hat: Ein Beleg zu 7 % eines Lieferanten, dessen Regel die Vorlage für 19 % gibt, schlug mit `tax_rate_unknown` fehl. Unter mehreren inländischen Vorlagen wird die mit genau den gedruckten Sätzen genommen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
 - Eine Zeile mit Steuerschuldumkehr, die nur eine Art von Lesung liefert, wird auch übernommen, wo die Rechnung keine Steuersumme und keine Steuer in der Zeile druckt, wie die meisten solchen Rechnungen; sie wurde noch mit `core_field_weak` angehalten.
 - Eine gedruckte Steuer, die um einen oder zwei Cent von Nettosumme mal Satz abweicht, weil der Verkäufer die Steuer jeder Zeile rundet, lässt `documents.totals_reproduce` nicht mehr bei jeder Rechnung dieses Verkäufers fehlschlagen: Die Steuer wird wie gedruckt gebucht, und der Entwurf sagt das, innerhalb einer Grenze von einem Cent bei einer oder zwei Zeilen und zwei Cent ab drei Zeilen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Eine Eingangsrechnung, die aus einem Beleg entworfen wird, behält die Fälligkeit, die der Beleg nennt, oder das Buchungsdatum, wo er keine nennt; die voreingestellten Zahlungsbedingungen des Lieferanten oder des Unternehmens legten sie 30 Tage später ([Belegpaket](docs/de/documents.md#aktionen)).
+- Eine Zeile über einen Bruchteil einer Einheit, etwa 0,211 Stunden auf einer E-Rechnung, ist ein Stück zu ihrem Nettobetrag, und ihre Beschreibung nennt, was gedruckt war; der Entwurf scheiterte, weil die Einheit der Position nur ganze Zahlen nimmt.
+- Zeilen ohne Betrag weiten eine Rundungsdifferenz nicht mehr: Ein Beleg mit einer Zeile mit Betrag und zwei über 0,00 erklärt einen Cent, nicht zwei.
+- Eine eingefrorene Lesung behält ihre Listen, wenn sie zur vollen Struktur ergänzt wird; sie kamen leer heraus.
+- Eine Bewertung, die gegen eine andere Transaktion verloren hat, etwa bei einer Verklemmung, läuft gleich nach ihrem Auftrag erneut, bis zu zweimal, bevor sie protokolliert wird; die Bewertung, die eine Person angestoßen hat, und die erste eines Belegs blieben einem Durchlauf überlassen, der sie womöglich nie aufnahm ([Engine](docs/de/engine.md#transaktionen-und-sicherungspunkte)).
+- Ein Fall, den der Durchlauf einmal für eine neue Regelversion eingeplant hat und den diese Auswertung ließ, wie er war, etwa einer, für den keine Regel mehr gilt, wird für diese Version übergangen: Er wurde in jedem Durchgang erneut eingeplant und hielt neuere Fälle auf ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
+- Eine Datei, deren erste Entscheidung keine Fakten festhält, etwa nach einem ausgefallenen Anbieter, zählt nach dem Auslöser ihrer Regel, dem des Versandordners oder dem des Eingangs, auch nachdem eine Person sie verschoben hat: Eine zu versendende Datei, die vor ihrem zweiten Blick verschoben wurde, galt als zu buchende, für ihre Ankunft, die Prüfung auf Kopien und den Eingang.
 
 ## [0.11.3] - 2026-12-11
 

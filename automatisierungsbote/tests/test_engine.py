@@ -482,10 +482,46 @@ class JobTest(EngineTestCase):
 		transaction_rule("Proposal")
 		name = transaction()
 		self.use_registry(pack.engine_registry(provide_transaction=deadlocked))
-		self.assertIsNone(self.evaluate(name))
+		with mock.patch.object(engine, "_enqueue") as enqueued:
+			self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=engine.LOST_RETRIES))
 		self.assertEqual(self.log.events()[-1], "evaluation_failed")
 		self.assertIn("error=QueryDeadlockError", self.log.lines[-1])
 		self.assertEqual(frappe.session.user, "Administrator")
+		enqueued.assert_not_called()
+
+	def test_an_evaluation_that_lost_to_another_transaction_runs_again_and_then_reaches_the_error_log(self):
+		"""Spec 040: a re-evaluation a person asked for and lost in a deadlock left only a log line, and the sweep does
+		not take up a document whose latest decision is final. It runs again after the job, twice at most, and then is
+		an Error Log entry at the document."""
+
+		transaction_rule("Proposal")
+		name = transaction()
+		frappe.db.delete("Error Log", {"reference_name": name})
+		lost = mock.patch.object(engine, "_evaluate", side_effect=frappe.QueryDeadlockError("the test loses"))
+		lost.start()
+		self.addCleanup(lost.stop)
+		for retry in range(engine.LOST_RETRIES):
+			with self.subTest(retry=retry), mock.patch.object(frappe.db, "after_commit") as after:
+				self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=retry))
+				(callback,) = [call.args[0] for call in after.add.call_args_list]
+				self.assertEqual(
+					(callback.func, callback.args),
+					(engine._enqueue, ("Bank Transaction", name, 1, retry + 1)),
+				)
+				self.assertEqual(self.log.events()[-1], "evaluation_lost")
+				self.assertFalse(frappe.db.exists("Error Log", {"reference_name": name}))
+		self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=engine.LOST_RETRIES))
+		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": name}))
+		self.assertEqual(decisions_about(name), [])
+
+	def test_a_retry_is_enqueued_under_a_job_id_of_its_own(self):
+		with mock.patch.object(frappe, "enqueue") as enqueue:
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 3, 1)
+		self.assertEqual(
+			enqueue.call_args.kwargs["job_id"],
+			engine.job_id("Bank Transaction", "ACC-BTN-2026-00001", 3) + ":retry1",
+		)
+		self.assertEqual(enqueue.call_args.kwargs["retry"], 1)
 
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)

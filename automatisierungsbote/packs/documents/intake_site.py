@@ -162,12 +162,12 @@ def copy_of(document: Any) -> str | None:
 		.run(as_dict=True)
 	)
 	names = [row.name for row in earlier] or [""]
-	known = delivery_site.first_companies(names)
+	known = delivery_site.first_halves(names)
 	decided = set(frappe.get_all(DECISION, {"subject_type": FILE, "subject": ["in", names]}, pluck="subject"))
 	booked = [
 		row
 		for row in earlier
-		if (known[row.name] is None if row.name in known else not outgoing.holds(row.folder))
+		if (not known[row.name][0] if row.name in known else not outgoing.holds(row.folder))
 	]
 	for row in booked:
 		if row.folder == document.folder and not row.attached_to_doctype:
@@ -182,7 +182,10 @@ def applies(document: Any) -> bool:
 	whether it is a copy; a file in a bundle folder or of the queue asks it more."""
 	if document.get("attached_to_doctype") == QUEUE:
 		return queue_entry_of(document) is not None
-	if not intake.is_candidate(document) or delivery_site.first_companies([document.name]).get(document.name):
+	if (
+		not intake.is_candidate(document)
+		or delivery_site.first_halves([document.name]).get(document.name, (False,))[0]
+	):
 		return False
 	place = intake.placement(document.folder, _companies())
 	if place is None or place.bundle_folder is None:

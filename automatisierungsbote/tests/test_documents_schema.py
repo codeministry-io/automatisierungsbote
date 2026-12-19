@@ -141,6 +141,18 @@ class TestComplete(TestCase):
 		self.assertEqual(structure["lines"][1]["position"], "")
 		self.assertEqual(structure["documents"]["further"][0]["page_to"], "")
 
+	def test_a_frozen_reading_keeps_its_lists(self):
+		# L1 (review of ist.6): the engine hands frozen readings, whose lists are tuples (structure_templates.comparable)
+		structure = schema.complete(
+			{
+				"lines": ({"position": "1"}, {"position": "2"}),
+				"documents": {"further": ({"kind": "invoice"},)},
+			}
+		)
+		self.assertEqual([entry["position"] for entry in structure["lines"]], ["1", "2"])
+		self.assertEqual(structure["documents"]["further"][0]["kind"], "invoice")
+		self.assertIsInstance(structure["lines"], list)
+
 	def test_nothing_gives_the_empty_structure(self):
 		self.assertEqual(schema.complete(), schema.complete(None))
 		self.assertEqual(set(schema.complete()), set(schema.SECTIONS) | set(schema.LISTS))
