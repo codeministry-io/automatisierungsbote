@@ -439,9 +439,23 @@ class ReceiptCasesTest(RuleSetCase):
 		new = self.next_version(old, archive_since="2020-01-01T00:00:00Z")
 		set_mode(new, "Automatic")
 		self.assertNotIn(name, [row.subject for row in engine._open_decisions(registry, COMPANY, 100)])
+		with self.scheduled() as scheduled, mock.patch.object(frappe.db, "after_commit") as after:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [(FILE, name, 2)])
+		# Spec 040: scheduled once for this version, the case is passed over until its evaluation decides, also where
+		# that records nothing; the mark is set after the commit, so that a rollback loses no case.
+		(mark,) = [
+			call.args[0] for call in after.add.call_args_list if call.args[0].func is engine._mark_reopened
+		]
+		key = engine.REOPENED_KEY.format(decision=first.name, version=new)
+		self.addCleanup(frappe.cache.delete_value, key)
 		with self.scheduled() as scheduled:
 			engine._reopen_final(registry, COMPANY)
 		self.assertEqual(scheduled, [(FILE, name, 2)])
+		mark()
+		with self.scheduled() as scheduled:
+			engine._reopen_final(registry, COMPANY)
+		self.assertEqual(scheduled, [])
 		session = Session()
 		self.assertEqual(
 			(self.evaluated(name, content, session, generation=2).executed, len(session.sent)), (1, 1)

@@ -12,7 +12,7 @@ from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote import arrivals, guard
 from automatisierungsbote.packs.delivery import delivery_site, outgoing
-from automatisierungsbote.packs.documents import actions_site
+from automatisierungsbote.packs.documents import actions_site, intake, intake_site
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import user
 
@@ -57,8 +57,16 @@ def todo() -> str:
 	)
 
 
-def decide(file: str, generation: int, facts: dict) -> None:
-	"""A decision of the bot about the file, stored as the engine stores it (without its hooks: only its facts count)."""
+def decide(file: str, generation: int, facts: dict, trigger: str | None = None) -> None:
+	"""A decision of the bot about the file, stored as the engine stores it (without its hooks: only its facts and the
+	trigger of its rule count); `trigger` gives it a rule of that trigger."""
+	rule = None
+	if trigger:
+		rule = f"Arrivals Rule {frappe.generate_hash(length=8)}"
+		with guard.writing():
+			frappe.get_doc(
+				{"doctype": "Automation Rule", "name": rule, "rule_key": rule, "rule_trigger": trigger}
+			).db_insert()
 	with guard.writing():
 		frappe.get_doc(
 			{
@@ -67,6 +75,7 @@ def decide(file: str, generation: int, facts: dict) -> None:
 				"subject": file,
 				"generation": generation,
 				"facts": json.dumps(facts),
+				"rule": rule,
 			}
 		).db_insert()
 
@@ -154,6 +163,38 @@ class ArrivalsTest(IntegrationTestCase):
 		decide(inbound.name, 2, SENT)
 		decide(inbound.name, 3, BOOKED)
 		self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [OUTGOING]})
+
+	def test_a_file_to_send_decided_without_facts_stays_outgoing_when_a_person_moves_it_to_the_intake(self):
+		# Spec 040: its first evaluation recorded no facts (a provider that failed), and a person moved it before the
+		# second look; the trigger of the rule it was decided under still says it came to be sent.
+		sent = self.outgoing_file(self.content())
+		decide(sent.name, 1, {}, trigger=outgoing.TRIGGER)
+		frappe.db.set_value(FILE, sent.name, "folder", intake.INTAKE, update_modified=False)
+		moved = frappe.get_doc(FILE, sent.name)
+		self.assertEqual(self.ask([sent.content_hash]), {sent.content_hash: [OUTGOING]})
+		self.assertIn(sent.name, delivery_site.first_companies([sent.name]))
+		self.assertFalse(intake_site.applies(moved))
+		self.assertTrue(delivery_site.applies(moved))
+
+	def test_a_file_to_book_decided_without_facts_stays_intake_when_a_person_moves_it_to_the_outgoing_folder(
+		self,
+	):
+		inbound = make_file(self.sender, IN, self.content())
+		decide(inbound.name, 1, {}, trigger=intake.TRIGGER)
+		frappe.db.set_value(FILE, inbound.name, "folder", outgoing.FOLDER, update_modified=False)
+		self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [INTAKE]})
+		self.assertEqual(delivery_site.first_companies([inbound.name]), {inbound.name: None})
+		self.assertFalse(delivery_site.applies(frappe.get_doc(FILE, inbound.name)))
+
+	def test_facts_say_it_before_the_trigger_and_a_rule_of_another_trigger_says_nothing(self):
+		inbound = make_file(self.sender, IN, self.content())
+		decide(inbound.name, 1, {}, trigger="invoice.saved")
+		decide(inbound.name, 2, SENT, trigger=intake.TRIGGER)
+		self.assertEqual(self.ask([inbound.content_hash]), {inbound.content_hash: [OUTGOING]})
+		other = make_file(self.sender, IN, self.content())
+		decide(other.name, 1, {}, trigger="invoice.saved")
+		self.assertEqual(self.ask([other.content_hash]), {other.content_hash: [INTAKE]})
+		self.assertEqual(delivery_site.first_companies([other.name]), {})
 
 	def test_a_file_attached_to_a_document_since_still_counts(self):
 		inbound = make_file(self.sender, IN, self.content())
