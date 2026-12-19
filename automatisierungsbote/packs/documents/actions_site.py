@@ -120,6 +120,10 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 		"set_posting_time": 1,
 		"posting_date": preview["posting_date"],
 		"due_date": preview["due_date"],
+		# The due date is the one the document gives, or the posting day where it gives none (a debit, an invoice
+		# already paid): the supplier's or the company's default terms would put it 30 days later (F5).
+		"ignore_default_payment_terms_template": 1,
+		"payment_terms_template": None,
 		"currency": preview["currency"],
 		"is_return": preview["is_return"],
 		"update_stock": 0,

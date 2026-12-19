@@ -5,8 +5,9 @@ never came.
 The sender asks with the content hashes (MD5, the `content_hash` of a File) of what it sent and learns, for each, the
 halves a file of that content arrived as: `intake`, a file that came to be booked (packs/documents), or `outgoing`, a
 file that came to be sent (packs/delivery). What a file arrived as is what the bot decided about it first, read the way
-`delivery_site.first_companies` reads it: the first decision that records the facts of a file to send makes it
-`outgoing`, the first that records the facts of a bundle to book makes it `intake`. A file nothing was decided about yet
+`delivery_site.first_halves` reads it: the first decision that records the facts of a file to send makes it
+`outgoing`, the first that records the facts of a bundle to book makes it `intake`; a decision that records neither
+counts by the trigger of its rule, the outgoing folder's or the intake's. A file nothing was decided about yet
 counts by the folder it lies in: the outgoing folder or below it is `outgoing`, any other folder `intake`. Once decided,
 where the file lies now does not matter: filing it away, attaching it to a document or a person moving it does not
 change what it arrived as.
@@ -105,21 +106,12 @@ def _deleted(user: str, wanted: list[str]) -> list[tuple[str, str, str]]:
 
 
 def _decided(names: list[str]) -> dict[str, str]:
-	"""What each of the files was decided as first: `outgoing` or `intake`. A decision without the facts of a file, as
-	after a provider that failed, says neither and is passed over (`delivery_site.first_companies`)."""
-	found: dict[str, str] = {}
-	for row in frappe.get_all(
-		delivery_site.DECISION,
-		filters={"subject_type": FILE, "subject": ["in", names or [""]]},
-		fields=["subject", "facts"],
-		order_by="generation asc, creation asc",
-	):
-		facts = row.facts or ""
-		if delivery_site.SENT_FACT in facts:
-			found.setdefault(row.subject, OUTGOING)
-		elif delivery_site.BOOKED_FACT in facts:
-			found.setdefault(row.subject, INTAKE)
-	return found
+	"""What each of the files was decided as first: `outgoing` or `intake`, read as `delivery_site.first_halves` reads it.
+	A file nothing was decided about is left out."""
+	return {
+		name: OUTGOING if sent else INTAKE
+		for name, (sent, _company) in delivery_site.first_halves(names).items()
+	}
 
 
 @frappe.whitelist(methods=["GET"])

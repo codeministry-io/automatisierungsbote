@@ -423,7 +423,10 @@ def _complete(node: Node, partial: object) -> object:
 	if isinstance(node, Leaf):
 		return str(partial or "")
 	if isinstance(node, Many):
-		return [_complete(node.item, entry) for entry in (partial if isinstance(partial, list) else [])]
+		# A frozen reading holds its lists as tuples (`core.canonical.freeze`).
+		return [
+			_complete(node.item, entry) for entry in (partial if isinstance(partial, list | tuple) else [])
+		]
 	return _object(node, partial)
 
 

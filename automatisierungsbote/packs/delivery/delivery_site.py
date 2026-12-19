@@ -30,6 +30,7 @@ from automatisierungsbote.packs.delivery import archive, mailing, outgoing, send
 from automatisierungsbote.records.delivery import HTTP, MAIL
 
 DECISION = "Automation Decision"
+RULE = "Automation Rule"
 SENT_FACT, BOOKED_FACT = '"delivery_file":', '"bundle_files":'
 """The fact by which a stored decision says that its file was placed to be sent, and that it arrived to be booked."""
 SLEEP = time.sleep
@@ -629,24 +630,46 @@ def remove_folder() -> None:
 			frappe.delete_doc(outgoing.FILE, path, ignore_permissions=True, force=True)
 
 
-def first_companies(names: Collection[str]) -> dict[str, str | None]:
-	"""What each of the files that was decided was when it arrived, read from the first decision that says it: the
-	company it was to be sent for, or None for a file that was to be booked. A decision without the facts of the file,
-	as after a provider that failed, says neither and is passed over; a file no decision says it of is left out, and the
-	folder it lies in says it. A person may move a file afterwards; what it was stays."""
+def first_halves(names: Collection[str]) -> dict[str, tuple[bool, str | None]]:
+	"""What each of the files that was decided was when it arrived, read from the first decision that says it: whether
+	it was to be sent, and the company of that decision. A decision says it by the facts of the file it records (a file
+	to send, a bundle to book), and where it records neither, as after a provider that failed, by the trigger of its rule:
+	the trigger of the outgoing folder or the one of the intake (Spec 040). A decision of a rule of another trigger, or
+	of none, says nothing and is passed over; a file no decision says it of is left out, and the folder it lies in says
+	it. A person may move a file afterwards, also before its second look; what it was stays."""
 	import frappe
 
-	found: dict[str, str | None] = {}
-	for row in frappe.get_all(
-		DECISION,
-		filters={"subject_type": outgoing.FILE, "subject": ["in", list(names) or [""]]},
-		fields=["subject", "company", "facts"],
-		order_by="generation asc",
-	):
+	from automatisierungsbote.packs.documents import intake
+
+	decision, rule = frappe.qb.DocType(DECISION), frappe.qb.DocType(RULE)
+	rows = (
+		frappe.qb.from_(decision)
+		.left_join(rule)
+		.on(rule.name == decision.rule)
+		.select(decision.subject, decision.company, decision.facts, rule.rule_trigger)
+		.where(decision.subject_type == outgoing.FILE)
+		.where(decision.subject.isin(list(names) or [""]))
+		.orderby(decision.generation)
+		.orderby(decision.creation)
+		.run(as_dict=True)
+	)
+	found: dict[str, tuple[bool, str | None]] = {}
+	for row in rows:
 		facts = row.facts or ""
 		if SENT_FACT in facts or BOOKED_FACT in facts:
-			found.setdefault(row.subject, row.company if SENT_FACT in facts else None)
+			sent = SENT_FACT in facts
+		elif row.rule_trigger in (outgoing.TRIGGER, intake.TRIGGER):
+			sent = row.rule_trigger == outgoing.TRIGGER
+		else:
+			continue
+		found.setdefault(row.subject, (sent, row.company))
 	return found
+
+
+def first_companies(names: Collection[str]) -> dict[str, str | None]:
+	"""What each of the files that was decided was when it arrived (`first_halves`): the company it was to be sent for,
+	or None for a file that was to be booked; a file nothing says it of is left out."""
+	return {name: company if sent else None for name, (sent, company) in first_halves(names).items()}
 
 
 def applies(document: Any) -> bool:
@@ -658,8 +681,8 @@ def applies(document: Any) -> bool:
 	here = outgoing.applies(document)
 	if getattr(document, "flags", {}).get("in_insert"):
 		return here  # nothing was decided about a file that arrives now
-	known = first_companies([document.name])
-	return known[document.name] is not None if document.name in known else here
+	known = first_halves([document.name])
+	return known[document.name][0] if document.name in known else here
 
 
 def _companies() -> list[str]:

@@ -122,6 +122,12 @@ SETTINGS = "Automation Company Settings"
 ERROR_TITLE = "Automatisierungsbote evaluation"
 """The title of the Error Log entries of the engine, which hold ids only."""
 SWEEP_BATCH = 100
+REOPEN_PAGES = 10
+"""How many pages of `SWEEP_BATCH` decisions `_reopen_final` reads past those it already scheduled for the same rule
+version, at most, per pass."""
+REOPENED_KEY = "automatisierungsbote:reopened:{decision}:{version}"
+"""The cache key of a final decision `_reopen_final` scheduled for a rule version; it is kept as long as the second look
+reaches back (`RECHECK_DAYS`)."""
 """How many documents of one trigger and company the sweep schedules at most each time."""
 SCAN_FACTOR = 5
 """How many more documents the sweep reads than it schedules, for those the trigger's filter rejects."""
@@ -155,6 +161,9 @@ scheduled right after the change; losing the key starts again from the oldest.""
 SKIPPED, SAME, CHANGED = "skipped", "same", "changed"
 ATTEMPTS_KEY = "automatisierungsbote:attempts:{subject_type}:{subject}:{generation}"
 ATTEMPTS_SECONDS = 86400
+LOST_RETRIES = 2
+"""How often the job of a generation that lost to another transaction (a deadlock, a lock wait timeout) is scheduled
+again before it is logged as a failure in the Error Log, where a person sees it."""
 """The cache key of how often the job of a generation of a document has started and not ended, and for how long the
 count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
@@ -359,18 +368,20 @@ def _job_limits() -> tuple[str, int]:
 	return job_limits(longest)
 
 
-def _enqueue(subject_type: str, subject: str, generation: int) -> None:
+def _enqueue(subject_type: str, subject: str, generation: int, retry: int = 0) -> None:
 	try:
 		queue, timeout = _job_limits()
 		frappe.enqueue(
 			JOB,
 			queue=queue,
 			timeout=timeout,
-			job_id=job_id(subject_type, subject, generation),
+			# A retry has a job id of its own: the job that schedules it still runs under the first one.
+			job_id=job_id(subject_type, subject, generation) + (f":retry{retry}" if retry else ""),
 			deduplicate=True,
 			subject_type=subject_type,
 			subject=subject,
 			generation=generation,
+			**({"retry": retry} if retry else {}),
 		)
 	except Exception as error:
 		_log(
@@ -384,7 +395,7 @@ def _enqueue(subject_type: str, subject: str, generation: int) -> None:
 # The job
 
 
-def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None:
+def evaluate(subject_type: str, subject: str, generation: int = 1, retry: int = 0) -> str | None:
 	"""The job: evaluates one generation of one document and returns the name of the decision it recorded, or None
 	when it recorded nothing. Never raises, so that no retry of the queue repeats it blindly and no traceback with
 	the values of the case reaches the Error Log."""
@@ -395,7 +406,21 @@ def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None
 		decision = _evaluate(subject_type, subject, int(generation))
 	except Exception as error:
 		rollback_to(JOB_STEP)
-		_failed(subject_type, subject, generation, error)
+		if _lost(error) and int(retry) < LOST_RETRIES:
+			# The evaluation a person asked for, or the first one of a document, is not left to a sweep that may never
+			# take it up (a final decision, a document the sweep has handed back): it runs again after this job.
+			_log(
+				"evaluation_lost",
+				subject=_key(subject_type, subject),
+				generation=generation,
+				count=int(retry) + 1,
+				error=type(error).__name__,
+			)
+			frappe.db.after_commit.add(
+				partial(_enqueue, subject_type, subject, int(generation), int(retry) + 1)
+			)
+		else:
+			_failed(subject_type, subject, generation, error, logged=int(retry) >= LOST_RETRIES)
 		decision = None
 	finally:
 		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the job ran as
@@ -435,12 +460,20 @@ def _exhausted(subject_type: str, subject: str, generation: int) -> bool:
 		return False
 
 
-def _failed(subject_type: str, subject: str, generation: object, error: Exception) -> None:
+def _lost(error: Exception) -> bool:
+	"""Whether an evaluation only lost to another transaction, and may pass when it runs again."""
+	return isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError)
+
+
+def _failed(
+	subject_type: str, subject: str, generation: object, error: Exception, logged: bool = False
+) -> None:
 	"""Logs an evaluation that failed. The Error Log entry keeps the sweep from the document for a day; one that only lost
-	to another transaction gets none, so that the next sweep takes the document up."""
+	to another transaction gets none, so that the next sweep takes the document up, unless `logged`: the job lost as
+	often as it is run again (`LOST_RETRIES`), and a person sees it in the Error Log."""
 	fields = {"subject": _key(subject_type, subject), "generation": generation, "error": type(error).__name__}
 	_log("evaluation_failed", **fields)
-	if isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError):
+	if _lost(error) and not logged:
 		return
 	with suppress(Exception):
 		frappe.log_error(
@@ -1458,17 +1491,24 @@ def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) ->
 		rows = []
 		if released:
 			query, first = _unhandled_query(company)
-			rows = (
+			query = (
 				query.where(decision.name.isin(_failed_with(final)))
 				.where(decision.rule_key.isin(sorted(released)))
 				.where(decision.rule.notin(sorted(released.values())))
 				.where(first.creation > _cutoff())
-				.select(*(decision[field] for field in OPEN_FIELDS))
+				.select(*(decision[field] for field in OPEN_FIELDS), decision.rule_key)
 				.orderby(decision.creation)
 				.orderby(decision.name)
-				.limit(limit)
-				.run(as_dict=True)
 			)
+			# A case scheduled once for a version and given no new decision, such as one no rule applies to any
+			# more, stays in the query; it is passed over, so that it is neither scheduled in every pass nor keeps
+			# the newer ones out (Spec 040).
+			for page in range(REOPEN_PAGES):
+				found = query.limit(limit).offset(page * limit).run(as_dict=True)
+				rows += [row for row in found if not _reopened(row.name, released[row.rule_key])]
+				if len(found) < limit or len(rows) >= limit:
+					break
+			rows = rows[:limit]
 	except Exception as error:
 		rollback_to(SWEEP)
 		_log("sweep_failed", company=company, step="final", error=type(error).__name__)
@@ -1476,8 +1516,31 @@ def _reopen_final(registry: Registry, company: str, limit: int = SWEEP_BATCH) ->
 	frappe.db.release_savepoint(SWEEP)
 	for row in rows:
 		_enqueue_after_commit(row.subject_type, row.subject, row.generation + 1)
+		frappe.db.after_commit.add(partial(_mark_reopened, row.name, released[row.rule_key]))
 	_log("final_reopened", company=company, count=len(rows))
 	return len(rows)
+
+
+def _reopened(decision: str, version: str) -> bool:
+	"""Whether `_reopen_final` scheduled a final decision for a rule version; a cache that cannot be read counts as no."""
+	try:
+		return bool(
+			frappe.cache.get_value(
+				REOPENED_KEY.format(decision=decision, version=version), use_local_cache=False
+			)
+		)
+	except Exception:
+		return False
+
+
+def _mark_reopened(decision: str, version: str) -> None:
+	"""Notes, after the commit that scheduled it, that a final decision was scheduled for a rule version. Never raises."""
+	with suppress(Exception):
+		frappe.cache.set_value(
+			REOPENED_KEY.format(decision=decision, version=version),
+			1,
+			expires_in_sec=RECHECK_DAYS * 86400,
+		)
 
 
 def _final_count(registry: Registry, company: str) -> int:
