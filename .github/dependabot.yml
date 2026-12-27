@@ -20,8 +20,8 @@ updates:
         patterns: ['*']
     labels: []
 
-  # requirements-dev.txt: pre-commit, zizmor and the test tools. The app itself has no dependency of its own;
-  # bench installs Frappe and ERPNext.
+  # requirements-dev.txt: pre-commit, zizmor, the test tools and the app's own dependencies, which pyproject.toml
+  # pins equally; bench installs Frappe and ERPNext.
   - package-ecosystem: pip
     directory: /
     multi-ecosystem-group: development-tools
