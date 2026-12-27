@@ -1,0 +1,129 @@
+"""Several companies on one site: a person whom a User Permission restricts to one company handles, evaluates
+again, sweeps and reads only what belongs to that company through the methods of the desk, and learns nothing of
+another company that the same method would not say of one that does not exist. A person without such a restriction
+works as before.
+
+The decisions are about notes of the test pack and the documents are Bank Transactions of the engine's tests; both
+companies are invented."""
+
+import frappe
+
+from automatisierungsbote import decisions
+from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER
+from automatisierungsbote.tests import helpers
+from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, user
+from automatisierungsbote.tests.test_automation_decision import make_note, proposal, released_rule
+from automatisierungsbote.tests.test_engine import SETTINGS, EngineTestCase
+
+setUpModule, tearDownModule = helpers.site_guard()
+
+DECISION = "Automation Decision"
+MISSING_DECISION = "AD-NO-SUCH-DECISION"
+MISSING_COMPANY = "Automatisierungsbote Fehlt GmbH"
+MISSING_TRANSACTION = "ACC-BTN-NO-SUCH-ROW"
+LIMITED = {
+	"reviewer": ("automatisierungsbote-reviewer-of-one@example.com", [REVIEWER]),
+	"manager": ("automatisierungsbote-manager-of-one@example.com", [MANAGER]),
+}
+
+
+def limited(key: str) -> str:
+	"""A user with the roles of `key` whom a User Permission restricts to the test company."""
+	email, roles = LIMITED[key]
+	helpers.make_user(email, roles)
+	if not frappe.db.exists("User Permission", {"user": email, "allow": "Company", "for_value": COMPANY}):
+		frappe.get_doc(
+			{
+				"doctype": "User Permission",
+				"user": email,
+				"allow": "Company",
+				"for_value": COMPANY,
+				"apply_to_all_doctypes": 1,
+			}
+		).insert(ignore_permissions=True)
+	return email
+
+
+def answer(call, *names: str) -> tuple[type, str]:
+	"""The class and the message of the refusal of a call, with the names it was given replaced, so that the refusal
+	for one name compares with the refusal for another."""
+	try:
+		call()
+	except Exception as error:
+		text = str(error)
+		for name in names:
+			text = text.replace(name, "<name>")
+		return type(error), text
+	raise AssertionError("the call was not refused")
+
+
+def other_settings() -> None:
+	"""Settings for the second company, so that it is evaluated as the test company is."""
+	if not frappe.db.exists(SETTINGS, OTHER_COMPANY):
+		frappe.get_doc(
+			{
+				"doctype": SETTINGS,
+				"company": OTHER_COMPANY,
+				"evaluation_enabled": 1,
+				"evaluate_from": "2026-01-01",
+				"automatic_allowed": 0,
+				"acting_user": user("acting"),
+			}
+		).insert(ignore_permissions=True)
+
+
+class SeparationTestCase(EngineTestCase):
+	def setUp(self):
+		super().setUp()
+		self.reviewer = limited("reviewer")
+		self.manager = limited("manager")
+
+
+class DecisionActionsTest(SeparationTestCase):
+	"""Confirm, Change, Reject and Undo answer a decision of another company as one that does not exist."""
+
+	def setUp(self):
+		super().setUp()
+		self.rule = released_rule()
+
+	def calls(self, name: str) -> dict:
+		return {
+			"confirm": lambda: decisions.confirm(name),
+			"change": lambda: decisions.change(name, '{"priority": "High"}'),
+			"reject": lambda: decisions.reject(name, "Not an invoice"),
+			"undo": lambda: decisions.undo(name, "Booked by hand"),
+		}
+
+	def test_a_decision_of_another_company_is_answered_as_one_that_does_not_exist(self):
+		foreign = decisions.record(proposal(make_note(), self.rule), company=OTHER_COMPANY)
+		missing = self.calls(MISSING_DECISION)
+		with as_user(self.reviewer):
+			for method, call in self.calls(foreign).items():
+				with self.subTest(method=method):
+					refused = answer(call, foreign)
+					self.assertEqual(refused, answer(missing[method], MISSING_DECISION))
+					self.assertIs(refused[0], frappe.DoesNotExistError)
+		stored = frappe.get_doc(DECISION, foreign)
+		self.assertEqual(stored.executed, 0)
+		self.assertFalse(stored.review)
+		self.assertFalse(stored.undone_at)
+		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_the_restricted_reviewer_handles_the_decisions_of_its_own_company(self):
+		confirmed = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		changed = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		rejected = decisions.record(proposal(make_note(), self.rule), company=COMPANY)
+		with as_user(self.reviewer):
+			decisions.confirm(confirmed)
+			decisions.undo(confirmed, "Booked by hand")
+			decisions.change(changed, '{"priority": "High"}')
+			decisions.reject(rejected, "Not an invoice")
+		self.assertIsNotNone(frappe.db.get_value(DECISION, confirmed, "undone_at"))
+		self.assertEqual(frappe.db.get_value(DECISION, changed, "review"), "Changed")
+		self.assertEqual(frappe.db.get_value(DECISION, rejected, "review"), "Rejected")
+
+	def test_a_reviewer_without_a_restriction_handles_a_decision_of_any_company(self):
+		foreign = decisions.record(proposal(make_note(), self.rule), company=OTHER_COMPANY)
+		with as_user(user("reviewer")):
+			decisions.reject(foreign, "Not an invoice")
+		self.assertEqual(frappe.db.get_value(DECISION, foreign, "review"), "Rejected")
