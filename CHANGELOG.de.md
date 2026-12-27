@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 be674384e1446ba208f3672af0b8108b8a22b4b32b6d6d9061e2c198e229eaef -->
+<!-- translated from CHANGELOG.md sha256 2b81744e22d4aae78d2ab10c9925e438ad649d01ac3eccb4f73e69ea183c6ec6 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Der Modellschritt arbeitet wieder auf Frappe 16.68 und neuer, das die Modellbibliothek nicht mehr installiert und die Hilfsfunktion von Flow entfernt, die den Weg des Aufrufs eines Modells lieferte. Die App erklärt die Bibliothek, `litellm==1.103.2`, als eigene Abhängigkeit, in der Version, die Frappe 16.67 installierte, und leitet das Modell und die Basis-URL des Aufrufs selbst aus der Einrichtung ab, die Flow für ein Flow Model gibt, so dass ein Modell eines Anbieters, den Flow kennt, ein Modell unter `custom_openai` oder `litellm_proxy` und ein Modell des Site-Anbieters `grove` genau wie auf Frappe 16.67 aufgerufen werden. Ein eigener Anbieter der Site mit der API `chat_completions` oder `anthropic_messages`, die Frappe 16.68 hinzufügt, wird über diese API unter seiner Basis-URL aufgerufen; einer mit einer anderen API oder ohne Basis-URL wird nicht gefragt, mit dem Grund `model_not_configured`. Nach dem Update installiert das Update der Bench oder `bench setup requirements` die Bibliothek mit der App; Frappe 16.68 ändert kein gespeichertes Flow Model und keinen Flow Provider ([Modellschritte](docs/de/model-steps.md#nach-dem-update-auf-frappe-1668)).
 
 ## [0.11.3] - 2026-12-11
 

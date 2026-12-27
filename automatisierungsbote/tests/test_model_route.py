@@ -213,7 +213,7 @@ class AdapterImportsTest(TestCase):
 
 class DeclarationTest(TestCase):
 	"""The app declares the model library itself, at the version Frappe 16.67 pinned, equal in pyproject.toml and
-	requirements-dev.txt, where the dependency audit reads it."""
+	requirements-dev.txt, where the check of the dependencies reads it."""
 
 	def test_the_library_is_declared_with_the_exact_version_the_tests_use(self):
 		declared = [

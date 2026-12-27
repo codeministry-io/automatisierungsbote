@@ -12,8 +12,8 @@ dynamic = ["version"]
 # app brings it at the version Frappe 16.67 pinned, with which the model step was measured.
 # The page renderer is one of the libraries Frappe installs only as a dependency of another one; it is declared
 # here so that dropping or re-pinning it there fails at install, not at the first document.
-# Each pin is exact and equal to requirements-dev.txt, where the dependency audit reads it, and resolves beside
-# the pins of Frappe 16.67 and 16.68.
+# Each pin is exact and equal to requirements-dev.txt, where the check of the dependencies reads it, and
+# resolves beside the pins of Frappe 16.67 and 16.68.
 dependencies = ["litellm==1.103.2", "pypdfium2==5.15.2"]
 
 [project.urls]

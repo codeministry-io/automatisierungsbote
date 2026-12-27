@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- The model step works again on Frappe 16.68 and later, which no longer install the model library and drop the helper of Flow that gave the route of a model's call. The app declares the library, `litellm==1.103.2`, as a dependency of its own, at the version Frappe 16.67 installed, and derives the model and the base URL of the call itself from the configuration Flow gives for a Flow Model, so that a model of a provider Flow knows, a model under `custom_openai` or `litellm_proxy` and a model of the site provider `grove` are called exactly as on Frappe 16.67. A provider of the site's own with the API `chat_completions` or `anthropic_messages`, which Frappe 16.68 adds, is called by that API at its base URL; one with another API or without a base URL is not asked, with the reason `model_not_configured`. After the upgrade, the update of the bench or `bench setup requirements` installs the library with the app; Frappe 16.68 changes no stored Flow Model or Flow Provider ([Model steps](docs/en/model-steps.md#after-an-upgrade-to-frappe-1668)).
+
 ## [0.11.3] - 2026-12-11
 
 ### Added

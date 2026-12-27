@@ -14,10 +14,10 @@ app does not call through the library is not asked, with the reason `model_not_c
 messages of the question, the output tokens and the timeout its template declares (`Question.max_tokens`,
 `Question.timeout_seconds`), no retry, and a structured output: a JSON schema where the model takes one, otherwise a
 JSON object. A record is always asked as a JSON object, because the provider refuses a schema of its size as a
-grammar; the instructions describe it and the core checks it strictly. The adapter sets no temperature: the service's default applies unless
-the operator set one in the model's extra params, and that one is sent only where the library says the model takes
-a temperature (and where it does not know, as the operator set it). The library drops what else a model does not
-take; the answer is read strictly by the core either way.
+grammar; the instructions describe it and the core checks it strictly. The adapter sets no temperature: the
+service's default applies unless the operator set one in the model's extra params, and that one is sent only where
+the library says the model takes a temperature (and where it does not know, as the operator set it). The library
+drops what else a model does not take; the answer is read strictly by the core either way.
 
 A question with images sends them in the user message after the prompt, as the library takes images; a model the
 library knows to take none is not called and gives the reason `model_images_unsupported`, and one it does not know is
