@@ -90,7 +90,7 @@ class DecisionActionsTest(SeparationTestCase):
 		super().setUp()
 		self.rule = released_rule()
 
-	def calls(self, name: str) -> dict:
+	def actions(self, name: str) -> dict:
 		return {
 			"confirm": lambda: decisions.confirm(name),
 			"change": lambda: decisions.change(name, '{"priority": "High"}'),
@@ -100,9 +100,9 @@ class DecisionActionsTest(SeparationTestCase):
 
 	def test_a_decision_of_another_company_is_answered_as_one_that_does_not_exist(self):
 		foreign = decisions.record(proposal(make_note(), self.rule), company=OTHER_COMPANY)
-		missing = self.calls(MISSING_DECISION)
+		missing = self.actions(MISSING_DECISION)
 		with as_user(self.reviewer):
-			for method, call in self.calls(foreign).items():
+			for method, call in self.actions(foreign).items():
 				with self.subTest(method=method):
 					refused = answer(call, foreign)
 					self.assertEqual(refused, answer(missing[method], MISSING_DECISION))
