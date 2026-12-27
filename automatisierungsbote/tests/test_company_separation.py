@@ -6,10 +6,13 @@ works as before.
 The decisions are about notes of the test pack and the documents are Bank Transactions of the engine's tests; both
 companies are invented."""
 
+import json
+
 import frappe
 
-from automatisierungsbote import decisions
+from automatisierungsbote import decisions, messages
 from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER
+from automatisierungsbote.records.decisions import PERSON
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, user
 from automatisierungsbote.tests.test_automation_decision import make_note, proposal, released_rule
@@ -127,3 +130,61 @@ class DecisionActionsTest(SeparationTestCase):
 		with as_user(user("reviewer")):
 			decisions.reject(foreign, "Not an invoice")
 		self.assertEqual(frappe.db.get_value(DECISION, foreign, "review"), "Rejected")
+
+
+class LaterDecisionTest(SeparationTestCase):
+	"""A later decision about the same document is named only to a reader who may read it."""
+
+	def setUp(self):
+		super().setUp()
+		self.rule = released_rule()
+
+	def superseded(self, later_company: str) -> tuple[str, str]:
+		"""An open proposal of the test company and a later decision by hand about its note in `later_company`."""
+		note = make_note()
+		first = decisions.record(proposal(note, self.rule, 1), company=COMPANY)
+		later = decisions.record(proposal(note, self.rule, 2), company=later_company)
+		frappe.db.set_value(DECISION, later, "origin", PERSON)
+		return first, later
+
+	def refusal(self, name: str) -> str:
+		with self.assertRaises(frappe.ValidationError) as refused:
+			decisions.confirm(name)
+		return str(refused.exception)
+
+	def test_a_later_decision_of_another_company_is_not_named(self):
+		first, later = self.superseded(OTHER_COMPANY)
+		with as_user(self.reviewer):
+			view = decisions.presentation(first)
+			(summary,) = decisions.summaries(json.dumps([first]))
+			said = self.refusal(first)
+		self.assertNotIn(later, json.dumps(view, default=str))
+		self.assertEqual(view["status"]["label"], "Superseded")
+		self.assertIn(
+			"A later evaluation of the document supersedes this decision.",
+			[item["text"] for item in view["happened"]],
+		)
+		self.assertEqual(summary["status"]["label"], "Superseded")
+		self.assertNotIn(later, json.dumps(summary, default=str))
+		self.assertEqual(said, messages.DECISION_PROBLEMS["superseded"])
+
+	def test_a_later_decision_the_restricted_reviewer_may_read_is_named(self):
+		first, later = self.superseded(COMPANY)
+		with as_user(self.reviewer):
+			view = decisions.presentation(first)
+			(summary,) = decisions.summaries(json.dumps([first]))
+			said = self.refusal(first)
+		self.assertIn(later, [(item["link"] or {}).get("name") for item in view["happened"]])
+		self.assertEqual(view["status"]["label"], "Done by Hand")
+		self.assertEqual(summary["status"]["label"], "Done by Hand")
+		self.assertIn(later, said)
+
+	def test_a_reviewer_without_a_restriction_reads_the_name_as_before(self):
+		first, later = self.superseded(OTHER_COMPANY)
+		with as_user(user("reviewer")):
+			view = decisions.presentation(first)
+			(summary,) = decisions.summaries(json.dumps([first]))
+			said = self.refusal(first)
+		self.assertIn(later, [(item["link"] or {}).get("name") for item in view["happened"]])
+		self.assertEqual(summary["status"]["label"], "Done by Hand")
+		self.assertEqual(said, messages.SUPERSEDED_BY.format(later))
