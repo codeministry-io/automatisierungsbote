@@ -1,12 +1,14 @@
 """The model adapter on a site. The contract test checks that what the adapter relies on of Frappe's Flow module
-and of the library Frappe calls models with still exists in the Frappe the CI installs, so that a change upstream
+and of the model library the app declares still exists in the Frappe the CI installs, so that a change upstream
 fails here. The other tests put a local stub transport in place of the call of the model: no test reaches a model
 or any other service."""
 
 import inspect
 import logging
 import os
+import sys
 import time
+import types
 from types import SimpleNamespace
 from unittest import mock
 
@@ -115,6 +117,28 @@ def flow_present() -> bool:
 	return bool(frappe.db.exists("DocType", flow_adapter.FLOW_MODEL))
 
 
+GATEWAY = "https://gateway.example.com/v1"
+SITE_GATEWAY = "https://site-gateway.example.com"
+
+
+def make_flow_provider(*, api: str | None = None, base_url: str | None = None) -> str:
+	"""A Flow Provider of the site's own with an invented name, written without its controller, which would ask
+	Flow's list of providers; the API is set only where this Frappe's Flow Provider has the field."""
+	provider = f"examplegw{frappe.generate_hash(length=6)}"
+	values = {"doctype": "Flow Provider", "provider": provider, "enabled": 1, "base_url": base_url}
+	if api and frappe.get_meta("Flow Provider").get_field("api"):
+		values["api"] = api
+	row = frappe.get_doc(values)
+	row.name = provider
+	row.db_insert()
+	return provider
+
+
+def configured(**config):
+	"""Puts `config` in place of what Flow's `model_config` gives for any Flow Model."""
+	return mock.patch("frappe.flow.lib.model.model_config", return_value=config)
+
+
 class ContractTest(IntegrationTestCase):
 	"""What the adapter relies on of the Frappe the CI installs."""
 
@@ -152,14 +176,24 @@ class ContractTest(IntegrationTestCase):
 		from frappe.flow.lib import model
 
 		self.assertIn("check_permission", inspect.signature(model.model_config).parameters)
-		self.assertEqual(list(inspect.signature(model.litellm_route).parameters), ["model_id", "api_base"])
-		self.assertEqual(
-			model.litellm_route("custom/example-model-1", None), ("custom/example-model-1", None)
-		)
 		name = make_flow_model()
 		config = model.model_config(name, check_permission=False)
 		self.assertEqual(config["model"], "custom/example-model-1")
 		self.assertTrue({"model", "api_key", "api_base"} <= set(config))
+		self.assertIsNone(config.get("api"))
+
+	def test_a_provider_of_the_sites_own_gives_the_api_its_server_speaks_where_flow_has_one(self):
+		# Frappe 16.68 and later have the API of a provider of the site's own; earlier versions give none.
+		provider = make_flow_provider(api="chat_completions", base_url=GATEWAY)
+		from frappe.flow.lib import model
+
+		name = make_flow_model(model_id=f"{provider}/example-model-1")
+		config = model.model_config(name, check_permission=False)
+		self.assertEqual(config["model"], f"{provider}/example-model-1")
+		if frappe.get_meta("Flow Provider").get_field("api"):
+			self.assertEqual((config["api_base"], config.get("api")), (GATEWAY, "chat_completions"))
+		else:
+			self.assertIsNone(config.get("api"))
 
 	def test_the_library_offers_what_the_adapter_calls(self):
 		import litellm
@@ -461,6 +495,82 @@ class AdapterTest(IntegrationTestCase):
 		name = make_flow_model(roles=("Accounts Manager", "Automatisierungsbote"))
 		self.assertEqual(self.ask(name).failure, "")
 		self.assertEqual(len(self.transport.requests), 1)
+
+	def test_the_call_takes_the_route_the_app_derives_from_the_configuration_of_flow(self):
+		name = make_flow_model()
+		for config, expected in (
+			({"model": "anthropic/example-model-1", "api_base": None}, ("anthropic/example-model-1", None)),
+			({"model": "openai/example-model-1", "api_base": GATEWAY}, ("openai/example-model-1", GATEWAY)),
+			(
+				{"model": "custom_openai/example-model-1", "api_base": GATEWAY},
+				("custom_openai/example-model-1", GATEWAY),
+			),
+			(
+				{"model": "examplegw/example-model-1", "api_base": GATEWAY, "api": "chat_completions"},
+				("custom_openai/example-model-1", GATEWAY),
+			),
+			(
+				{"model": "examplegw/example-model-1", "api_base": GATEWAY, "api": "anthropic_messages"},
+				("anthropic/example-model-1", GATEWAY),
+			),
+			(
+				{"model": "grove/claude-example-1", "api_base": SITE_GATEWAY},
+				("anthropic/claude-example-1", f"{SITE_GATEWAY}/anthropic"),
+			),
+			(
+				{"model": "grove/vendor/example-model-1", "api_base": SITE_GATEWAY},
+				("openai/vendor/example-model-1", f"{SITE_GATEWAY}/openai/v1"),
+			),
+		):
+			with (
+				self.subTest(config=config),
+				configured(**config, api_key="example-key-1", model_params={"top_p": 0.5}),
+			):
+				raw = self.ask(name)
+				self.assertEqual(raw.failure, "")
+				request = self.transport.requests[-1]
+				self.assertEqual((request["model"], request.get("api_base")), expected)
+				self.assertEqual((request["api_key"], request["top_p"]), ("example-key-1", 0.5))
+
+	def test_a_model_of_a_provider_of_the_sites_own_is_called_by_the_api_its_server_speaks(self):
+		if not frappe.get_meta("Flow Provider").get_field("api"):
+			self.skipTest("this Frappe's Flow Provider has no API")
+		provider = make_flow_provider(api="chat_completions", base_url=GATEWAY)
+		raw = self.ask(make_flow_model(model_id=f"{provider}/example-model-1"))
+		self.assertEqual(raw.failure, "")
+		(request,) = self.transport.requests
+		self.assertEqual((request["model"], request["api_base"]), ("custom_openai/example-model-1", GATEWAY))
+		self.assertNotIn("api_key", request)
+
+	def test_a_provider_whose_api_the_app_does_not_call_is_refused_and_not_called(self):
+		name = make_flow_model()
+		for api in ("responses", "gemini"):
+			with (
+				self.subTest(api=api),
+				configured(model="examplegw/example-model-1", api_key=None, api_base=GATEWAY, api=api),
+			):
+				raw = self.ask(name)
+				self.assertEqual((raw.text, raw.failure), ("", "model_not_configured"))
+				self.assertEqual(raw.model, f"{name} (custom/example-model-1)")
+		with configured(
+			model="examplegw/example-model-1", api_key=None, api_base=None, api="chat_completions"
+		):
+			self.assertEqual(self.ask(name).failure, "model_not_configured")
+		self.assertEqual(self.transport.requests, [])
+		self.assertIn("reason=model_not_configured", self.log.lines[-1])
+
+	def test_the_adapter_asks_on_a_flow_without_the_route_helper_of_frappe_16_67(self):
+		from frappe.flow.lib import model
+
+		stand_in = types.ModuleType(model.__name__)
+		stand_in.__spec__ = model.__spec__
+		stand_in.model_config = model.model_config
+		name = make_flow_model()
+		with mock.patch.dict(sys.modules, {model.__name__: stand_in}):
+			raw = self.ask(name)
+		self.assertFalse(hasattr(stand_in, "litellm_route"))
+		self.assertEqual(raw.failure, "")
+		self.assertEqual(self.transport.requests[-1]["model"], "custom/example-model-1")
 
 	def test_without_the_flow_module_nothing_is_asked(self):
 		name = make_flow_model()
