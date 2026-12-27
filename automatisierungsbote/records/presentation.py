@@ -192,6 +192,7 @@ UNDONE = "Undone by {person} on {moment}: {reason}"
 CONFIRMED_DESPITE = "Confirmed despite the check {title}: {text}"
 REMEDIED = "Recorded with the confirmation:"
 SUPERSEDED = "A later evaluation of the document supersedes this decision:"
+SUPERSEDED_UNNAMED = "A later evaluation of the document supersedes this decision."
 SUPERSEDED_BY_HAND = "A person did this by hand; the decision that records it:"
 BY_HAND_HEADLINE = "Done by hand: {doctype} {name}"
 BY_HAND_UNDONE_HEADLINE = "Done by hand and undone: {doctype} {name}"
@@ -232,7 +233,8 @@ class Circumstances:
 	"""What the site knows of a decision beyond its fields: the action of its rule, the rule's title, the names of
 	the people who reviewed and undid it, the later decision that supersedes it and whether a person took that one by
 	hand, and the voucher a person posted for the document as the comparer of its trigger describes it, for a reader
-	who may read it."""
+	who may read it. A later decision the reader may not read is not named: `superseded` says only that there is
+	one."""
 
 	action: str | None = None
 	rule_title: str | None = None
@@ -243,6 +245,7 @@ class Circumstances:
 	superseded_by_hand: bool = False
 	rule_titles: Mapping[tuple[str, int], str] = field(default_factory=dict)
 	settled: bool = False
+	superseded: bool = False
 
 
 def _stored(value: object) -> object:
@@ -451,7 +454,7 @@ def _status(decision: _Decision) -> dict[str, str]:
 		label, color = STATUS_EXECUTED, "green"
 	elif fields.get("review"):
 		label, color = str(fields["review"]), "blue"
-	elif decision.circumstances.superseded_by:
+	elif decision.circumstances.superseded_by or decision.circumstances.superseded:
 		label = STATUS_BY_HAND if decision.circumstances.superseded_by_hand else STATUS_SUPERSEDED
 		color = "gray"
 	elif decision.circumstances.settled and fields.get("mode") == "Proposal":
@@ -937,6 +940,8 @@ def _happened(decision: _Decision) -> list[dict[str, object]]:
 	if circumstances.superseded_by:
 		said = SUPERSEDED_BY_HAND if circumstances.superseded_by_hand else SUPERSEDED
 		items.append(_item(decision.translated(said), _link(DECISION, circumstances.superseded_by)))
+	elif circumstances.superseded:
+		items.append(_item(decision.translated(SUPERSEDED_UNNAMED)))
 	rule = fields.get("rule")
 	if isinstance(rule, str) and rule:
 		label = render(
@@ -1177,6 +1182,7 @@ TEXTS = tuple(
 			CONFIRMED_DESPITE,
 			REMEDIED,
 			SUPERSEDED,
+			SUPERSEDED_UNNAMED,
 			SUPERSEDED_BY_HAND,
 			BY_HAND_HEADLINE,
 			BY_HAND_UNDONE_HEADLINE,
