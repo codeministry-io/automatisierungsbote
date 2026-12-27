@@ -1,16 +1,20 @@
-"""The model adapter: the one module that touches Frappe's Flow module and the library Frappe calls models with.
+"""The model adapter: the one module that touches Frappe's Flow module and the model library, `litellm`, which the
+app declares as its own dependency.
 
 - `available()` says whether the site has the Flow module and that library;
 - `identity(name)` is how a call of a Flow Model is recorded: its title and the model id it calls;
 - `ask(model, user, question)` resolves the Flow Model of the company, asks it the question once and returns the raw
   answer. It never raises: every failure is a raw answer without text and with a reason code.
 
-The model is called in-process, as Frappe's own test of a Flow Model's connection does, so it needs neither Flow's
-daemon nor a web worker: it runs inside the background job of the engine. The request takes the messages of the
-question, the output tokens and the timeout its template declares (`Question.max_tokens`, `Question.timeout_seconds`),
-no retry, and a structured output: a JSON schema where the model takes one, otherwise a JSON object. A record is
-always asked as a JSON object, because the provider refuses a schema of its size as a grammar; the instructions
-describe it and the core checks it strictly. The adapter sets no temperature: the service's default applies unless
+The model is called in-process, so it needs neither Flow's daemon nor a web worker: it runs inside the background job
+of the engine. Flow gives the model, the key, the base URL, the extra params and, from Frappe 16.68 on, the API of a
+provider of the site's own; the model and the base URL the library is called with are derived from them by
+`core/model_route.py`, the same on Frappe 16.67 and earlier and on Frappe 16.68 and later; a provider whose API the
+app does not call through the library is not asked, with the reason `model_not_configured`. The request takes the
+messages of the question, the output tokens and the timeout its template declares (`Question.max_tokens`,
+`Question.timeout_seconds`), no retry, and a structured output: a JSON schema where the model takes one, otherwise a
+JSON object. A record is always asked as a JSON object, because the provider refuses a schema of its size as a
+grammar; the instructions describe it and the core checks it strictly. The adapter sets no temperature: the service's default applies unless
 the operator set one in the model's extra params, and that one is sent only where the library says the model takes
 a temperature (and where it does not know, as the operator set it). The library drops what else a model does not
 take; the answer is read strictly by the core either way.
@@ -25,8 +29,8 @@ comes after the timeout is no answer with the reason `model_timeout`; both keep 
 record, and neither is read.
 
 What this module relies on of Frappe, which `tests/test_flow_adapter.py` checks against the Frappe the CI installs:
-the DocType Flow Model with its fields title, enabled, embedding, model_id and roles; `model_config(model,
-check_permission=...)` and `litellm_route(model_id, api_base)` of `frappe.flow.lib.model`; and of the library
+the DocType Flow Model with its fields title, enabled, embedding, model_id and roles, and `model_config(model,
+check_permission=...)` of `frappe.flow.lib.model`, which Frappe 16.67 and 16.68 both have; and of the library
 `completion` with its option `drop_params`, `Timeout`, `supports_response_schema`, `get_supported_openai_params`,
 `get_model_info` and the finish reason of a choice.
 
@@ -43,6 +47,7 @@ from typing import NamedTuple
 
 import frappe
 
+from automatisierungsbote.core import model_route
 from automatisierungsbote.core.evaluation import log_line
 from automatisierungsbote.core.questions import Question, RawAnswer
 from automatisierungsbote.records.settings import model_identity, model_open_to
@@ -139,8 +144,8 @@ def _log(event: str, **fields: object) -> None:
 
 
 def available() -> bool:
-	"""Whether the site has Flow's DocType Flow Model, its module of model credentials and the library it calls models
-	with; nothing is imported to tell."""
+	"""Whether the site has Flow's DocType Flow Model, its module of model credentials and the model library; nothing
+	is imported to tell."""
 	try:
 		found = all(importlib.util.find_spec(name) is not None for name in (FLOW_LIBRARY, MODEL_LIBRARY))
 	except ImportError, ValueError:
@@ -173,11 +178,11 @@ def _resolve(name: str | None, user: str) -> _Resolved:
 	roles = frappe.get_all("Has Role", filters={"parenttype": FLOW_MODEL, "parent": row.name}, pluck="role")
 	if not model_open_to(roles, frappe.get_roles(user)):
 		raise _Unavailable("model_not_permitted", known)
-	from frappe.flow.lib.model import litellm_route, model_config
+	from frappe.flow.lib.model import model_config
 
 	try:
 		config = model_config(row.name, check_permission=False)
-		route, api_base = litellm_route(config["model"], config.get("api_base"))
+		route, api_base = model_route.route(config)
 	except Exception:
 		raise _Unavailable("model_not_configured", known) from None
 	return _Resolved(known, route, config.get("api_key"), api_base, dict(config.get("model_params") or {}))
