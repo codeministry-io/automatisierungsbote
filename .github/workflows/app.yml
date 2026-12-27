@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # The library Frappe calls models with loads its table of models from the network on import unless told to
+      # The model library the app declares loads its table of models from the network on import unless told to
       # use the copy it ships; no step of the tests reaches a service.
       LITELLM_LOCAL_MODEL_COST_MAP: 'True'
 

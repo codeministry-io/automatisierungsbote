@@ -650,7 +650,10 @@ def load_starter_rules(company: str, optional: str | dict | None = None) -> dict
 	it was loaded, is unchanged, has a newer starter version (`starter.standing`) or its key is taken by another
 	company, the rules not loaded with the settings they need, and the rules not loaded because another one takes
 	over their rows, with what to do; a newer starter version names the highest version of the key and its open
-	draft."""
+	draft. For a manager who may write the Bank Posting Settings of the company; any other is refused before
+	anything is read of the company."""
+	frappe.only_for(MANAGER)
+	_require_settings_of(company)
 	rules, missing = _company_starter(company, optional)
 	suffix = starter.key_suffix(frappe.db.get_value("Company", company, "abbr"))
 	taken_over = starter.superseded(site.load_settings(company), suffix)

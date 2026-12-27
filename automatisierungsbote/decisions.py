@@ -613,9 +613,13 @@ def _as(user: str) -> Iterator[None]:
 
 def _locked(decision: str):
 	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
-	handles decisions."""
+	handles decisions and may read this one, judged for the person asking before anything runs as the acting user.
+	A decision the person may not read, such as one of a company the User Permissions exclude, is answered as one
+	that does not exist."""
 	access.only_reviewers()
-	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True) or not frappe.has_permission(
+		DECISION, "read", doc=decision
+	):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
 	return frappe.get_doc(DECISION, decision)
 
@@ -627,14 +631,15 @@ def _refuse(problem: str | None) -> None:
 
 def _refuse_open(doc) -> None:
 	"""Refuses to execute a proposal that is not open, or that another decision about its document overtook; a
-	newer decision is named. The other decisions are read with a lock, so that one the sweep has just recorded and
-	committed is seen."""
+	newer decision is named when the person may read it. The other decisions are read with a lock, so that one the
+	sweep has just recorded and committed is seen."""
 	_refuse(confirm_problem(doc.as_dict()))
 	rows = decisions_of(doc.subject_type, doc.subject, lock=True)
 	problem = subject_problem(doc.as_dict(), rows)
 	if problem == "superseded":
 		newest = max(rows, key=lambda row: int(row.generation))
-		frappe.throw(_(messages.SUPERSEDED_BY).format(newest.name))
+		if frappe.has_permission(DECISION, "read", doc=newest.name):
+			frappe.throw(_(messages.SUPERSEDED_BY).format(newest.name))
 	_refuse(problem)
 
 
@@ -1112,18 +1117,16 @@ def presentation(decision: str) -> dict:
 	doc.check_permission("read")
 	rule = frappe.db.get_value(RULE, doc.rule, ["title", "action"], as_dict=True) if doc.rule else None
 	later = [row for row in decisions_of(doc.subject_type, doc.subject) if row.generation > doc.generation]
-	by_hand = [row.name for row in later if row.origin == PERSON]
 	waiting = doc.name in waiting_names([doc.name])
 	circumstances = Circumstances(
 		action=rule.action if rule else None,
 		rule_title=rule.title if rule else None,
 		reviewed_by=_person(doc.reviewed_by),
 		undone_by=_person(doc.undone_by),
-		superseded_by=by_hand[0] if by_hand else later[-1].name if later else None,
 		compared=_compared_view(doc),
-		superseded_by_hand=bool(by_hand),
 		rule_titles=_rule_titles(named_rules(doc.as_dict())),
 		settled=not waiting and _awaits_review(doc),
+		**_superseding(later),
 	)
 	view = present(
 		doc.as_dict(),
@@ -1136,6 +1139,19 @@ def presentation(decision: str) -> dict:
 	link["label"], link["readable"] = _subject_label(doc.subject_type, doc.subject)
 	view = {**view, "document": {**view["document"], "link": link}}
 	return {**view, "waiting": waiting, "rule_from_decision": rule_from_decision(doc)}
+
+
+def _superseding(later: list) -> dict[str, object]:
+	"""What the circumstances of a decision say of the later decisions about its document: the one that supersedes
+	it, a decision by hand before any other, and whether a person took it by hand, when the reader may read it;
+	otherwise only that one supersedes it, without its name."""
+	if not later:
+		return {}
+	by_hand = [row.name for row in later if row.origin == PERSON]
+	name = by_hand[0] if by_hand else later[-1].name
+	if not frappe.has_permission(DECISION, "read", doc=name):
+		return {"superseded": True}
+	return {"superseded_by": name, "superseded_by_hand": bool(by_hand)}
 
 
 def _subject_label(doctype: str, name: str) -> tuple[str | None, bool]:
@@ -1355,9 +1371,6 @@ def _list_circumstances(row, waiting: set[str]) -> Circumstances:
 	if not _awaits_review(row) or row.name in waiting:
 		return Circumstances()
 	later = [item for item in decisions_of(row.subject_type, row.subject) if item.generation > row.generation]
-	by_hand = [item.name for item in later if item.origin == PERSON]
 	if later:
-		return Circumstances(
-			superseded_by=by_hand[0] if by_hand else later[-1].name, superseded_by_hand=bool(by_hand)
-		)
+		return Circumstances(**_superseding(later))
 	return Circumstances(settled=True)
