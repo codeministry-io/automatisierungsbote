@@ -44,6 +44,7 @@ from functools import partial
 
 import frappe
 from frappe import _
+from frappe.permissions import has_user_permission
 from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 from pypika.terms import Criterion
@@ -1896,12 +1897,26 @@ def _settle_drafts(registry: Registry, limit: int, company: str | None = None) -
 # The desk
 
 
+def _subject_visible(subject_type: str, subject: str) -> bool:
+	"""Whether the person asking may reach the document: as Frappe judges reading it, or, for a person whose roles
+	do not read its document type, by the User Permissions alone, so that a person restricted to some companies
+	reaches no document of another company."""
+	if frappe.has_permission(subject_type, "read", doc=subject):
+		return True
+	return bool(has_user_permission(frappe.get_doc(subject_type, subject)))
+
+
 @frappe.whitelist(methods=["POST"])
 def reevaluate(subject_type: str, subject: str) -> dict:
 	"""Evaluates a document again in a new generation, after the commit; refused while an executed decision about
-	it is not undone. For the reviewer and the manager."""
+	it is not undone. For the reviewer and the manager; a document the person may not reach is answered as one that
+	does not exist."""
 	access.only_reviewers()
-	if not (frappe.db.exists("DocType", subject_type) and frappe.db.exists(subject_type, subject)):
+	if not (
+		frappe.db.exists("DocType", subject_type)
+		and frappe.db.exists(subject_type, subject)
+		and _subject_visible(subject_type, subject)
+	):
 		frappe.throw(_(messages.SUBJECT_MISSING).format(_(subject_type), subject))
 	frappe.db.get_value(subject_type, subject, "name", for_update=True)
 	rows = decisions.decisions_of(subject_type, subject)
