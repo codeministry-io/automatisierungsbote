@@ -11,7 +11,7 @@ from unittest import mock
 
 import frappe
 
-from automatisierungsbote import decisions, engine, messages
+from automatisierungsbote import decisions, engine, messages, rules
 from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER
 from automatisierungsbote.records.decisions import PERSON
 from automatisierungsbote.tests import helpers
@@ -281,3 +281,31 @@ class SweepAndHealthTest(SeparationTestCase):
 		self.assertIn(OTHER_COMPANY, found["accounts_unreadable"])
 		self.assertIn(OTHER_COMPANY, companies)
 		self.assertEqual(self.health(user("manager"), OTHER_COMPANY)[1], [OTHER_COMPANY])
+
+
+class RuleFormTest(SeparationTestCase):
+	"""The form of a rule says nothing of a company the person may not work with."""
+
+	def test_the_model_steps_of_another_company_are_answered_as_for_a_company_that_does_not_exist(self):
+		with mock.patch.object(rules, "model_steps_allowed", return_value=True):
+			with as_user(self.reviewer):
+				foreign = rules.rule_options(company=OTHER_COMPANY)["model_steps"]
+				missing = rules.rule_options(company=MISSING_COMPANY)["model_steps"]
+				own = rules.rule_options(company=COMPANY)["model_steps"]
+			with as_user(user("reviewer")):
+				unrestricted = rules.rule_options(company=OTHER_COMPANY)["model_steps"]
+		self.assertEqual((foreign, missing, own, unrestricted), (False, False, True, True))
+
+	def test_the_parameters_of_a_rule_of_another_company_are_answered_as_for_a_company_that_does_not_exist(
+		self,
+	):
+		with as_user(self.reviewer):
+			refused = answer(lambda: rules.parameters_from_form(None, "{}", "", OTHER_COMPANY), OTHER_COMPANY)
+			self.assertEqual(
+				refused,
+				answer(lambda: rules.parameters_from_form(None, "{}", "", MISSING_COMPANY), MISSING_COMPANY),
+			)
+			self.assertIs(refused[0], frappe.PermissionError)
+			self.assertEqual(rules.parameters_from_form(None, "{}", "", COMPANY)["problems"], [])
+		with as_user(user("reviewer")):
+			self.assertEqual(rules.parameters_from_form(None, "{}", "", OTHER_COMPANY)["problems"], [])
