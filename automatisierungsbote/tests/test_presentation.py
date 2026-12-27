@@ -916,6 +916,29 @@ class ByHandTest(TestCase):
 			[item["text"] for item in view["happened"]],
 		)
 
+	def test_a_later_decision_the_reader_may_not_read_supersedes_without_being_named(self):
+		fields, checks = stored(fee_preview())
+		view = shown((fields, checks), superseded=True)
+		self.assertEqual(view["status"], {"label": "Superseded", "color": "gray"})
+		self.assertIn(
+			{"text": "A later evaluation of the document supersedes this decision.", "link": None},
+			view["happened"],
+		)
+		self.assertEqual(
+			[
+				item
+				for item in view["happened"]
+				if (item["link"] or {}).get("doctype") == "Automation Decision"
+			],
+			[],
+		)
+		self.assertEqual(
+			summarise(fields, REGISTRY, FORMATTER, None, Circumstances(superseded=True))["status"],
+			{"label": "Superseded", "color": "gray"},
+		)
+		rejected = shown(stored(fee_preview(), review="Rejected"), superseded=True)
+		self.assertEqual(rejected["status"], {"label": "Rejected", "color": "blue"})
+
 	def test_the_summary_of_a_decision_by_hand(self):
 		fields, _checks = by_hand()
 		self.assertEqual(summarise(fields, REGISTRY, FORMATTER, None)["status"]["label"], "Done by Hand")

@@ -44,6 +44,7 @@ from functools import partial
 
 import frappe
 from frappe import _
+from frappe.permissions import has_user_permission
 from frappe.query_builder.functions import Max
 from frappe.utils import add_to_date, getdate, now_datetime, strip_html
 from pypika.terms import Criterion
@@ -1272,13 +1273,33 @@ def _retry_provider(company: str, limit: int = SWEEP_BATCH, now=None) -> int:
 	return len(found)
 
 
+def _company_readable(company: object) -> bool:
+	"""Whether the person asking may read the settings of the company: its settings document, or a new one for the
+	company where it has none, so that the User Permissions on Company apply as Frappe applies them to that
+	document."""
+	if not isinstance(company, str) or not company:
+		return False
+	if frappe.db.exists(SETTINGS, company):
+		return bool(frappe.has_permission(SETTINGS, "read", doc=company))
+	probe = frappe.new_doc(SETTINGS)
+	probe.company = company
+	return bool(frappe.has_permission(SETTINGS, "read", doc=probe))
+
+
+def _require_settings(company: str) -> None:
+	"""Refuses a company without settings and one whose settings the person may not read with the same sentence,
+	so that the refusal does not tell the one from the other."""
+	if not (frappe.db.exists(SETTINGS, company) and _company_readable(company)):
+		frappe.throw(_(messages.NO_SETTINGS).format(company))
+
+
 @frappe.whitelist(methods=["POST"])
 def retry_model_provider(company: str) -> dict:
 	"""Schedules the next evaluation of every case of a company that waits for the model provider or whose attempts
-	are spent, for when the provider answers again. For the manager."""
+	are spent, for when the provider answers again. For the manager, of a company whose settings the manager may
+	read."""
 	access.only_managers()
-	if not frappe.db.exists(SETTINGS, company):
-		frappe.throw(_(messages.NO_SETTINGS).format(company))
+	_require_settings(company)
 	decision = frappe.qb.DocType(DECISION)
 	rows = []
 	for code in (provider_retry.WAITING, provider_retry.EXHAUSTED):
@@ -1896,12 +1917,26 @@ def _settle_drafts(registry: Registry, limit: int, company: str | None = None) -
 # The desk
 
 
+def _subject_visible(subject_type: str, subject: str) -> bool:
+	"""Whether the person asking may reach the document: as Frappe judges reading it, or, for a person whose roles
+	do not read its document type, by the User Permissions alone, so that a person restricted to some companies
+	reaches no document of another company."""
+	if frappe.has_permission(subject_type, "read", doc=subject):
+		return True
+	return bool(has_user_permission(frappe.get_doc(subject_type, subject)))
+
+
 @frappe.whitelist(methods=["POST"])
 def reevaluate(subject_type: str, subject: str) -> dict:
 	"""Evaluates a document again in a new generation, after the commit; refused while an executed decision about
-	it is not undone. For the reviewer and the manager."""
+	it is not undone. For the reviewer and the manager; a document the person may not reach is answered as one that
+	does not exist."""
 	access.only_reviewers()
-	if not (frappe.db.exists("DocType", subject_type) and frappe.db.exists(subject_type, subject)):
+	if not (
+		frappe.db.exists("DocType", subject_type)
+		and frappe.db.exists(subject_type, subject)
+		and _subject_visible(subject_type, subject)
+	):
 		frappe.throw(_(messages.SUBJECT_MISSING).format(_(subject_type), subject))
 	frappe.db.get_value(subject_type, subject, "name", for_update=True)
 	rows = decisions.decisions_of(subject_type, subject)
@@ -1919,10 +1954,9 @@ def reevaluate(subject_type: str, subject: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def run_sweep(company: str) -> dict:
 	"""Runs the sweep of one company now: schedules its missed documents, evaluates its open decisions again and
-	compares its shadow decisions. For the manager."""
+	compares its shadow decisions. For the manager, of a company whose settings the manager may read."""
 	access.only_managers()
-	if not frappe.db.exists(SETTINGS, company):
-		frappe.throw(_(messages.NO_SETTINGS).format(company))
+	_require_settings(company)
 	registry = site_registry.registry()
 	enqueued = _sweep_company(registry, company)
 	rechecked_count, changed = _recheck_company(registry, company)
@@ -1953,13 +1987,22 @@ def health(company: str | None = None) -> dict:
 	"""For the workspace: the documents in scope still without a decision (before the triggers' own filters), the
 	decisions of the last day that name a failure, also a step of a pack that raised, the evaluations of the last day
 	that failed outright, the open decisions the sweep no longer looks at because they are past the age limit, which
-	wait for a person, and the companies whose acting user may not read their accounts. For the manager."""
+	wait for a person, and the companies whose acting user may not read their accounts. For the manager: a company
+	the manager may not read is refused, and without a company it covers the companies the manager may read."""
 	access.only_managers()
+	if company and not _company_readable(company):
+		raise frappe.PermissionError
 	registry = site_registry.registry()
 	companies = (
 		[company]
 		if company
-		else frappe.get_all(SETTINGS, filters={"evaluation_enabled": 1}, pluck="name", order_by="name asc")
+		else [
+			name
+			for name in frappe.get_all(
+				SETTINGS, filters={"evaluation_enabled": 1}, pluck="name", order_by="name asc"
+			)
+			if _company_readable(name)
+		]
 	)
 	since = add_to_date(now_datetime(), days=-1)
 	unevaluated = left_for_person = 0

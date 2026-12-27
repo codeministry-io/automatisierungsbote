@@ -23,8 +23,14 @@ from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import as_user, user
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
+	MANAGER_OF_COMPANY,
+	MANAGER_OF_OTHER,
+	MANAGER_ROLE,
+	OTHER_COMPANY,
 	account,
 	make_account,
+	other_company,
+	restrict,
 	save_settings,
 	set_up_the_company,
 )
@@ -311,6 +317,23 @@ class StarterRulesTest(IntegrationTestCase):
 	def test_a_company_without_bank_posting_settings(self):
 		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
 			load_starter_rules(helpers.OTHER_COMPANY)
+
+	def test_a_manager_of_another_company_learns_nothing_of_the_starter_rules_of_the_company(self):
+		self.load()
+		other_company()
+		for manager, company in ((MANAGER_OF_OTHER, OTHER_COMPANY), (MANAGER_OF_COMPANY, COMPANY)):
+			helpers.make_user(manager, [MANAGER_ROLE, "Accounts User"])
+			restrict(manager, company)
+		with as_user(MANAGER_OF_OTHER):
+			with self.assertRaises(frappe.PermissionError) as foreign:
+				load_starter_rules(COMPANY)
+			with self.assertRaises(frappe.PermissionError) as missing:
+				load_starter_rules("Automatisierungsbote Fehlt GmbH")
+		self.assertEqual(str(foreign.exception), str(missing.exception))
+		with as_user(MANAGER_OF_COMPANY):
+			again = load_starter_rules(COMPANY)
+		self.assertEqual(again["loaded"], [])
+		self.assertTrue(again["unchanged"])
 
 	def test_the_fees_of_the_payment_service_name_the_fee_expense_account(self):
 		self.load()
