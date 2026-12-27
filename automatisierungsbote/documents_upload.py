@@ -17,9 +17,10 @@ LIMIT_MB = pages.MAX_BYTES // (1024 * 1024)
 @frappe.whitelist(methods=["GET"])
 def queue_prefill(entry: str | None = None) -> dict[str, str]:
 	"""What the documents rules read of the file of a waiting entry of the upload queue that the framework's review is
-	opened for: the supplier they found, the number and the date of the document. Empty where the entry is filed or
-	unknown, where no decision of the rules reads its file, or where the user may not read decisions. Needs the right to
-	read the entry, which follows the right to read Purchase Invoices."""
+	opened for: the supplier they found, the number and the date of the document, from the latest decision about its
+	file that the user may read. Empty where the entry is filed or unknown, where no such decision reads its file, or
+	where the user may not read decisions. Needs the right to read the entry, which follows the right to read
+	Purchase Invoices; the entry names no company, so the decision is read with the user's permissions."""
 	if not entry or not frappe.db.exists(intake_site.QUEUE, entry):
 		return {}
 	frappe.has_permission(intake_site.QUEUE, "read", entry, throw=True)
@@ -30,14 +31,15 @@ def queue_prefill(entry: str | None = None) -> dict[str, str]:
 	file = frappe.db.get_value(
 		intake_site.FILE, {"attached_to_doctype": intake_site.QUEUE, "attached_to_name": entry}
 	)
-	facts = frappe.db.get_value(
+	facts = frappe.get_list(
 		"Automation Decision",
-		{"subject_type": intake_site.FILE, "subject": file},
-		"facts",
+		filters={"subject_type": intake_site.FILE, "subject": file},
+		pluck="facts",
 		order_by="generation desc, creation desc",
+		limit=1,
 	)
 	try:
-		read = json.loads(facts or "{}")
+		read = json.loads((facts[0] if facts else None) or "{}")
 	except ValueError:
 		return {}
 	found = {
