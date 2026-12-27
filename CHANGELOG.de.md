@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 be674384e1446ba208f3672af0b8108b8a22b4b32b6d6d9061e2c198e229eaef -->
+<!-- translated from CHANGELOG.md sha256 0c0c8d559779b01c88511b80e04019d596a07f16cfb5f044d2fbf74ee9f1ec44 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Eine Person, die Benutzerberechtigungen auf einige Unternehmen beschränken, erreicht über die Methoden des Desks kein anderes Unternehmen mehr ([Wer was tun darf](docs/de/data-model.md#wer-was-tun-darf)). Bestätigen, Ändern, Ablehnen und Rückgängig machen prüften nur die Rolle und behandelten jede Entscheidung; jetzt behandeln sie nur eine Entscheidung, die die Person lesen darf, beurteilt, bevor irgendetwas als handelnder Benutzer läuft, und beantworten jede andere wie eine, die es nicht gibt. Erneut auswerten prüfte nur die Rolle; jetzt nimmt es nur ein Dokument, das die Person erreichen darf. Sofort durchgehen, das erneute Anfragen beim Modellanbieter und der Zustand prüften nur die Rolle; jetzt nehmen sie nur ein Unternehmen, dessen Einstellungen der Manager lesen darf, und der Zustand ohne Unternehmen umfasst nur diese, auch in `accounts_unreadable` und `last_provider_error`. Die Modellschritte, die das Formular einer Regel anbietet, das Übernehmen der Felder der Parameter und das Laden der Startregeln des Buchhaltungspakets prüfen jetzt zuerst das Unternehmen. Eine spätere Entscheidung, die eine ersetzt, wird im Formular, in der Liste und in der Ablehnung von Bestätigen nur einem Leser genannt, der sie lesen darf, und das Prüfformular eines Hochladens wird nur aus einer Entscheidung gefüllt, die die Person lesen darf. Für einen Benutzer ohne solche Beschränkung ändert sich nichts.
 
 ## [0.11.3] - 2026-12-11
 

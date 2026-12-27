@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- A person whom User Permissions restrict to some companies no longer reaches another company through the methods of the desk ([Who may do what](docs/en/data-model.md#who-may-do-what)). Confirm, Change, Reject and Undo checked only the role and handled any decision; they now handle only a decision the person may read, judged before anything runs as the acting user, and answer any other as one that does not exist. Evaluate Again checked only the role; it now takes only a document the person may reach. Sweep now, the retry of the model provider and the health checked only the role; they now take only a company whose settings the manager may read, and the health without a company covers only those, also in `accounts_unreadable` and `last_provider_error`. The model steps the form of a rule offers, applying the controls of the parameters and loading the starter rules of the accounting pack now check the company first. A later decision that supersedes one is named on the form, in the list and in the refusal of Confirm only to a reader who may read it, and the review form of an upload is filled only from a decision the person may read. Nothing changes for a user without such a restriction.
+
 ## [0.11.3] - 2026-12-11
 
 ### Added
