@@ -7,6 +7,7 @@ The decisions are about notes of the test pack and the documents are Bank Transa
 companies are invented."""
 
 import json
+from unittest import mock
 
 import frappe
 
@@ -220,3 +221,63 @@ class EvaluateAgainTest(SeparationTestCase):
 		with as_user(user("reviewer")), self.scheduled() as scheduled:
 			self.assertEqual(engine.reevaluate("Bank Transaction", foreign), {"generation": 1})
 		self.assertEqual(scheduled, [("Bank Transaction", foreign, 1)])
+
+
+class SweepAndHealthTest(SeparationTestCase):
+	"""The sweep, the retry of the model provider and the health of a company that the manager may not read are
+	answered as for a company without settings."""
+
+	def setUp(self):
+		super().setUp()
+		other_settings()
+
+	def test_the_sweep_and_the_retry_of_another_company_are_answered_as_for_a_company_without_settings(self):
+		for method in (engine.run_sweep, engine.retry_model_provider):
+			with self.subTest(method=method.__name__), as_user(self.manager), self.scheduled() as scheduled:
+				refused = answer(lambda method=method: method(OTHER_COMPANY), OTHER_COMPANY)
+				self.assertEqual(
+					refused, answer(lambda method=method: method(MISSING_COMPANY), MISSING_COMPANY)
+				)
+				self.assertEqual(refused[1], messages.NO_SETTINGS.format("<name>"))
+				self.assertEqual(scheduled, [])
+
+	def test_the_restricted_manager_sweeps_and_retries_its_own_company(self):
+		with as_user(self.manager), self.scheduled():
+			self.assertEqual(engine.run_sweep(COMPANY)["retried"], 0)
+			self.assertEqual(engine.retry_model_provider(COMPANY), {"scheduled": 0})
+
+	def test_a_manager_without_a_restriction_sweeps_any_company(self):
+		with as_user(user("manager")), self.scheduled():
+			self.assertEqual(engine.run_sweep(OTHER_COMPANY)["retried"], 0)
+			self.assertEqual(engine.retry_model_provider(OTHER_COMPANY), {"scheduled": 0})
+
+	def health(self, email: str, company: str | None = None) -> tuple[dict, list]:
+		with (
+			as_user(email),
+			mock.patch.object(engine, "unreadable_account", return_value=True),
+			mock.patch.object(engine, "_last_provider_error", return_value=None) as last,
+		):
+			found = engine.health(company)
+		(companies,) = last.call_args.args
+		return found, companies
+
+	def test_the_health_covers_only_the_companies_the_manager_may_read(self):
+		found, companies = self.health(self.manager)
+		self.assertIn(COMPANY, found["accounts_unreadable"])
+		self.assertNotIn(OTHER_COMPANY, found["accounts_unreadable"])
+		self.assertIn(COMPANY, companies)
+		self.assertNotIn(OTHER_COMPANY, companies)
+		self.assertEqual(self.health(self.manager, COMPANY)[1], [COMPANY])
+
+	def test_the_health_of_another_company_is_answered_as_for_a_company_that_does_not_exist(self):
+		with as_user(self.manager):
+			refused = answer(lambda: engine.health(OTHER_COMPANY), OTHER_COMPANY)
+			self.assertEqual(refused, answer(lambda: engine.health(MISSING_COMPANY), MISSING_COMPANY))
+		self.assertIs(refused[0], frappe.PermissionError)
+
+	def test_a_manager_without_a_restriction_reads_the_health_of_every_company(self):
+		found, companies = self.health(user("manager"))
+		self.assertIn(COMPANY, found["accounts_unreadable"])
+		self.assertIn(OTHER_COMPANY, found["accounts_unreadable"])
+		self.assertIn(OTHER_COMPANY, companies)
+		self.assertEqual(self.health(user("manager"), OTHER_COMPANY)[1], [OTHER_COMPANY])
