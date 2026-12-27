@@ -10,13 +10,13 @@ import json
 
 import frappe
 
-from automatisierungsbote import decisions, messages
+from automatisierungsbote import decisions, engine, messages
 from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER
 from automatisierungsbote.records.decisions import PERSON
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import COMPANY, OTHER_COMPANY, as_user, user
 from automatisierungsbote.tests.test_automation_decision import make_note, proposal, released_rule
-from automatisierungsbote.tests.test_engine import SETTINGS, EngineTestCase
+from automatisierungsbote.tests.test_engine import SETTINGS, EngineTestCase, transaction
 
 setUpModule, tearDownModule = helpers.site_guard()
 
@@ -188,3 +188,35 @@ class LaterDecisionTest(SeparationTestCase):
 		self.assertIn(later, [(item["link"] or {}).get("name") for item in view["happened"]])
 		self.assertEqual(summary["status"]["label"], "Done by Hand")
 		self.assertEqual(said, messages.SUPERSEDED_BY.format(later))
+
+
+class EvaluateAgainTest(SeparationTestCase):
+	"""Evaluate Again answers a document of another company as one that does not exist."""
+
+	def test_a_document_of_another_company_is_answered_as_one_that_does_not_exist(self):
+		with self.scheduled():
+			foreign = transaction(company=OTHER_COMPANY)
+		with as_user(self.reviewer), self.scheduled() as scheduled:
+			refused = answer(lambda: engine.reevaluate("Bank Transaction", foreign), foreign)
+			self.assertEqual(
+				refused,
+				answer(
+					lambda: engine.reevaluate("Bank Transaction", MISSING_TRANSACTION), MISSING_TRANSACTION
+				),
+			)
+		self.assertEqual(scheduled, [])
+		self.assertEqual(refused[1], messages.SUBJECT_MISSING.format("Bank Transaction", "<name>"))
+
+	def test_the_restricted_reviewer_evaluates_a_document_of_its_own_company_again(self):
+		with self.scheduled():
+			own = transaction()
+		with as_user(self.reviewer), self.scheduled() as scheduled:
+			self.assertEqual(engine.reevaluate("Bank Transaction", own), {"generation": 1})
+		self.assertEqual(scheduled, [("Bank Transaction", own, 1)])
+
+	def test_a_reviewer_without_a_restriction_evaluates_a_document_of_any_company_again(self):
+		with self.scheduled():
+			foreign = transaction(company=OTHER_COMPANY)
+		with as_user(user("reviewer")), self.scheduled() as scheduled:
+			self.assertEqual(engine.reevaluate("Bank Transaction", foreign), {"generation": 1})
+		self.assertEqual(scheduled, [("Bank Transaction", foreign, 1)])
