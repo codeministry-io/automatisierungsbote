@@ -613,9 +613,13 @@ def _as(user: str) -> Iterator[None]:
 
 def _locked(decision: str):
 	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
-	handles decisions."""
+	handles decisions and may read this one, judged for the person asking before anything runs as the acting user.
+	A decision the person may not read, such as one of a company the User Permissions exclude, is answered as one
+	that does not exist."""
 	access.only_reviewers()
-	if not frappe.db.get_value(DECISION, decision, "name", for_update=True):
+	if not frappe.db.get_value(DECISION, decision, "name", for_update=True) or not frappe.has_permission(
+		DECISION, "read", doc=decision
+	):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
 	return frappe.get_doc(DECISION, decision)
 
