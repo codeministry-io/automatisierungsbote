@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 02a073fd12acd44f999b1131cd4cf0b376fe5b0bfb9b1608122d3ce41b2a3277 -->
+<!-- translated from CHANGELOG.md sha256 5c2888f075671e3503a7241b6b6d0a75fbc8787e0a0ec3ef549924a82032577e -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -52,6 +52,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Bewertung, die gegen eine andere Transaktion verloren hat, etwa bei einer Verklemmung, läuft gleich nach ihrem Auftrag erneut, bis zu zweimal, bevor sie protokolliert wird; die Bewertung, die eine Person angestoßen hat, und die erste eines Belegs blieben einem Durchlauf überlassen, der sie womöglich nie aufnahm ([Engine](docs/de/engine.md#transaktionen-und-sicherungspunkte)).
 - Ein Fall, den der Durchlauf einmal für eine neue Regelversion eingeplant hat und den diese Auswertung ließ, wie er war, etwa einer, für den keine Regel mehr gilt, wird für diese Version übergangen, sobald ihr Auftrag ohne neue Entscheidung endete, und erneut eingeplant, wo der Auftrag scheiterte oder nie lief: Er wurde in jedem Durchgang erneut eingeplant und hielt neuere Fälle auf ([Engine](docs/de/engine.md#zweiter-blick-auf-offene-entscheidungen)).
 - Eine Datei, deren erste Entscheidung keine Fakten festhält, etwa nach einem ausgefallenen Anbieter, zählt nach dem Auslöser der Regeln, die ihre Entscheidung nennt, der einen, auf der sie beruht, oder der möglichen, wo sie einen gemeinsamen haben, dem des Versandordners oder dem des Eingangs, auch nachdem eine Person sie verschoben hat: Eine zu versendende Datei, die vor ihrem zweiten Blick verschoben wurde, galt als zu buchende, für ihre Ankunft, die Prüfung auf Kopien und den Eingang.
+- Ein Benutzer, den Benutzerberechtigungen auf einige Unternehmen beschränken, klärt keine Mail einer Entscheidung eines anderen Unternehmens; sie wird beantwortet wie eine, die es nicht gibt. Die Ablehnung eines weiteren Namens eines Unternehmens nennt das andere Unternehmen, das so heißt, nicht mehr. Bestätigen, Ändern, Ablehnen und Rückgängig machen sperren eine Entscheidung, die die Person nicht lesen darf, und ihr Dokument nicht mehr.
 
 ## [0.11.4] - 2026-12-28
 

@@ -12,6 +12,7 @@ The further names are what incoming documents print for the company besides its 
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.permissions import has_user_permission
 from frappe.utils import escape_html
 
 from automatisierungsbote import messages, model_setup
@@ -62,7 +63,8 @@ class AutomationCompanySettings(Document):
 
 	def check_printed_names(self) -> None:
 		"""A further name has at least two words and is not the name of another company, unless the two share a VAT ID
-		as the copies of one company do."""
+		as the copies of one company do; the other company is not named to a person whom the User Permissions keep from
+		it."""
 		names = addressee.declared_names(self.printed_names)
 		if not names:
 			return
@@ -81,6 +83,8 @@ class AutomationCompanySettings(Document):
 					and not shared
 					and addressee.printed_as(other.company_name, name)
 				):
+					if not has_user_permission(frappe.get_doc("Company", other.name)):
+						frappe.throw(_(messages.PRINTED_NAME_TAKEN_UNNAMED).format(escape_html(name)))
 					frappe.throw(
 						_(messages.PRINTED_NAME_TAKEN).format(escape_html(name), escape_html(other.name))
 					)

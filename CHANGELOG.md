@@ -51,6 +51,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - An evaluation that lost to another transaction, such as a deadlock, runs again right after its job, up to two times, before it is logged; the evaluation a person asked for and the first one of a document were left to a sweep that might never take them up ([Engine](docs/en/engine.md#transactions-and-savepoints)).
 - A case the sweep scheduled once for a new rule version and that evaluation left as it was, such as one no rule applies to any more, is passed over for that version once its job ended without a new decision, and scheduled again where the job failed or never ran: it was scheduled again in every pass and kept newer cases out ([Engine](docs/en/engine.md#second-look-at-open-decisions)).
 - A file whose first decision records no facts, as after a provider that failed, counts by the trigger of the rules its decision names, the one it rests on or those that might have matched where they share one, the outgoing folder's or the intake's, also once a person moved it: a file to send moved before its second look counted as one to book, for its arrival, the copy check and the intake.
+- A user restricted by User Permissions to some companies settles no mail of a decision of another company, which is answered as one that does not exist, and the refusal of a further name of a company no longer names the other company that has it. A decision the person may not read, and its document, are no longer locked by Confirm, Change, Reject and Undo.
 
 ## [0.11.4] - 2026-12-28
 
