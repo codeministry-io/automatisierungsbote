@@ -177,7 +177,11 @@ class TestOtherSize(TestCase):
 class TestDeclaration(TestCase):
 	def test_the_renderer_is_declared_with_the_exact_version_the_tests_use(self):
 		root = Path(__file__).resolve().parents[2]
-		declared = tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"]
+		declared = [
+			line
+			for line in tomllib.loads((root / "pyproject.toml").read_text())["project"]["dependencies"]
+			if line.startswith("pypdfium2")
+		]
 		pinned = [
 			line.strip()
 			for line in (root / "requirements-dev.txt").read_text().splitlines()

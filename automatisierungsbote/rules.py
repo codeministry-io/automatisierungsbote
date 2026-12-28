@@ -511,9 +511,10 @@ def rule_options(
 	declare by their translated titles, each action with what it produces and, for a fallback, the mark `fallback`, which
 	Change Mode never offers Automatic for, for an action that posts nothing the mark `posts` (False), for which Change
 	Mode says that Automatic needs no hit rate, and each template with its version,
-	whether the company allows model steps, the facts of the trigger with their translated labels, the values each
-	offers or the document type of its values, and those the answer of the model step adds, the comparisons each type
-	of fact allows, and which values each comparison takes."""
+	whether the company allows model steps, which a company whose rules the user may not read never does, the facts
+	of the trigger with their translated labels, the values each offers or the document type of its values, and
+	those the answer of the model step adds, the comparisons each type of fact allows, and which values each
+	comparison takes."""
 	frappe.has_permission(RULE, "read", throw=True)
 	registry = site_registry.registry()
 	facts = []
@@ -542,7 +543,7 @@ def rule_options(
 		"actions": _actions(),
 		"checks": checks,
 		"templates": _templates(),
-		"model_steps": bool(company) and model_steps_allowed(company),
+		"model_steps": _rules_readable(company) and model_steps_allowed(company),
 		"facts": facts,
 		"operators": {
 			str(fact_type): [label for operator, label in OPERATORS.items() if operator in ALLOWED[fact_type]]
@@ -631,9 +632,12 @@ def parameters_from_form(
 	"""The text of the field Parameters from the controls of the form and the other parameters, or the problems in
 	the language of the user, among them a document a link names that does not exist, is disabled or does not fit
 	for a rule of the company. The rule itself is not changed: the form sets the field, and saving validates it.
-	Like `parameter_form` it reads no rule. For whoever may write rules or create drafts."""
+	Like `parameter_form` it reads no rule. For whoever may write rules or create drafts, of the company when one is
+	named."""
 	if not frappe.has_permission(RULE, "write"):
 		frappe.has_permission(RULE, "create", throw=True)
+	if company:
+		_require_rules_of(company)
 	declared = _declared(action)
 	parsed = frappe.parse_json(values) if isinstance(values, str) else values
 	if not isinstance(parsed, dict):
@@ -697,6 +701,17 @@ def _require_rules_of(company: object) -> str:
 	):
 		raise frappe.PermissionError
 	return company
+
+
+def _rules_readable(company: object) -> bool:
+	"""Whether the user may read a rule of the company: judged by a new rule of the company, so that the User
+	Permissions on Company apply as Frappe applies them to a rule of that company; never for a company that does not
+	exist."""
+	if not isinstance(company, str) or not company.strip() or not frappe.db.exists("Company", company):
+		return False
+	document = frappe.new_doc(RULE)
+	document.company = company
+	return bool(frappe.has_permission(RULE, "read", doc=document))
 
 
 def _observer(trigger: object, fact: object, company: str, operator: object):

@@ -16,10 +16,11 @@ DECISION = "Automation Decision"
 
 
 def _decision(name: str):
-	"""The decision, for a reviewer who may read it."""
-	doc = frappe.get_doc(DECISION, name)
-	doc.check_permission("read")
-	return doc
+	"""The decision, for a reviewer who may read it; one the reviewer may not read, such as one of a company the User
+	Permissions exclude, is answered as one that does not exist."""
+	if not frappe.db.exists(DECISION, name) or not frappe.has_permission(DECISION, "read", doc=name):
+		frappe.throw(_("{0} {1} not found").format(_(DECISION), name), frappe.DoesNotExistError)
+	return frappe.get_doc(DECISION, name)
 
 
 def _preview(doc) -> dict:

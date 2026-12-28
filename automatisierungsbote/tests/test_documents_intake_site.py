@@ -13,6 +13,7 @@ import frappe
 from frappe.utils import add_to_date, getdate, now_datetime, nowdate
 
 from automatisierungsbote import documents_upload, engine, site_registry
+from automatisierungsbote.core.lifecycle import REVIEWER
 from automatisierungsbote.core.registry import build
 from automatisierungsbote.packs import documents
 from automatisierungsbote.packs.documents import intake, intake_site
@@ -693,6 +694,33 @@ class QueueTest(IntakeTestCase):
 			self.assertEqual(documents_upload.queue_prefill(entry), {})
 		frappe.db.set_value(QUEUE, entry, "created_document", "ACC-PINV-1")
 		self.assertEqual(documents_upload.queue_prefill(entry), {})
+
+	def test_the_form_of_the_review_is_filled_only_from_a_decision_the_user_may_read(self):
+		clerk = "automatisierungsbote-clerk-of-one@example.com"
+		helpers.make_user(clerk, ["Accounts User", REVIEWER])
+		frappe.get_doc(
+			{
+				"doctype": "User Permission",
+				"user": clerk,
+				"allow": "Company",
+				"for_value": self.company,
+				"apply_to_all_doctypes": 1,
+			}
+		).insert(ignore_permissions=True)
+		entry, file = make_entry()
+		unread, _unread_file = make_entry("r.pdf")
+		engine.evaluate(FILE, file, 1)
+		(name,) = frappe.get_all(DECISION, {"subject_type": FILE, "subject": file}, pluck="name")
+		read = {"supplier": "SUP-0001", "document_number": "RE-1", "document_date": "2026-03-02"}
+		frappe.db.set_value(DECISION, name, {"facts": json.dumps(read), "company": self.company})
+		filled = {"supplier": "SUP-0001", "bill_no": "RE-1", "bill_date": "2026-03-02"}
+		with helpers.as_user(clerk):
+			self.assertEqual(documents_upload.queue_prefill(entry), filled)
+		frappe.db.set_value(DECISION, name, "company", self.other)
+		with helpers.as_user(clerk):
+			self.assertEqual(documents_upload.queue_prefill(entry), documents_upload.queue_prefill(unread))
+			self.assertEqual(documents_upload.queue_prefill(entry), {})
+		self.assertEqual(documents_upload.queue_prefill(entry), filled)
 
 	def test_where_several_companies_allow_model_steps_the_entry_waits_and_says_why_once(self):
 		self.make_settings(self.other, 1)
