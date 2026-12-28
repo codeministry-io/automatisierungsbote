@@ -1,5 +1,6 @@
-coverage==7.17.5
-cryptography==50.0.2
+coverage==7.18.0
+cryptography==51.0.1
+litellm==1.103.2
 pillow==13.0.0
 pre-commit==4.7.0
 pypdf==7.2.0
