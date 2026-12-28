@@ -6,12 +6,14 @@ works as before.
 The decisions are about notes of the test pack and the documents are Bank Transactions of the engine's tests; both
 companies are invented."""
 
+import contextlib
 import json
 from unittest import mock
 
 import frappe
 
-from automatisierungsbote import decisions, engine, messages, rules
+from automatisierungsbote import decisions, deliveries, engine, messages, rules
+from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.lifecycle import MANAGER, REVIEWER
 from automatisierungsbote.records.decisions import PERSON
 from automatisierungsbote.tests import helpers
@@ -131,6 +133,56 @@ class DecisionActionsTest(SeparationTestCase):
 		with as_user(user("reviewer")):
 			decisions.reject(foreign, "Not an invoice")
 		self.assertEqual(frappe.db.get_value(DECISION, foreign, "review"), "Rejected")
+
+	def locked(self, name: str, email: str) -> list[tuple[str, str]]:
+		"""The documents Reject locks one after the other for the person, whether it is refused or not."""
+		found, read = [], frappe.db.get_value
+
+		def reading(doctype, filters=None, *args, **kwargs):
+			if kwargs.get("for_update"):
+				found.append((doctype, filters))
+			return read(doctype, filters, *args, **kwargs)
+
+		with (
+			as_user(email),
+			mock.patch.object(frappe.db, "get_value", reading),
+			contextlib.suppress(frappe.DoesNotExistError),
+		):
+			decisions.reject(name, "Not an invoice")
+		return found
+
+	def test_a_decision_the_person_may_not_read_is_not_locked_and_neither_is_its_document(self):
+		foreign = decisions.record(proposal(make_note(), self.rule), company=OTHER_COMPANY)
+		self.assertEqual(self.locked(foreign, self.reviewer), [])
+
+	def test_the_document_is_locked_before_the_decision_as_the_job_of_the_engine_does(self):
+		note = make_note()
+		own = decisions.record(proposal(note, self.rule), company=COMPANY)
+		self.assertEqual(self.locked(own, self.reviewer)[:2], [("Note", note), (DECISION, own)])
+
+
+class UnsettledMailTest(SeparationTestCase):
+	"""The mail of a decision of another company is answered as that of a decision that does not exist."""
+
+	def test_a_mail_of_another_company_is_neither_shown_nor_settled(self):
+		foreign = decisions.record(proposal(make_note(), released_rule()), company=OTHER_COMPANY)
+		for method, call in (
+			("unsettled", deliveries.unsettled),
+			("settle", lambda name: deliveries.settle(name, 1, "Asked the recipient")),
+		):
+			with self.subTest(method=method), as_user(self.reviewer):
+				refused = answer(lambda call=call: call(foreign), foreign)
+				self.assertEqual(refused, answer(lambda call=call: call(MISSING_DECISION), MISSING_DECISION))
+				self.assertIs(refused[0], frappe.DoesNotExistError)
+
+	def test_a_reviewer_who_may_read_the_decision_is_answered(self):
+		rule = released_rule()
+		own = decisions.record(proposal(make_note(), rule), company=COMPANY)
+		foreign = decisions.record(proposal(make_note(), rule), company=OTHER_COMPANY)
+		with as_user(self.reviewer):
+			self.assertIsNone(deliveries.unsettled(own))
+		with as_user(user("reviewer")):
+			self.assertIsNone(deliveries.unsettled(foreign))
 
 
 class LaterDecisionTest(SeparationTestCase):
@@ -281,6 +333,39 @@ class SweepAndHealthTest(SeparationTestCase):
 		self.assertIn(OTHER_COMPANY, found["accounts_unreadable"])
 		self.assertIn(OTHER_COMPANY, companies)
 		self.assertEqual(self.health(user("manager"), OTHER_COMPANY)[1], [OTHER_COMPANY])
+
+	def test_the_health_counts_no_held_action_of_another_company(self):
+		held = ("waiting_to_execute", "execution_given_up")
+		before = {email: self.health(email)[0] for email in (self.manager, user("manager"))}
+		rule = released_rule()
+		for code in (provider_retry.ACTION_WAITING, provider_retry.ACTION_EXHAUSTED):
+			foreign = decisions.record(proposal(make_note(), rule), company=OTHER_COMPANY)
+			frappe.db.set_value(DECISION, foreign, "reasons", f'[{{"code":"{code}","detail":"x"}}]')
+		for email, more in ((self.manager, 0), (user("manager"), 1)):
+			found = self.health(email)[0]
+			self.assertEqual([found[key] - before[email][key] for key in held], [more, more])
+
+
+class PrintedNamesTest(SeparationTestCase):
+	"""A further name that is the name of another company is refused; the company is named only to a manager whom no
+	User Permission keeps from it."""
+
+	def refusal(self, email: str) -> str:
+		document = frappe.get_doc(SETTINGS, COMPANY)
+		document.printed_names = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		with as_user(email), self.assertRaises(frappe.ValidationError) as refused:
+			document.save()
+		return str(refused.exception)
+
+	def test_the_other_company_is_not_named_to_a_manager_restricted_to_one(self):
+		printed = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		self.assertEqual(self.refusal(self.manager), messages.PRINTED_NAME_TAKEN_UNNAMED.format(printed))
+
+	def test_a_manager_without_a_restriction_reads_which_company_it_is(self):
+		printed = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		self.assertEqual(
+			self.refusal(user("manager")), messages.PRINTED_NAME_TAKEN.format(printed, OTHER_COMPANY)
+		)
 
 
 class RuleFormTest(SeparationTestCase):
