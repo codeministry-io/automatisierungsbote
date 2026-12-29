@@ -24,6 +24,7 @@ from automatisierungsbote.records.parameters import (
 	linked_names,
 	linked_text,
 	parameters_text,
+	text_problems,
 )
 from automatisierungsbote.records.values import StoredValueError, parse_object
 from automatisierungsbote.tests.test_accounting_starter import FULL
@@ -494,3 +495,29 @@ class LinkTextTest(TestCase):
 		self.assertEqual(linked_text(ACCOUNT, "4900 - Fees - EXG", Formatter()), "4900 - Fees - EXG")
 		self.assertEqual(linked_text(ACCOUNT, "", formatter), "")
 		self.assertEqual(linked_text(SUPPLIERS, [], formatter), "")
+
+
+class TextProblemsTest(TestCase):
+	"""The texts with placeholders of a stored rule are checked as the form checks them, so that a rule is refused when it
+	is saved and not when its text is filled."""
+
+	TEXT = Parameter("subject", ParameterType.TEXT, "Subject", placeholders=("invoice",))
+
+	def test_a_text_with_known_placeholders_has_no_problem(self):
+		self.assertEqual(text_problems((self.TEXT,), {"subject": "Invoice {invoice}"}), ())
+		self.assertEqual(text_problems((self.TEXT,), {}), ())
+		self.assertEqual(text_problems((self.TEXT,), {"subject": 3}), ())
+
+	def test_an_unknown_placeholder_or_a_lone_brace_is_a_problem(self):
+		self.assertEqual(
+			text_problems((self.TEXT,), {"subject": "Invoice {0}"}),
+			(ParameterProblem("subject", "placeholder_unknown", "0"),),
+		)
+		self.assertEqual(
+			text_problems((self.TEXT,), {"subject": "Invoice {invoice"}),
+			(ParameterProblem("subject", "brace_invalid", "Invoice {invoice"),),
+		)
+
+	def test_a_text_without_placeholders_is_not_checked(self):
+		plain = Parameter("note", ParameterType.TEXT, "Note")
+		self.assertEqual(text_problems((plain,), {"note": "{anything"}), ())
