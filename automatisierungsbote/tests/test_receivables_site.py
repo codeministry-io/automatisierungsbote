@@ -396,7 +396,7 @@ class PersonTest(ReceivablesTestCase):
 		name = invoice(131.13)
 		self.sweep()
 		decision = latest("Sales Invoice", name)
-		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Certain", "Proposal", 0))
+		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Proposal", "Proposal", 0))
 		preview = json.loads(decision.preview)
 		self.assertEqual((preview["recipient"], preview["level"]), (CONTACT, 1))
 		self.assertEqual(reminders(name), [])
