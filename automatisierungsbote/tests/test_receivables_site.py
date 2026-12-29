@@ -52,18 +52,25 @@ def days(count: int):
 	return getdate(add_days(today(), count))
 
 
-def dunning_type(name: str, fee: float, rate: float) -> str:
-	return make(
-		"Dunning Type",
-		name,
-		{
-			"dunning_type": name,
-			"company": COMPANY,
-			"dunning_fee": fee,
-			"rate_of_interest": rate,
-			"income_account": account("Interest received"),
-			"cost_center": frappe.db.get_value("Company", COMPANY, "cost_center"),
-		},
+def dunning_type(title: str, fee: float, rate: float) -> str:
+	"""A Dunning Type of the company; ERPNext names it after its title and the company."""
+	found = frappe.db.get_value("Dunning Type", {"dunning_type": title, "company": COMPANY}, "name")
+	if found:
+		return found
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Dunning Type",
+				"dunning_type": title,
+				"company": COMPANY,
+				"dunning_fee": fee,
+				"rate_of_interest": rate,
+				"income_account": account("Interest received"),
+				"cost_center": frappe.db.get_value("Company", COMPANY, "cost_center"),
+			}
+		)
+		.insert()
+		.name
 	)
 
 
@@ -161,8 +168,8 @@ class ReceivablesTestCase(IntegrationTestCase):
 		super().setUpClass()
 		helpers.make_data()
 		set_up_the_company()
-		dunning_type(PLAIN_TYPE, 0, 0)
-		dunning_type(CHARGED_TYPE, FLAT_SUM, RATE)
+		cls.plain = dunning_type(PLAIN_TYPE, 0, 0)
+		cls.charged = dunning_type(CHARGED_TYPE, FLAT_SUM, RATE)
 		email_account()
 		make("Mode of Payment", DIRECT_DEBIT, {"mode_of_payment": DIRECT_DEBIT, "type": "Bank"})
 		make(
@@ -197,7 +204,7 @@ class ReceivablesTestCase(IntegrationTestCase):
 				document = frappe.get_doc(RULE, name)
 				if document.docstatus == 0:
 					parameters = json.loads(document.parameters)
-					parameters["dunning_type"] = PLAIN_TYPE if rule.case == starter.REMINDER else CHARGED_TYPE
+					parameters["dunning_type"] = cls.plain if rule.case == starter.REMINDER else cls.charged
 					parameters["collected_modes"] = [DIRECT_DEBIT]
 					parameters["excluded_customers"] = [EXCLUDED]
 					parameters["bcc"] = "office@example.com"
@@ -260,7 +267,7 @@ class ReminderScenarioTest(ReceivablesTestCase):
 		dunning = frappe.get_doc("Dunning", first.parent)
 		self.assertEqual(
 			(dunning.docstatus, dunning.dunning_type, flt(dunning.dunning_fee), flt(dunning.total_interest)),
-			(1, PLAIN_TYPE, 0, 0),
+			(1, self.plain, 0, 0),
 		)
 		self.assertEqual(dunning.owner, ACTOR)
 		(queued,) = frappe.get_all(
@@ -329,7 +336,7 @@ class ChargesScenarioTest(ReceivablesTestCase):
 		expected_interest = flt(500 * RATE / 100 / 365 * 28, 2)
 		self.assertEqual(
 			(second.dunning_type, flt(second.dunning_fee), getdate(second.overdue_payments[0].interest_from)),
-			(CHARGED_TYPE, FLAT_SUM, start),
+			(self.charged, FLAT_SUM, start),
 		)
 		self.assertEqual(flt(second.total_interest, 2), expected_interest)
 		self.assertEqual(flt(second.grand_total, 2), flt(500 + FLAT_SUM + expected_interest, 2))
@@ -374,7 +381,7 @@ class ChargesScenarioTest(ReceivablesTestCase):
 
 		name = invoice(800, due=-40)
 		document = create_dunning(name)
-		document.dunning_type = CHARGED_TYPE
+		document.dunning_type = self.charged
 		document.rate_of_interest = RATE
 		document.dunning_fee = FLAT_SUM
 		document.income_account = account("Interest received")
@@ -416,7 +423,7 @@ class PersonTest(ReceivablesTestCase):
 		document = frappe.get_doc("Sales Invoice", name)
 		self.assertEqual(site.compare(document, preview).agreement.value, "pending")
 		made = create_dunning(name)
-		made.dunning_type = PLAIN_TYPE
+		made.dunning_type = self.plain
 		made.insert()
 		made.submit()
 		result = site.compare(document, preview)
@@ -498,7 +505,7 @@ class NearMissTest(ReceivablesTestCase):
 		name = invoice(231.23)
 		original = site._use_type
 		with mock.patch.object(
-			site, "_use_type", side_effect=lambda dunning, _type: original(dunning, CHARGED_TYPE)
+			site, "_use_type", side_effect=lambda dunning, _type: original(dunning, self.charged)
 		):
 			self.sweep()
 		decision = latest("Sales Invoice", name)
