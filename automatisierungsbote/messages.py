@@ -339,6 +339,19 @@ TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start
 DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 
+# The receivables pack (packs/receivables/site.py, receivables_rules.py).
+REMINDER_RULES_LOADED = "{0} rules for payment reminders were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released. Choose the Dunning Type of each before you release it."
+REMINDER_INVOICE_CHANGED = (
+	"The invoice {0} is no longer as it was when the reminder was decided: {1}. Evaluate it again."
+)
+REMINDER_NOT_SUBMITTED = "it is not submitted or is a return"
+REMINDER_OUTSTANDING_CHANGED = "the outstanding amount is {0} instead of {1}"
+REMINDER_FLAT_SUM_CHANGED = "the flat sum to claim is {0} instead of {1}"
+REMINDER_LEVEL_CHANGED = "it has reached reminder level {0} instead of {1}"
+REMINDER_FIRST_WITH_CHARGES = "A first reminder claims no fee and no interest, but the Dunning Type {0} has them. Choose a Dunning Type without charges for the first level."
+REMINDER_SWITCHED_OFF = "Reminders are switched off for the company {0}, so nothing is sent."
+REMINDER_TYPE_OF_OTHER_COMPANY = "The Dunning Type {0} belongs to another company."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

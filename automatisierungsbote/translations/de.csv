@@ -1798,3 +1798,156 @@ The document names no recipient. Confirm that it belongs to the company.,"Der Be
 The document prints its number.,Der Beleg weist seine Nummer aus.
 "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.","Der Beleg weist keine Nummer aus, was eine Kleinbetragsrechnung nicht muss; die Rechnung hat keine Rechnungsnummer des Lieferanten. Bestätigen Sie, dass er nicht schon gebucht ist."
 "No invoice, but it asks for a payment: book it by hand","Keine Rechnung, aber sie fordert eine Zahlung: Buchen Sie sie von Hand"
+A PDF of the invoice in its default print format is attached beside the Dunning.,Ein PDF der Rechnung in ihrem Standard-Druckformat wird neben der Mahnung angehängt.
+"A first reminder claims no fee and no interest, but the Dunning Type {0} has them. Choose a Dunning Type without charges for the first level.","Eine Zahlungserinnerung fordert keine Gebühr und keine Zinsen, aber die Mahnart {0} hat welche. Wählen Sie für die erste Stufe eine Mahnart ohne Kosten."
+A later reminder of the invoice exists,Es gibt eine spätere Mahnung der Rechnung
+A later reminder of the invoice exists already; this one is not followed up.,Es gibt schon eine spätere Mahnung der Rechnung; diese wird nicht weiterverfolgt.
+A person sent a reminder of this level.,Eine Person hat eine Mahnung dieser Stufe verschickt.
+A reminder for them is only ever proposed.,Eine Mahnung an sie wird immer nur vorgeschlagen.
+"Addresses that receive a blind copy, separated by commas.","Adressen, die eine Blindkopie erhalten, durch Kommas getrennt."
+Age of the bank data in days,Alter der Bankdaten in Tagen
+Attach a copy of the invoice,Rechnungskopie anhängen
+Blind copy to,Blindkopie an
+Bank data at most so many days old,Bankdaten höchstens so viele Tage alt
+Cancelled invoice,Stornierte Rechnung
+Customer of the invoice,Kunde der Rechnung
+Customer to remind,Zu mahnender Kunde
+Customers never reminded automatically,"Kunden, die nie automatisch gemahnt werden"
+Date of the first reminder,Datum der ersten Mahnung
+Days overdue,Tage überfällig
+Days since the latest reminder,Tage seit der letzten Mahnung
+Default dunning type of the company,Standard-Mahnart des Unternehmens
+Default outgoing account of the site,Standard-Ausgangskonto der Seite
+Dunning Type to use,Zu verwendende Mahnart
+E-mail address of the invoice's contact,E-Mail-Adresse des Kontakts der Rechnung
+Empty: the subject of the level in the language of the invoice.,Leer: der Betreff der Stufe in der Sprache der Rechnung.
+Empty: the text of the level in the language of the invoice. A new line is written as \n.,Leer: der Text der Stufe in der Sprache der Rechnung. Eine neue Zeile wird als \n geschrieben.
+Interest from the due date,Zinsen ab Fälligkeit
+Interest runs from,Zinsen laufen ab
+Invoice copy attached,Rechnungskopie angehängt
+Language of the invoice,Sprache der Rechnung
+Latest reminder,Letzte Mahnung
+Load Reminder Rules,Mahnregeln laden
+"Makes the Dunning of the invoice with ERPNext, which counts its level and takes the fee and the interest rate from the Dunning Type, submits it and sends it by e-mail to the contact of the invoice with the Dunning as PDF.","Erstellt die Mahnung der Rechnung mit ERPNext, das ihre Stufe zählt und Gebühr und Zinssatz aus der Mahnart nimmt, bucht sie und schickt sie per E-Mail mit der Mahnung als PDF an den Kontakt der Rechnung."
+Modes of payment of the payment schedule,Zahlungsarten des Zahlungsplans
+Modes of payment the company collects itself,"Zahlungsarten, die das Unternehmen selbst einzieht"
+No later reminder of the invoice exists,Es gibt keine spätere Mahnung der Rechnung
+No later reminder of the invoice exists.,Es gibt keine spätere Mahnung der Rechnung.
+Nobody has sent a reminder of this level yet.,Noch niemand hat eine Mahnung dieser Stufe verschickt.
+Only where the due dates are agreed by contract. Otherwise interest runs from the day after the first reminder of the invoice.,Nur wo die Fälligkeiten vertraglich vereinbart sind. Sonst laufen Zinsen ab dem Tag nach der ersten Mahnung der Rechnung.
+"Open, with an amount outstanding","Offen, mit offenem Betrag"
+Paid in full,Vollständig bezahlt
+A return,Eine Gutschrift
+Payment deadline in days,Zahlungsfrist in Tagen
+Payment deadline in the letter,Zahlungsfrist im Schreiben
+Payment reminder to send,Zu verschickende Mahnung
+Receivables,Forderungen
+Receivables: first dunning letter,Forderungen: 1. Mahnung
+Receivables: payment reminder,Forderungen: Zahlungserinnerung
+Receivables: second dunning letter,Forderungen: 2. Mahnung
+Recipient,Empfänger
+Remind of Overdue Invoices,An überfällige Rechnungen erinnern
+Reminder level reached so far,Bisher erreichte Mahnstufe
+Send a payment reminder,Eine Zahlungserinnerung schicken
+Send reminder level {level} for {invoice} to {recipient},Mahnung der Stufe {level} zu {invoice} an {recipient} schicken
+Sender of the e-mail,Absender der E-Mail
+Sets the fee and the interest rate of the Dunning. Empty: the default type of the company. A first reminder needs a type without fee and interest.,Legt Gebühr und Zinssatz der Mahnung fest. Leer: die Standard-Mahnart des Unternehmens. Eine Zahlungserinnerung braucht eine Mahnart ohne Gebühr und Zinsen.
+State of the invoice,Stand der Rechnung
+Subject of the e-mail,Betreff der E-Mail
+Such as a direct debit: an invoice with one of them in its payment schedule is not reminded automatically.,Etwa eine Lastschrift: Eine Rechnung mit einer davon im Zahlungsplan wird nicht automatisch gemahnt.
+Text of the e-mail,Text der E-Mail
+The Dunning Type {0} belongs to another company.,Die Mahnart {0} gehört zu einem anderen Unternehmen.
+The check cannot judge the case: {detail} is not known.,Die Prüfung kann den Fall nicht beurteilen: {detail} ist nicht bekannt.
+"The company collects the invoice itself ({detail}), so no reminder goes out automatically.","Das Unternehmen zieht die Rechnung selbst ein ({detail}), daher wird keine Mahnung automatisch verschickt."
+The company does not collect the invoice itself,Das Unternehmen zieht die Rechnung nicht selbst ein
+The company does not collect the invoice itself.,Das Unternehmen zieht die Rechnung nicht selbst ein.
+The contact of the invoice has an e-mail address,Der Kontakt der Rechnung hat eine E-Mail-Adresse
+The customer may be reminded automatically,Der Kunde darf automatisch gemahnt werden
+The customer may be reminded automatically.,Der Kunde darf automatisch gemahnt werden.
+The customer {detail} is never reminded automatically.,Der Kunde {detail} wird nie automatisch gemahnt.
+The e-mail account the reminder is sent from. Empty: the default outgoing account of the site.,"Das E-Mail-Konto, von dem die Mahnung verschickt wird. Leer: das Standard-Ausgangskonto der Seite."
+The e-mail cannot be recalled once it is sent. Undo cancels the Dunning only.,Eine verschickte E-Mail lässt sich nicht zurückholen. Rückgängig storniert nur die Mahnung.
+"The invoice is not open ({detail}), so no reminder is sent.","Die Rechnung ist nicht offen ({detail}), daher wird keine Mahnung verschickt."
+The invoice is open with {detail} outstanding.,"Die Rechnung ist offen, offen sind {detail}."
+"The invoice is submitted, open and no return","Die Rechnung ist gebucht, offen und keine Gutschrift"
+"The invoice names no contact e-mail address. Enter it on the invoice, then evaluate it again.",Die Rechnung nennt keine E-Mail-Adresse eines Kontakts. Tragen Sie sie in der Rechnung ein und lassen Sie sie dann neu bewerten.
+The invoice was settled before a person sent a reminder of this level.,"Die Rechnung wurde beglichen, bevor eine Person eine Mahnung dieser Stufe verschickt hat."
+The invoice {0} is no longer as it was when the reminder was decided: {1}. Evaluate it again.,"Die Rechnung {0} ist nicht mehr so, wie sie bei der Entscheidung über die Mahnung war: {1}. Lassen Sie sie neu bewerten."
+The letter asks the customer to pay within so many days after it is sent; 14 if empty.,"Das Schreiben bittet den Kunden, innerhalb so vieler Tage nach dem Versand zu zahlen; 14, wenn leer."
+The reminder goes to {detail}.,Die Mahnung geht an {detail}.
+"Whether overdue Sales Invoices of the company are cases of the receivables pack: its rules send payment reminders and dunning letters. While it is off, the pack does nothing for the company.","Ob überfällige Ausgangsrechnungen des Unternehmens Fälle des Pakets Forderungen sind: Seine Regeln verschicken Zahlungserinnerungen und Mahnungen. Solange es aus ist, tut das Paket für das Unternehmen nichts."
+"Without a bank row of the company that recent, no reminder goes out automatically; 3 if empty.","Ohne eine so aktuelle Bankbuchung des Unternehmens wird keine Mahnung automatisch verschickt; 3, wenn leer."
+Written off,Abgeschrieben
+dunning types of the rule's company,Mahnarten des Unternehmens der Regel
+e-mail accounts that send,"E-Mail-Konten, die versenden"
+it has reached reminder level {0} instead of {1},sie hat die Mahnstufe {0} statt {1} erreicht
+it is not submitted or is a return,sie ist nicht gebucht oder eine Gutschrift
+the date by which the customer is asked to pay,"das Datum, bis zu dem der Kunde zahlen soll"
+the due date,der Fälligkeit
+the due date of the invoice,das Fälligkeitsdatum der Rechnung
+the level of the reminder,die Stufe der Mahnung
+the name of the company,der Name des Unternehmens
+the name of the customer,der Name des Kunden
+the number of the invoice,die Nummer der Rechnung
+the outstanding amount is {0} instead of {1},der offene Betrag ist {0} statt {1}
+the outstanding amount of the invoice with its currency,der offene Betrag der Rechnung mit seiner Währung
+"the total the Dunning claims, with its charges","der Gesamtbetrag, den die Mahnung fordert, mit ihren Kosten"
+"{0} rules for payment reminders were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released. Choose the Dunning Type of each before you release it.","{0} Regeln für Mahnungen wurden als Entwürfe im Modus Schatten geladen, {1} waren schon da. Nichts ist freigegeben. Wählen Sie die Mahnart jeder Regel, bevor Sie sie freigeben."
+{days} days after sending,{days} Tage nach dem Versand
+Receivables,Forderungen,Automation Company Settings
+Remind of Overdue Invoices,An überfällige Rechnungen erinnern,Automation Company Settings
+When a {doctype} becomes due as time passes,Wenn ein Dokument vom Typ {doctype} mit der Zeit fällig wird
+A case overdue for longer is only proposed. Empty: no limit.,"Ein Fall, der länger überfällig ist, wird nur vorgeschlagen. Leer: keine Grenze."
+"A credit nobody assigned could be the invoice's payment: {detail}. Assign it first, or confirm that it is not.","Eine Gutschrift oder Zahlung, die niemand zugeordnet hat, könnte die Zahlung der Rechnung sein: {detail}. Ordnen Sie sie zuerst zu, oder bestätigen Sie, dass sie es nicht ist."
+A first reminder claims no charges,Eine Zahlungserinnerung fordert keine Kosten
+Automatic at most so many days overdue,Automatisch höchstens so viele Tage überfällig
+Charges paid on earlier reminders of the case,Auf frühere Mahnungen des Falls gezahlte Kosten
+Currency of the outstanding amount,Währung des offenen Betrags
+Date of the stalest bank account of the company,Datum des am wenigsten aktuellen Bankkontos des Unternehmens
+Dunning types of the company with their fee and rate,Mahnarten des Unternehmens mit Gebühr und Zinssatz
+Earliest due date of the case,Früheste Fälligkeit des Falls
+Every bank account of the company has a bank row from {detail} or later.,Jedes Bankkonto des Unternehmens hat eine Bankbuchung vom {detail} oder später.
+Flat sum,Pauschale
+Flat sum claimed before for other rows of the invoice,Zuvor für andere Zeilen der Rechnung geforderte Pauschale
+Flat sum claimed before for the case,Zuvor für den Fall geforderte Pauschale
+A company,Ein Unternehmen
+An individual,Eine Privatperson
+A partnership,Eine Personengesellschaft
+"Interest per day, rounded to the cent","Zinsen je Tag, auf den Cent gerundet"
+Interest rate per year,Zinssatz je Jahr
+"Invoice {invoice}, due {due_date}","Rechnung {invoice}, fällig am {due_date}"
+"Invoice {invoice}, reminder {reminder}","Rechnung {invoice}, Mahnung {reminder}"
+Name of the customer,Name des Kunden
+No credit nobody assigned could be the invoice's payment.,Keine nicht zugeordnete Gutschrift oder Zahlung könnte die Zahlung der Rechnung sein.
+No flat sum or business rate from a consumer,Keine Pauschale und kein Unternehmerzins von Verbrauchern
+No flat sum or business rate is claimed from a consumer.,Von einem Verbraucher wird keine Pauschale und kein Unternehmerzins gefordert.
+No unassigned credit could be the invoice's payment,Keine nicht zugeordnete Gutschrift könnte die Zahlung der Rechnung sein
+Only invoices whose instalment is due on or after this day are reminded; older ones are left to a person. Filled with the day the pack is switched on.,"Erinnert wird nur an Rechnungen, deren Rate an oder nach diesem Tag fällig ist; ältere bleiben einer Person überlassen. Wird mit dem Tag gefüllt, an dem das Paket eingeschaltet wird."
+Outstanding amount of the case,Offener Betrag des Falls
+Overdue for no longer than the rule sends on its own,"Nicht länger überfällig, als die Regel von selbst verschickt"
+Receivables: payment reminder of an invoice without payment schedule,Forderungen: Zahlungserinnerung zu einer Rechnung ohne Zahlungsplan
+Remind Invoices Due On or After,"An Rechnungen erinnern, fällig ab"
+"Reminders are switched off for the company {0}, so nothing is sent.","Mahnungen sind für das Unternehmen {0} ausgeschaltet, daher wird nichts verschickt."
+Rows of the payment schedule the case is about,"Zeilen des Zahlungsplans, um die es im Fall geht"
+"The Dunning Type {detail} claims a flat sum or interest, which a first reminder may not. Choose a type without charges for the first level.","Die Mahnart {detail} fordert eine Pauschale oder Zinsen, was eine Zahlungserinnerung nicht darf. Wählen Sie für die erste Stufe eine Mahnart ohne Kosten."
+The bank data of a bank account of the company are older than allowed (its newest row: {detail}). Import the bank data of every account before reminders go out automatically.,"Die Bankdaten eines Bankkontos des Unternehmens sind älter als erlaubt (seine neueste Buchung: {detail}). Importieren Sie die Bankdaten jedes Kontos, bevor Mahnungen automatisch verschickt werden."
+The bank data of every account are fresh,Die Bankdaten jedes Kontos sind aktuell
+The case is overdue for longer than the rule sends on its own; a person decides.,"Der Fall ist länger überfällig, als die Regel von selbst verschickt; eine Person entscheidet."
+The case is overdue for no longer than the rule sends on its own.,"Der Fall ist nicht länger überfällig, als die Regel von selbst verschickt."
+"The customer is an individual, and the Dunning Type {detail} claims a flat sum or interest, which apply to businesses only. Confirm only where the customer is no consumer.","Der Kunde ist eine Privatperson, und die Mahnart {detail} fordert eine Pauschale oder Zinsen, die nur gegenüber Unternehmen gelten. Bestätigen Sie nur, wenn der Kunde kein Verbraucher ist."
+The customer is disabled,Der Kunde ist deaktiviert
+The customer is disabled; a person decides whether the reminder goes out.,"Der Kunde ist deaktiviert; eine Person entscheidet, ob die Mahnung hinausgeht."
+The customer is enabled,Der Kunde ist aktiv
+The customer is enabled.,Der Kunde ist aktiv.
+The first reminder claims no flat sum and no interest.,Die Zahlungserinnerung fordert keine Pauschale und keine Zinsen.
+"The interest is worked out on the day of sending, from the day after the start below.","Die Zinsen werden am Tag des Versands berechnet, ab dem Tag nach dem unten genannten Beginn."
+Total without interest,Gesamtbetrag ohne Zinsen
+Type of the customer,Art des Kunden
+Unassigned credits that could be this invoice's payment,"Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten"
+no interest: this is the first reminder,keine Zinsen: Dies ist die erste Mahnung
+the day after {day},dem Tag nach dem {day}
+Remind Invoices Due On or After,"An Rechnungen erinnern, fällig ab",Automation Company Settings
+Credits up to this amount are ignored,Gutschriften bis zu diesem Betrag werden nicht beachtet
+"A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.","Eine nicht zugeordnete Gutschrift oder Zahlung von höchstens diesem Betrag, etwa ein zu viel gezahlter Cent, hält eine Mahnung nicht davon ab, automatisch hinauszugehen; 4,99, wenn leer, wie der Mindestbetrag der Startregeln."
+"Unassigned credits that could be this invoice's payment, with amount and date","Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten, mit Betrag und Datum"
+the flat sum to claim is {0} instead of {1},die zu fordernde Pauschale ist {0} statt {1}

@@ -1283,6 +1283,119 @@ class RecheckTest(RecheckTestCase):
 		self.assertEqual(len(decisions_about(name)), 1)
 
 
+class DueTest(RecheckTestCase):
+	"""A trigger whose documents become due for an evaluation as time passes names them (`Trigger.due`), and the sweep
+	takes a second look at their open decisions without the age limit of the second look."""
+
+	def use_due(self, names, calls=None):
+		def due(company, day):
+			if calls is not None:
+				calls.append((company, day))
+			table = frappe.qb.DocType("Bank Transaction")
+			return frappe.qb.from_(table).where(table.name.isin(list(names) or [""]))
+
+		self.use_registry(pack.engine_registry(due=due))
+
+	def due(self, limit: int = engine.SWEEP_BATCH) -> tuple[int, int]:
+		return engine._due_company(site_registry.registry(), self.company, limit)
+
+	def test_a_due_document_past_the_age_limit_is_evaluated_again(self):
+		name = self.waiting("Proposal")
+		old = add_to_date(now_datetime(), days=-(engine.RECHECK_DAYS + 5))
+		frappe.db.set_value(DECISION, decisions_about(name)[0].name, "creation", old, update_modified=False)
+		self.arrive(name)
+		self.assertEqual(self.recheck(), (0, 0))
+		calls = []
+		self.use_due([name], calls)
+		self.assertEqual(self.due(), (1, 1))
+		self.assertEqual(calls, [(self.company, frappe.utils.getdate())])
+		_first, second = decisions_about(name)
+		self.assertEqual((second.generation, second.outcome), (2, "Proposal"))
+		self.assertEqual(codes(second), ["mode_proposal", "sweep_result_changed"])
+		self.assertEqual(self.due(), (1, 0))
+
+	def test_only_the_documents_the_trigger_names_are_looked_at(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		self.use_due([])
+		self.assertEqual(self.due(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 1)
+
+	def test_a_document_without_a_decision_is_left_to_the_first_evaluation(self):
+		waiting_rule("Proposal", self.company, self.reference)
+		with self.scheduled() as scheduled:
+			name = transaction(company=self.company)
+			self.use_due([name, "No Such Transaction"])
+			self.assertEqual(self.due(), (0, 0))
+		self.assertEqual(decisions_about(name), [])
+		self.assertEqual([item for item in scheduled if item[1] != name], [])
+
+	def test_an_executed_document_is_not_evaluated_again(self):
+		self.settings(self.company, automatic_allowed=1)
+		name = self.waiting("Automatic")
+		self.arrive(name)
+		self.use_due([name])
+		self.assertEqual(self.due(), (1, 1))
+		self.assertEqual(decisions_about(name)[-1].executed, 1)
+		self.assertEqual(self.due(), (0, 0))
+		self.assertEqual(len(decisions_about(name)), 2)
+
+	def test_the_batch_is_bounded_and_goes_round(self):
+		first = self.waiting("Proposal")
+		second = self.waiting(rule=False)
+		self.use_due([first, second])
+		looked = [self.due(limit=1)[0] for _ in range(2)]
+		self.assertEqual(looked, [1, 1])
+		self.assertEqual(self.due(limit=5), (2, 0))
+
+	def test_a_failing_query_of_due_documents_is_logged_and_fails_nothing(self):
+		def due(company, day):
+			raise ValueError("broken")
+
+		self.use_registry(pack.engine_registry(due=due))
+		self.assertEqual(self.due(), (0, 0))
+		self.assertIn("sweep_failed", self.log.events())
+
+	def test_a_document_whose_evaluation_failed_lately_waits_a_day(self):
+		name = self.waiting("Proposal")
+		self.arrive(name)
+		frappe.get_doc(
+			{
+				"doctype": "Error Log",
+				"method": engine.ERROR_TITLE,
+				"error": "invented",
+				"reference_doctype": "Bank Transaction",
+				"reference_name": name,
+			}
+		).insert(ignore_permissions=True)
+		self.use_due([name])
+		self.assertEqual(self.due(), (0, 0))
+		frappe.db.delete("Error Log", {"method": engine.ERROR_TITLE, "reference_name": name})
+		self.assertEqual(self.due(), (1, 1))
+
+	def test_decisions_that_are_no_longer_open_take_no_place_in_the_batch(self):
+		handled = [self.waiting("Proposal") for _ in range(3)]
+		for subject in handled:
+			frappe.db.set_value(DECISION, decisions_about(subject)[0].name, "review", "Rejected")
+		waiting = self.waiting(rule=False)
+		self.arrive(waiting)
+		self.use_due([*handled, waiting])
+		self.assertEqual(self.due(limit=1), (1, 1))
+		self.assertEqual(len(decisions_about(waiting)), 2)
+		self.assertEqual([len(decisions_about(subject)) for subject in handled], [1, 1, 1])
+
+	def test_the_sweep_and_sweep_now_take_the_second_look_at_due_documents(self):
+		name = self.waiting("Proposal")
+		old = add_to_date(now_datetime(), days=-(engine.RECHECK_DAYS + 5))
+		frappe.db.set_value(DECISION, decisions_about(name)[0].name, "creation", old, update_modified=False)
+		self.arrive(name)
+		self.use_due([name])
+		with as_user(user("manager")):
+			result = engine.run_sweep(self.company)
+		self.assertEqual((result["rechecked"], result["changed"]), (1, 1))
+		self.assertEqual(len(decisions_about(name)), 2)
+
+
 def subjects(scheduled: list[tuple]) -> list[str]:
 	return [subject for _type, subject, _generation in scheduled]
 

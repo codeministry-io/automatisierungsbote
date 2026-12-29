@@ -24,6 +24,10 @@ from automatisierungsbote.packs.documents import intake, structure_templates
 from automatisierungsbote.packs.documents import plans as documents_plans
 from automatisierungsbote.packs.documents import starter as documents_starter
 from automatisierungsbote.packs.documents import views as documents_views
+from automatisierungsbote.packs.receivables import checks as receivables_checks
+from automatisierungsbote.packs.receivables import comparison as receivables_comparison
+from automatisierungsbote.packs.receivables import plans as receivables_plans
+from automatisierungsbote.packs.receivables import starter as receivables_starter
 from automatisierungsbote.records import drafts, presentation, reports, sheet
 
 APP = Path(__file__).resolve().parents[1]
@@ -118,6 +122,7 @@ def starter_texts() -> set[str]:
 		| set(starter.REMARKS.values())
 		| set(starter.WARNINGS.values())
 		| set(documents_starter.TEXTS)
+		| set(receivables_starter.TEXTS)
 	)
 
 
@@ -131,6 +136,9 @@ def presentation_texts() -> set[str]:
 		| set(documents_comparison.TEXTS)
 		| set(documents_plans.TEXTS)
 		| set(documents_views.TEXTS)
+		| set(receivables_checks.TEXTS)
+		| set(receivables_comparison.TEXTS)
+		| set(receivables_plans.TEXTS)
 	)
 
 

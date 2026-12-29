@@ -19,7 +19,8 @@
 				"company_of": "company_of",
 				"date_of": "date_of",
 				"missed": "missed",
-				"reroute": "routed_company"
+				"reroute": "routed_company",
+				"due": null
 			}
 		},
 		{

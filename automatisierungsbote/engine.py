@@ -139,6 +139,9 @@ does not evaluate it every quarter of an hour for ever."""
 RECHECK_CURSOR = "automatisierungsbote:recheck:{company}"
 """The cache key of where the second look of the sweep stopped in a company; losing it starts again from the
 oldest."""
+DUE_CURSOR = "automatisierungsbote:due:{company}:{trigger}"
+"""The cache key of where the second look at the due documents of a trigger stopped in a company; losing it starts
+again from the first."""
 MODE_CHANGE_JOB = "automatisierungsbote.engine.evaluate_after_mode_change"
 MODE_CHANGE_CURSOR = "automatisierungsbote:mode_change:{company}"
 """The cache key of where the evaluation after a change of mode stopped in a company, and the job id of the pass
@@ -1000,6 +1003,7 @@ def sweep() -> None:
 	for company in companies:
 		_sweep_company(registry, company)
 		_recheck_company(registry, company)
+		_due_company(registry, company)
 		_evaluate_after_mode_change(registry, company)
 		_retry_provider(company)
 	try:
@@ -1404,6 +1408,16 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 		_log("sweep_failed", company=company, step="recheck", error=type(error).__name__)
 		return 0, 0
 	frappe.db.release_savepoint(SWEEP)
+	looked, changed = _recheck_rows(registry, rows)
+	if rows:
+		_remember(company, rows[-1])
+	_log("rechecked", company=company, count=looked)
+	return looked, changed
+
+
+def _recheck_rows(registry: Registry, rows: list) -> tuple[int, int]:
+	"""Takes the second look at each decision of `rows` in a savepoint of its own; returns how many it looked at and
+	how many it recorded anew. An error in one document leaves the others."""
 	looked = changed = 0
 	for row in rows:
 		before = frappe.session.user
@@ -1419,9 +1433,6 @@ def _recheck_company(registry: Registry, company: str, limit: int = RECHECK_BATC
 		frappe.db.release_savepoint(RECHECK)
 		looked += result in (SAME, CHANGED)
 		changed += result == CHANGED
-	if rows:
-		_remember(company, rows[-1])
-	_log("rechecked", company=company, count=looked)
 	return looked, changed
 
 
@@ -1466,6 +1477,112 @@ def _recheck(registry: Registry, row) -> str:
 			return SAME if changed is False else SKIPPED
 		evaluated = replace(evaluated, decision=rechecked(evaluated.decision))
 		return CHANGED if _decide(registry, evaluated, used.company, key) else SKIPPED
+
+
+# A second look at the documents that are due
+
+
+def due_cursor(company: str, trigger: str) -> str:
+	return DUE_CURSOR.format(company=company, trigger=trigger)
+
+
+def _latest_decisions(subject_type: str, subjects: list[str]) -> list:
+	"""The latest decision of each of the documents that has one, by the name of the document."""
+	if not subjects:
+		return []
+	decision = frappe.qb.DocType(DECISION)
+	later = frappe.qb.DocType(DECISION).as_("later")
+	return (
+		frappe.qb.from_(decision)
+		.left_join(later)
+		.on(
+			(later.subject_type == decision.subject_type)
+			& (later.subject == decision.subject)
+			& (later.generation > decision.generation)
+		)
+		.select(*(decision[field] for field in OPEN_FIELDS))
+		.where(decision.subject_type == subject_type)
+		.where(decision.subject.isin(subjects))
+		.where(later.name.isnull())
+		.orderby(decision.subject)
+		.run(as_dict=True)
+	)
+
+
+def _open_subjects(company: str, subject_type: str):
+	"""The query of the documents of a type whose latest decision in the company is open, whatever its age: it waits
+	(`_unhandled_query`, which leaves out a document whose evaluation failed in the last day), is not certain and has
+	no model step."""
+	decision = frappe.qb.DocType(DECISION)
+	query, _first = _unhandled_query(company)
+	return (
+		query.where(decision.subject_type == subject_type)
+		.where(decision.outcome != OUTCOMES[Outcome.CERTAIN])
+		.where(decision.prompt_template.isnull() | (decision.prompt_template == ""))
+		.select(decision.subject)
+	)
+
+
+def _due_rows(trigger: Trigger, company: str, limit: int) -> list:
+	"""At most `limit` latest decisions of the documents the trigger's query names as due for the company today whose
+	latest decision is open, in the order of their names after where the last look stopped and then from the first
+	again, so that each gets its turn over several sweeps. The open decisions are chosen before the limit, so that
+	handled ones never take a place; a document without a decision is left to the first evaluation of the sweep."""
+	table = frappe.qb.DocType(trigger.document_type)
+	query = (
+		trigger.due(company, getdate())
+		.where(table.name.isin(_open_subjects(company, trigger.document_type)))
+		.select(table.name)
+		.distinct()
+	)
+
+	def page(after, size: int) -> list[str]:
+		scoped = query.where(table.name > after) if after else query
+		return scoped.orderby(table.name).limit(size).run(pluck=True)
+
+	cursor = None
+	with suppress(Exception):
+		cursor = frappe.cache.get_value(due_cursor(company, trigger.name), use_local_cache=False)
+	names = page(cursor, limit) if isinstance(cursor, str) and cursor else []
+	if len(names) < limit:
+		names += [name for name in page(None, limit - len(names)) if name not in names]
+	if names:
+		with suppress(Exception):
+			frappe.cache.set_value(due_cursor(company, trigger.name), names[-1])
+	return _latest_decisions(trigger.document_type, names)
+
+
+def _due_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> tuple[int, int]:
+	"""Takes the second look (`_recheck`) at the open decisions of the documents that the triggers of the packs name as
+	due in one company (`Trigger.due`), at most `limit` per trigger, whatever their age; returns how many it looked at
+	and how many it recorded anew. A trigger whose query fails is logged and leaves the others."""
+	frappe.db.savepoint(SWEEP)
+	try:
+		in_scope = _company_in_scope(company)
+	except Exception as error:
+		rollback_to(SWEEP)
+		_log("sweep_failed", company=company, step="due", error=type(error).__name__)
+		return 0, 0
+	frappe.db.release_savepoint(SWEEP)
+	if not in_scope:
+		return 0, 0
+	rows = []
+	for trigger in _engine_triggers(registry):
+		if trigger.due is None:
+			continue
+		frappe.db.savepoint(SWEEP)
+		try:
+			rows += _due_rows(trigger, company, limit)
+		except Exception as error:
+			rollback_to(SWEEP)
+			_log(
+				"sweep_failed", company=company, trigger=trigger.name, step="due", error=type(error).__name__
+			)
+			continue
+		frappe.db.release_savepoint(SWEEP)
+	looked, changed = _recheck_rows(registry, rows)
+	_log("rechecked", company=company, step="due", count=looked)
+	return looked, changed
 
 
 # The evaluation again after a change of mode
@@ -1960,6 +2077,8 @@ def run_sweep(company: str) -> dict:
 	registry = site_registry.registry()
 	enqueued = _sweep_company(registry, company)
 	rechecked_count, changed = _recheck_company(registry, company)
+	due_count, due_changed = _due_company(registry, company)
+	rechecked_count, changed = rechecked_count + due_count, changed + due_changed
 	return {
 		"enqueued": enqueued,
 		"rechecked": rechecked_count,

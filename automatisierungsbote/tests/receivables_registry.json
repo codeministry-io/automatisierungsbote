@@ -1,0 +1,847 @@
+{
+	"entries": [
+		{
+			"kind": "trigger",
+			"name": "receivables.instalment_overdue",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Trigger",
+				"name": "receivables.instalment_overdue",
+				"document_type": "Payment Schedule",
+				"event": "on_submit",
+				"applies": "row_applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": "describe_case",
+				"identity": null,
+				"pending": "row_waits",
+				"pending_fields": [
+					"docstatus",
+					"parent"
+				],
+				"company_of": "company_of_row",
+				"date_of": "date_of_row",
+				"missed": "missed_rows",
+				"reroute": null,
+				"due": "due_rows"
+			}
+		},
+		{
+			"kind": "trigger",
+			"name": "receivables.invoice_overdue",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Trigger",
+				"name": "receivables.invoice_overdue",
+				"document_type": "Sales Invoice",
+				"event": "on_submit",
+				"applies": "invoice_applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": "describe_case",
+				"identity": null,
+				"pending": "invoice_waits",
+				"pending_fields": [
+					"docstatus",
+					"outstanding_amount"
+				],
+				"company_of": null,
+				"date_of": null,
+				"missed": "missed_invoices",
+				"reroute": null,
+				"due": "due_invoices"
+			}
+		},
+		{
+			"kind": "trigger",
+			"name": "receivables.reminder_unresolved",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Trigger",
+				"name": "receivables.reminder_unresolved",
+				"document_type": "Dunning",
+				"event": "on_submit",
+				"applies": "reminder_applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": "describe_case",
+				"identity": null,
+				"pending": "reminder_waits",
+				"pending_fields": [
+					"docstatus",
+					"status"
+				],
+				"company_of": null,
+				"date_of": null,
+				"missed": "missed_reminders",
+				"reroute": null,
+				"due": "due_reminders"
+			}
+		},
+		{
+			"kind": "fact provider",
+			"name": "receivables.case",
+			"pack": "receivables",
+			"declaration": {
+				"type": "FactProvider",
+				"name": "receivables.case",
+				"triggers": [
+					"receivables.instalment_overdue",
+					"receivables.invoice_overdue",
+					"receivables.reminder_unresolved"
+				],
+				"facts": [
+					{
+						"type": "code",
+						"key": "receivables.invoice",
+						"label": "Invoice",
+						"choices": [],
+						"document_type": "Sales Invoice",
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.customer",
+						"label": "Customer of the invoice",
+						"choices": [],
+						"document_type": "Customer",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.customer_name",
+						"label": "Name of the customer",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.customer_type",
+						"label": "Type of the customer",
+						"choices": [
+							[
+								"Company",
+								"A company"
+							],
+							[
+								"Individual",
+								"An individual"
+							],
+							[
+								"Partnership",
+								"A partnership"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "receivables.customer_disabled",
+						"label": "The customer is disabled",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.invoice_state",
+						"label": "State of the invoice",
+						"choices": [
+							[
+								"open",
+								"Open, with an amount outstanding"
+							],
+							[
+								"paid",
+								"Paid in full"
+							],
+							[
+								"return",
+								"A return"
+							],
+							[
+								"written_off",
+								"Written off"
+							],
+							[
+								"cancelled",
+								"Cancelled invoice"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.case_rows",
+						"label": "Rows of the payment schedule the case is about",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "receivables.due_date",
+						"label": "Earliest due date of the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.days_overdue",
+						"label": "Days overdue",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.outstanding",
+						"label": "Outstanding amount of the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.currency",
+						"label": "Currency of the outstanding amount",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.reminder_level",
+						"label": "Reminder level reached so far",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.last_reminder",
+						"label": "Latest reminder",
+						"choices": [],
+						"document_type": "Dunning",
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.days_since_reminder",
+						"label": "Days since the latest reminder",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "receivables.first_reminder_date",
+						"label": "Date of the first reminder",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "receivables.later_reminder",
+						"label": "A later reminder of the invoice exists",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.recipient",
+						"label": "E-mail address of the invoice's contact",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.language",
+						"label": "Language of the invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.modes_of_payment",
+						"label": "Modes of payment of the payment schedule",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.default_dunning_type",
+						"label": "Default dunning type of the company",
+						"choices": [],
+						"document_type": "Dunning Type",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.dunning_types",
+						"label": "Dunning types of the company with their fee and rate",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_claimed",
+						"label": "Flat sum claimed before for the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_paid",
+						"label": "Charges paid on earlier reminders of the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_other_rows",
+						"label": "Flat sum claimed before for other rows of the invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "receivables.bank_data_date",
+						"label": "Date of the stalest bank account of the company",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.bank_data_age",
+						"label": "Age of the bank data in days",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.possible_payments",
+						"label": "Unassigned credits that could be this invoice's payment",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.possible_payment_names",
+						"label": "Unassigned credits that could be this invoice's payment, with amount and date",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					}
+				],
+				"provide": "provide",
+				"observe": null,
+				"with_proposal": null
+			}
+		},
+		{
+			"kind": "action",
+			"name": "receivables.send_reminder",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Action",
+				"name": "receivables.send_reminder",
+				"build": "build",
+				"execute": "execute",
+				"undo": "undo",
+				"compared": true,
+				"parameters": [
+					{
+						"type": "link",
+						"key": "dunning_type",
+						"label": "Dunning Type to use",
+						"help": "Sets the fee and the interest rate of the Dunning. Empty: the default type of the company. A first reminder needs a type without fee and interest.",
+						"placeholders": [],
+						"document_type": "Dunning Type",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "company",
+								"operator": "=",
+								"value": "RULE_COMPANY",
+								"requirement": "dunning types of the rule's company"
+							}
+						],
+						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "payment_days",
+						"label": "Payment deadline in days",
+						"help": "The letter asks the customer to pay within so many days after it is sent; 14 if empty.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "check",
+						"key": "interest_from_due_date",
+						"label": "Interest from the due date",
+						"help": "Only where the due dates are agreed by contract. Otherwise interest runs from the day after the first reminder of the invoice.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "link",
+						"key": "email_account",
+						"label": "Sender of the e-mail",
+						"help": "The e-mail account the reminder is sent from. Empty: the default outgoing account of the site.",
+						"placeholders": [],
+						"document_type": "Email Account",
+						"filters": [
+							{
+								"type": "LinkFilter",
+								"field": "enable_outgoing",
+								"operator": "=",
+								"value": 1,
+								"requirement": "e-mail accounts that send"
+							}
+						],
+						"placeholder_help": []
+					},
+					{
+						"type": "text",
+						"key": "bcc",
+						"label": "Blind copy to",
+						"help": "Addresses that receive a blind copy, separated by commas.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "check",
+						"key": "attach_invoice",
+						"label": "Attach a copy of the invoice",
+						"help": "A PDF of the invoice in its default print format is attached beside the Dunning.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "text",
+						"key": "subject",
+						"label": "Subject of the e-mail",
+						"help": "Empty: the subject of the level in the language of the invoice.",
+						"placeholders": [
+							"customer",
+							"invoice",
+							"due_date",
+							"outstanding",
+							"total",
+							"deadline",
+							"level",
+							"company"
+						],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [
+							[
+								"customer",
+								"the name of the customer"
+							],
+							[
+								"invoice",
+								"the number of the invoice"
+							],
+							[
+								"due_date",
+								"the due date of the invoice"
+							],
+							[
+								"outstanding",
+								"the outstanding amount of the invoice with its currency"
+							],
+							[
+								"total",
+								"the total the Dunning claims, with its charges"
+							],
+							[
+								"deadline",
+								"the date by which the customer is asked to pay"
+							],
+							[
+								"level",
+								"the level of the reminder"
+							],
+							[
+								"company",
+								"the name of the company"
+							]
+						]
+					},
+					{
+						"type": "text",
+						"key": "message",
+						"label": "Text of the e-mail",
+						"help": "Empty: the text of the level in the language of the invoice. A new line is written as \\n.",
+						"placeholders": [
+							"customer",
+							"invoice",
+							"due_date",
+							"outstanding",
+							"total",
+							"deadline",
+							"level",
+							"company"
+						],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": [
+							[
+								"customer",
+								"the name of the customer"
+							],
+							[
+								"invoice",
+								"the number of the invoice"
+							],
+							[
+								"due_date",
+								"the due date of the invoice"
+							],
+							[
+								"outstanding",
+								"the outstanding amount of the invoice with its currency"
+							],
+							[
+								"total",
+								"the total the Dunning claims, with its charges"
+							],
+							[
+								"deadline",
+								"the date by which the customer is asked to pay"
+							],
+							[
+								"level",
+								"the level of the reminder"
+							],
+							[
+								"company",
+								"the name of the company"
+							]
+						]
+					},
+					{
+						"type": "number",
+						"key": "bank_days",
+						"label": "Bank data at most so many days old",
+						"help": "Without a bank row of the company that recent, no reminder goes out automatically; 3 if empty.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "links",
+						"key": "collected_modes",
+						"label": "Modes of payment the company collects itself",
+						"help": "Such as a direct debit: an invoice with one of them in its payment schedule is not reminded automatically.",
+						"placeholders": [],
+						"document_type": "Mode of Payment",
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "links",
+						"key": "excluded_customers",
+						"label": "Customers never reminded automatically",
+						"help": "A reminder for them is only ever proposed.",
+						"placeholders": [],
+						"document_type": "Customer",
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "ignored_credit",
+						"label": "Credits up to this amount are ignored",
+						"help": "A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "max_automatic_days",
+						"label": "Automatic at most so many days overdue",
+						"help": "A case overdue for longer is only proposed. Empty: no limit.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
+					}
+				],
+				"describe": "describe",
+				"summary": "Makes the Dunning of the invoice with ERPNext, which counts its level and takes the fee and the interest rate from the Dunning Type, submits it and sends it by e-mail to the contact of the invoice with the Dunning as PDF.",
+				"title": "Send a payment reminder",
+				"fallback": false,
+				"declines": null,
+				"explain_decline": null,
+				"suggest_parameters": null,
+				"draft": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.bank_data_fresh",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.bank_data_fresh",
+				"evaluate": "bank_data_fresh",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The bank data of every account are fresh",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.customer_enabled",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.customer_enabled",
+				"evaluate": "customer_enabled",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The customer is enabled",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.customer_not_excluded",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.customer_not_excluded",
+				"evaluate": "customer_not_excluded",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The customer may be reminded automatically",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.first_reminder_without_charges",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.first_reminder_without_charges",
+				"evaluate": "first_reminder_without_charges",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "A first reminder claims no charges",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.invoice_open",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.invoice_open",
+				"evaluate": "invoice_open",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The invoice is submitted, open and no return",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.latest_reminder",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.latest_reminder",
+				"evaluate": "latest_reminder",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "No later reminder of the invoice exists",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.no_charges_for_consumers",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.no_charges_for_consumers",
+				"evaluate": "no_charges_for_consumers",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "No flat sum or business rate from a consumer",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.no_unassigned_payment",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.no_unassigned_payment",
+				"evaluate": "no_unassigned_payment",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "No unassigned credit could be the invoice's payment",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.not_collected_by_company",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.not_collected_by_company",
+				"evaluate": "not_collected_by_company",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The company does not collect the invoice itself",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.recipient_known",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.recipient_known",
+				"evaluate": "recipient_known",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The contact of the invoice has an e-mail address",
+				"explain": "explain",
+				"confirmation_only": false,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.within_automatic_days",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.within_automatic_days",
+				"evaluate": "within_automatic_days",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "Overdue for no longer than the rule sends on its own",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "comparer",
+			"name": "receivables.instalment_reminded",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Comparer",
+				"name": "receivables.instalment_reminded",
+				"trigger": "receivables.instalment_overdue",
+				"compare": "compare",
+				"explain": "explain",
+				"describe": null,
+				"suggest": null,
+				"same_booking": null,
+				"compare_draft": null
+			}
+		},
+		{
+			"kind": "comparer",
+			"name": "receivables.invoice_reminded",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Comparer",
+				"name": "receivables.invoice_reminded",
+				"trigger": "receivables.invoice_overdue",
+				"compare": "compare",
+				"explain": "explain",
+				"describe": null,
+				"suggest": null,
+				"same_booking": null,
+				"compare_draft": null
+			}
+		},
+		{
+			"kind": "comparer",
+			"name": "receivables.reminder_followed",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Comparer",
+				"name": "receivables.reminder_followed",
+				"trigger": "receivables.reminder_unresolved",
+				"compare": "compare",
+				"explain": "explain",
+				"describe": null,
+				"suggest": null,
+				"same_booking": null,
+				"compare_draft": null
+			}
+		}
+	]
+}

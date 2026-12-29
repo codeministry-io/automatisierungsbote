@@ -78,6 +78,7 @@ from automatisierungsbote.records.parameters import (
 	editor_values,
 	linked_text,
 	parameters_text,
+	text_problems,
 )
 from automatisierungsbote.records.rules import (
 	InvalidFields,
@@ -159,7 +160,11 @@ def core_rule(doc) -> Rule:
 				for problem in error.problems
 			)
 		)
-	parameter_links.refuse(_declared(doc.action), rule.parameters, doc.company)
+	declared = _declared(doc.action)
+	found = text_problems(declared, rule.parameters)
+	if found:
+		frappe.throw("<br>".join(parameter_links.problem_text(declared, problem) for problem in found))
+	parameter_links.refuse(declared, rule.parameters, doc.company)
 	return rule
 
 

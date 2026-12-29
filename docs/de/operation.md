@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 7171a02ae5b5bbb53d0566e0c0fd57389700eeb3cd863aa08f32509ed77834a9 -->
+<!-- translated from docs/en/operation.md sha256 4a3df38875304bf0039be05bd5c7d67be8e383b74473f81fd312669bfa068030 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -23,6 +23,7 @@ Ein Manager legt je Unternehmen ein Dokument Automation Company Settings an:
 2. Den handelnden Benutzer und den Tag eintragen, ab dem Dokumente ausgewertet werden, und Dokumente auswerten einschalten.
 3. Automatische Ausführung erlauben ausgeschaltet lassen, bis sich Regeln im Schattenbetrieb bewährt haben. Solange es aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag.
 4. Modellschritte nur mit einem Flow Model des Flow-Moduls von Frappe erlauben. Eine Site ohne Flow-Modul bietet kein Modell an, und Modellschritte bleiben aus. Welches Modell verwendet wird, und damit, wohin die Fakten gehen, die eine Vorlage sendet, wählt der Betreiber. Ein zweites Modell, optional, lässt eine Antwort nur zählen, wenn beide Modelle übereinstimmen; die Trefferquoten-Schwelle zählt dann je Menge der Modelle ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)).
+5. Schalten Sie An überfällige Rechnungen erinnern nur für ein Unternehmen ein, an dessen überfällige Ausgangsrechnungen das Paket Forderungen erinnern soll; der handelnde Benutzer braucht dann die Rechte, die das Paket nennt und die Accounts User hat, und An Rechnungen erinnern, fällig ab hält ältere Rechnungen heraus ([Paket Forderungen](receivables.md#was-der-handelnde-benutzer-braucht)).
 
 ## Regeln
 

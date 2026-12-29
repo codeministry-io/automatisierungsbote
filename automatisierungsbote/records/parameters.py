@@ -218,6 +218,19 @@ def _read(parameter: Parameter, value: object) -> tuple[object, list[ParameterPr
 			return (text or None), _text_problems(parameter, text)
 
 
+def text_problems(
+	declared: Iterable[Parameter], parameters: Mapping[str, object]
+) -> tuple[ParameterProblem, ...]:
+	"""The problems of the texts with placeholders among the stored parameters of a rule, as the form finds them: a
+	placeholder the parameter does not offer, or a brace that is not part of a placeholder."""
+	return tuple(
+		problem
+		for parameter in declared
+		if parameter.type is ParameterType.TEXT and isinstance(parameters.get(parameter.key), str)
+		for problem in _text_problems(parameter, parameters[parameter.key].strip())  # type: ignore[union-attr]
+	)
+
+
 def _other(other: object) -> dict[str, object] | None:
 	if other is None or isinstance(other, str):
 		try:

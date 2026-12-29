@@ -449,6 +449,23 @@ class EntryLabelsTest(TestCase):
 		registry.declare(Action("todo.create", dict, str, str), pack="test")
 		self.assertEqual(entry_labels(registry, FORMATTER), {"todo.create": "todo.create"})
 
+	def test_a_trigger_whose_documents_become_due_says_so(self):
+		registry = Registry()
+		registry.declare(
+			Trigger(
+				"invoice.overdue",
+				"Sales Invoice",
+				"on_submit",
+				lambda document: True,
+				due=lambda company, day: (),
+			),
+			pack="test",
+		)
+		self.assertEqual(
+			entry_labels(registry, FORMATTER),
+			{"invoice.overdue": "When a Sales Invoice becomes due as time passes"},
+		)
+
 
 class CrossCheckSheetTest(TestCase):
 	def sheet(self, parameters):

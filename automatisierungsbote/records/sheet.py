@@ -82,6 +82,7 @@ EVENTS: Mapping[str, str] = {
 CREATED = "Created"
 TRIGGERS: Mapping[str, str] = {"on_submit": "When a {doctype} is submitted"}
 TRIGGER_EVENT = "When the event {event} of a {doctype} occurs"
+TRIGGER_DUE = "When a {doctype} becomes due as time passes"
 NOT_SET = "not set"
 ADDED_BY_RULE = "added by the rule"
 ANSWER_CLASSIFICATION = "One of: {labels}"
@@ -138,6 +139,7 @@ TEXTS = tuple(
 			CREATED,
 			*TRIGGERS.values(),
 			TRIGGER_EVENT,
+			TRIGGER_DUE,
 			NOT_SET,
 			ADDED_BY_RULE,
 			ANSWER_CLASSIFICATION,
@@ -231,12 +233,15 @@ def _conditions(
 
 
 def trigger_text(name: str, registry: Registry, formatter: Formatter) -> str:
-	"""What starts a trigger in words, such as When a Bank Transaction is submitted; an unknown trigger by its name."""
+	"""What starts a trigger in words, such as When a Bank Transaction is submitted, or When a Sales Invoice becomes due
+	as time passes for a trigger that names its due documents; an unknown trigger by its name."""
 	try:
 		trigger = registry.trigger(name)
 	except RegistryError:
 		return name
 	doctype = Term(trigger.document_type)
+	if trigger.due is not None:
+		return _say(Sentence(TRIGGER_DUE, {"doctype": doctype}), formatter)
 	template = TRIGGERS.get(trigger.event)
 	if template is None:
 		return _say(Sentence(TRIGGER_EVENT, {"event": trigger.event, "doctype": doctype}), formatter)

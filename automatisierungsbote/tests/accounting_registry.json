@@ -41,7 +41,8 @@
 				"company_of": null,
 				"date_of": null,
 				"missed": null,
-				"reroute": null
+				"reroute": null,
+				"due": null
 			}
 		},
 		{
