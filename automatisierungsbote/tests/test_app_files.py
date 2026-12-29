@@ -104,7 +104,11 @@ class HooksTest(TestCase):
 	def test_a_decision_with_a_result_links_the_voucher_of_the_accounting_pack(self):
 		self.assertEqual(
 			sorted(hooks.doc_events),
-			["*", "Attachment Queue", "Automation Decision", "File", "Purchase Invoice"],
+			["*", "Attachment Queue", "Automation Decision", "Dunning", "File", "Purchase Invoice"],
+		)
+		self.assertEqual(
+			hooks.doc_events["Dunning"],
+			{"validate": ["automatisierungsbote.packs.receivables.site.charge_from_reminder"]},
 		)
 		link = "automatisierungsbote.packs.accounting.site.link_decision"
 		invoice = "automatisierungsbote.packs.documents.actions_site.link_decision"

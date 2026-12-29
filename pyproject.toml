@@ -178,6 +178,13 @@ testpaths = [
     "automatisierungsbote/tests/test_documents_site_values.py",
     "automatisierungsbote/tests/test_documents_reverse_charge.py",
     "automatisierungsbote/tests/test_documents_upload_script.py",
+    "automatisierungsbote/tests/test_receivables_facts.py",
+    "automatisierungsbote/tests/test_receivables_plans.py",
+    "automatisierungsbote/tests/test_receivables_checks.py",
+    "automatisierungsbote/tests/test_receivables_charges.py",
+    "automatisierungsbote/tests/test_receivables_comparison.py",
+    "automatisierungsbote/tests/test_receivables_starter.py",
+    "automatisierungsbote/tests/test_receivables_registry.py",
     "automatisierungsbote/tests/test_layout.py",
     "automatisierungsbote/tests/test_scripts.py",
     "automatisierungsbote/tests/test_request_verbs.py",
@@ -207,7 +214,7 @@ source = [
 ]
 branch = true
 # The adapters of the packs to the site need Frappe; their tests run on a bench (test_accounting_site.py,
-# test_documents_site.py, test_documents_intake_site.py).
+# test_documents_site.py, test_documents_intake_site.py, test_receivables_site.py).
 omit = [
     "automatisierungsbote/packs/accounting/site.py",
     "automatisierungsbote/packs/accounting/candidates_site.py",
@@ -215,6 +222,7 @@ omit = [
     "automatisierungsbote/packs/documents/chain_site.py",
     "automatisierungsbote/packs/documents/actions_site.py",
     "automatisierungsbote/packs/documents/intake_site.py",
+    "automatisierungsbote/packs/receivables/site.py",
 ]
 
 [tool.coverage.report]
