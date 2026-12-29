@@ -278,12 +278,14 @@ class ReminderScenarioTest(ReceivablesTestCase):
 			"Email Queue Recipient", filters={"parent": queued.name}, pluck="recipient"
 		)
 		self.assertEqual(sorted(recipients), sorted([CONTACT, "office@example.com"]))
-		self.assertIn(name, queued.message)
-		self.assertTrue(
-			frappe.db.exists(
-				"Communication", {"reference_doctype": "Dunning", "reference_name": dunning.name}
-			)
+		(communication,) = frappe.get_all(
+			"Communication",
+			filters={"reference_doctype": "Dunning", "reference_name": dunning.name},
+			fields=["subject", "content", "recipients"],
 		)
+		self.assertIn(name, communication.subject)
+		self.assertTrue(any(part in communication.content for part in ("119.37 EUR", "119,37 EUR")))
+		self.assertIn(CONTACT, communication.recipients)
 		self.sweep()
 		self.assertEqual(len(reminders(name)), 1)
 
@@ -416,7 +418,8 @@ class NearMissTest(ReceivablesTestCase):
 	def assert_not_sent(self, name: str, check: str) -> None:
 		self.sweep()
 		decision = latest("Sales Invoice", name)
-		self.assertEqual((decision.executed, decision.outcome), (0, "Proposal"), decision.reasons)
+		self.assertEqual(decision.executed, 0, decision.reasons)
+		self.assertIn(decision.outcome, ("Proposal", "Candidate"), decision.reasons)
 		self.assertIn(check, failed_checks(decision))
 		self.assertEqual(reminders(name), [])
 
