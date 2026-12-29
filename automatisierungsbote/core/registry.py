@@ -274,9 +274,11 @@ class Trigger:
 	that decision. A document the pack routes this way is evaluated in the company `company_of` names first.
 
 	`due(company, day)`, when given, names the documents of the company whose evaluation may come out differently on
-	the day only because time has passed, such as an invoice that is overdue: it returns their names, and the sweep
-	takes a second look at the latest decision of each of them that is open, as it does for any open decision, without
-	the age limit of that look. A document without a decision is the sweep's first evaluation, which `missed` names.
+	the day only because time has passed, such as an overdue invoice: like `missed`, it returns the query of the pack
+	built from `frappe.qb.from_(frappe.qb.DocType(document_type))` without a select. The sweep keeps of them the
+	documents whose latest decision is open and whose evaluation did not fail in the last day, and takes a second
+	look at each, as it does for any open decision, without the age limit of that look. A document without a decision
+	is the sweep's first evaluation, which `missed` names.
 
 	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
 	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
@@ -303,7 +305,7 @@ class Trigger:
 	date_of: Callable[[Any], Any] | None = None
 	missed: Callable[[str, Any], Any] | None = None
 	reroute: Callable[[Facts], str | None] | None = None
-	due: Callable[[str, Any], Iterable[str]] | None = None
+	due: Callable[[str, Any], Any] | None = None
 
 	def company_in(self, document: Any) -> Any:
 		"""The company of a document: computed, or read from the field the trigger names."""

@@ -1509,22 +1509,47 @@ def _latest_decisions(subject_type: str, subjects: list[str]) -> list:
 	)
 
 
+def _open_subjects(company: str, subject_type: str):
+	"""The query of the documents of a type whose latest decision in the company is open, whatever its age: it waits
+	(`_unhandled_query`, which leaves out a document whose evaluation failed in the last day), is not certain and has
+	no model step."""
+	decision = frappe.qb.DocType(DECISION)
+	query, _first = _unhandled_query(company)
+	return (
+		query.where(decision.subject_type == subject_type)
+		.where(decision.outcome != OUTCOMES[Outcome.CERTAIN])
+		.where(decision.prompt_template.isnull() | (decision.prompt_template == ""))
+		.select(decision.subject)
+	)
+
+
 def _due_rows(trigger: Trigger, company: str, limit: int) -> list:
-	"""At most `limit` latest decisions of the documents the trigger names as due for the company today, in the order
-	of their names after where the last look stopped and then from the first again, so that each gets its turn over
-	several sweeps. A document without a decision is left to the first evaluation of the sweep."""
-	names = sorted({name for name in trigger.due(company, getdate()) if isinstance(name, str) and name})
-	rows = _latest_decisions(trigger.document_type, names)
+	"""At most `limit` latest decisions of the documents the trigger's query names as due for the company today whose
+	latest decision is open, in the order of their names after where the last look stopped and then from the first
+	again, so that each gets its turn over several sweeps. The open decisions are chosen before the limit, so that
+	handled ones never take a place; a document without a decision is left to the first evaluation of the sweep."""
+	table = frappe.qb.DocType(trigger.document_type)
+	query = (
+		trigger.due(company, getdate())
+		.where(table.name.isin(_open_subjects(company, trigger.document_type)))
+		.select(table.name)
+		.distinct()
+	)
+
+	def page(after, size: int) -> list[str]:
+		scoped = query.where(table.name > after) if after else query
+		return scoped.orderby(table.name).limit(size).run(pluck=True)
+
 	cursor = None
 	with suppress(Exception):
 		cursor = frappe.cache.get_value(due_cursor(company, trigger.name), use_local_cache=False)
-	if isinstance(cursor, str) and cursor:
-		rows = [row for row in rows if row.subject > cursor] + [row for row in rows if row.subject <= cursor]
-	taken = rows[:limit]
-	if taken:
+	names = page(cursor, limit) if isinstance(cursor, str) and cursor else []
+	if len(names) < limit:
+		names += [name for name in page(None, limit - len(names)) if name not in names]
+	if names:
 		with suppress(Exception):
-			frappe.cache.set_value(due_cursor(company, trigger.name), taken[-1].subject)
-	return taken
+			frappe.cache.set_value(due_cursor(company, trigger.name), names[-1])
+	return _latest_decisions(trigger.document_type, names)
 
 
 def _due_company(registry: Registry, company: str, limit: int = SWEEP_BATCH) -> tuple[int, int]:
