@@ -252,6 +252,7 @@ def bank_values(invoice: InvoiceValues) -> BankValues:
 	not allocated."""
 	import frappe
 	from frappe.query_builder.functions import Max
+	from frappe.utils import getdate
 
 	accounts = frappe.get_all(
 		"Bank Account", filters={"company": invoice.company, "is_company_account": 1}, pluck="name"
@@ -299,8 +300,6 @@ def bank_values(invoice: InvoiceValues) -> BankValues:
 		order_by="posting_date asc",
 		limit=PAYMENT_LIMIT,
 	)
-	from frappe.utils import getdate
-
 	return BankValues(getdate(newest) if newest else None, (*rows, *entries))
 
 
