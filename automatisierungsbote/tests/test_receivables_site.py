@@ -660,6 +660,8 @@ class NearMissTest(ReceivablesTestCase):
 				"is_return": 1,
 				"posting_date": today(),
 				"due_date": today(),
+				"currency": "EUR",
+				"conversion_rate": 1,
 				"selling_price_list": PRICE_LIST,
 				"items": [{"item_code": ITEM, "qty": -1, "rate": 5.55, "income_account": account("Sales")}],
 			}
