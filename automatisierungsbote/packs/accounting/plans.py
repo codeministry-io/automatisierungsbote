@@ -41,6 +41,7 @@ from automatisierungsbote.packs.accounting.results import (
 	Result,
 	Role,
 	Side,
+	Status,
 	certain,
 	not_certain,
 	reason,
@@ -331,6 +332,21 @@ def build_preview(
 		failed = not_certain(*result.reasons, reason(Code.SETTING_INVALID, setting="remark"))
 		return preview | {"status": failed.status.value, "reasons": _reasons(failed)}
 	return preview | {"voucher": voucher}
+
+
+def needs_bankbote(preview: Mapping[str, object]) -> dict[str, object]:
+	"""The preview of a row of a company without Bankbote's bank-side settings: not certain, with the reason and
+	without a voucher, unless the action does not apply to the row at all."""
+	if preview.get("status") == Status.NOT_APPLICABLE.value:
+		return dict(preview)
+	failed = not_certain(reason(Code.BANKBOTE_MISSING))
+	reasons = preview.get("reasons")
+	return {
+		**preview,
+		"status": failed.status.value,
+		"reasons": [*(reasons if isinstance(reasons, list) else []), *_reasons(failed)],
+		"voucher": None,
+	}
 
 
 def remark_template(parameters: Mapping[str, object]) -> object:

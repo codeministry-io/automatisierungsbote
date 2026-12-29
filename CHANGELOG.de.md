@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 f5a3214eb2e2b38b28f5b600a253723a83308690614826808bd0a59a34a3428a -->
+<!-- translated from CHANGELOG.md sha256 0dcc4764a27233465b97ea5ce7b5d8242da7c1d31c133f60e8b72cf7bf1e1d8c -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
   - Von mehreren E-Rechnungen in einem PDF wird die erste genommen, die ohne Befunde oder nur mit Befunden zu Einzelheiten liest (Daten, Länder, ein reduziertes Profil, viele Positionen). Eine eingebettete Datei wird nur mit Flate, RunLength, ASCIIHex, ASCII85 oder einem Identitäts-Crypt-Filter dekodiert, oder mit LZW, wenn die Datei ihre Größe angibt; jeder andere Filter und LZW ohne angegebene Größe ist `unreadable_pdf`. Bisher dekodierte die PDF-Bibliothek auch LZW ohne angegebene Größe und die Bildfilter (DCT, JPX, CCITTFax, JBIG2); jetzt läuft kein Dekodierer, der ein Programm starten oder eine Datei schreiben könnte.
   - Ein Fehler des Lesers, den er nicht vorhersieht, zeigt sich als Grund `internal_error`.
 - Die erfundenen Bankkonten der Tests des Pakets Belege tragen die Bankleitzahl 12345678, wie jedes andere Testkonto.
+- Das Paket Buchhaltung braucht Bankbote und hat keine eigenen bankseitigen Einstellungen und keinen eigenen Belegaufbau mehr ([Paket Buchhaltung](docs/de/accounting.md#einstellungen)). Geldtransitkonto, Gebührenkonto, Zeitfenster für Umbuchungen und die Muster der Rechnungsnummern werden über `bankbote.interface.bank_settings` aus den Abgleich-Einstellungen von Bankbote gelesen; ihre Felder und der Editor Aus meinen Rechnungen ableiten sind aus den Einstellungen für Bankbuchungen entfernt, deren Formular sagt, wo sie stehen. Ein Muster dort wird nur in der sicheren Teilmenge des Regelmodells genommen. Jeden Beleg des Pakets bucht, gleicht ab und liest zurück `bankbote.interface.book_voucher`, der Belegaufbau der Abgleich-Werkbank von Bankbote, so dass eine Regel und ein Mensch, der dieselbe Zeile von Hand bucht, denselben Beleg machen; die Prüfungen von Bankbote für eine Buchung von Hand (ein Steuerkonto einer Steuervorlage, eine zurückgestellte Zeile, ein geschlossener Zeitraum, eine Parteizeile auf einem anderen als einem Forderungs- oder Verbindlichkeitenkonto) gelten nun auch für Regeln. Ohne Bankbote oder ohne aktivierte Abgleich-Einstellungen des Unternehmens ist keine Entscheidung des Pakets sicher (`bankbote_missing`) und nichts wird gebucht; der Kern und die anderen Pakete arbeiten ohne Bankbote. Ein Patch übernimmt einmalig die Werte, die eine Site in den entfernten Feldern hatte, in die leeren Felder der Abgleich-Einstellungen des Unternehmens.
 
 ## [0.11.4] - 2026-12-28
 

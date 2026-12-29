@@ -432,16 +432,23 @@ def settings() -> None:
 
 	person = employee()
 	giro = f"Geschäftskonto - {BANK}"
+	if "bankbote" in frappe.get_installed_apps() and not frappe.db.exists("Reconciliation Settings", COMPANY):
+		frappe.get_doc(
+			{
+				"doctype": "Reconciliation Settings",
+				"company": COMPANY,
+				"transit_account": number("1360"),
+				"fee_account": number("4970"),
+				"transfer_window_days": 5,
+				"sales_invoice_pattern": r"ACC-SINV-\d{4}-\d{5}",
+				"purchase_invoice_pattern": r"RE-\d{4}-\d{4}",
+			}
+		).insert(ignore_permissions=True)
 	values = {
 		"doctype": "Bank Posting Settings",
 		"company": COMPANY,
 		"start_date": START,
-		"transit_account": number("1360"),
-		"transfer_window_days": 5,
 		"max_automatic_amount": 2500,
-		"sales_invoice_pattern": r"ACC-SINV-\d{4}-\d{5}",
-		"purchase_invoice_pattern": r"RE-\d{4}-\d{4}",
-		"fee_expense_account": number("4970"),
 		"interest_income_account": number("2650"),
 		"own_banks": json.dumps(
 			{

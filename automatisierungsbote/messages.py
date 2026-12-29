@@ -237,6 +237,7 @@ SECOND_MODEL_SAME = "The second model must be another Flow Model than the first.
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+STARTER_BANKBOTE_SETTING = "{0} in Bankbote's Reconciliation Settings"
 STARTER_NOT_OFFERED = (
 	"{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see "
 	"what each needs."

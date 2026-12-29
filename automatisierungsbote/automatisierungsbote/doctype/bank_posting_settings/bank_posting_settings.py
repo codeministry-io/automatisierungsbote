@@ -32,14 +32,15 @@ from automatisierungsbote import rules as rules_module
 from automatisierungsbote.core.lifecycle import MANAGER, Mode, RuleState
 from automatisierungsbote.core.rules import next_version, rule_hash
 from automatisierungsbote.guard import writing
-from automatisierungsbote.packs.accounting import editors, number_patterns, pickers, reading, site, starter
+from automatisierungsbote.packs.accounting import editors, pickers, reading, site, starter
 from automatisierungsbote.packs.accounting import settings as pack_settings
 from automatisierungsbote.packs.accounting.actions import PARAMETERS
 from automatisierungsbote.packs.accounting.actions.tax_payment import WAGE_TAX_ROLE
 from automatisierungsbote.packs.accounting.normalise import normalise_iban
+from automatisierungsbote.packs.accounting.settings import DEFAULT_WINDOW_DAYS
 from automatisierungsbote.records.values import MODES, STATES, StoredValueError, from_stored
 
-ACCOUNT_FIELDS = ("transit_account", "fee_expense_account", "interest_income_account")
+ACCOUNT_FIELDS = ("interest_income_account",)
 SETTINGS = "Bank Posting Settings"
 RULE = "Automation Rule"
 
@@ -274,15 +275,6 @@ def _service_account(company: str, name: object) -> str:
 	return name
 
 
-def _window(value: object) -> int:
-	"""The transfer window as the form holds it, or the default when it holds none that the settings take."""
-	try:
-		window = int(value)  # type: ignore[arg-type]
-	except TypeError, ValueError:
-		return pack_settings.DEFAULT_WINDOW_DAYS
-	return window if window >= 0 else pack_settings.DEFAULT_WINDOW_DAYS
-
-
 def _list(value: object) -> object:
 	return frappe.parse_json(value) if isinstance(value, str) else value
 
@@ -337,13 +329,14 @@ def _service_rows(company: str, account: str) -> list:
 	return [reading.bank_row(row, service_account=account) for row in rows]
 
 
-def _paired_ibans(company: str, account: str, window_value: object) -> list[tuple[str, int]]:
+def _paired_ibans(company: str, account: str) -> list[tuple[str, int]]:
 	services = [
 		row for row in _service_rows(company, account) if row.source_bank_reference and row.booking_date
 	]
 	if not services:
 		return []
-	window = _window(window_value)
+	settings = site.load_settings(company)
+	window = settings.window_days if settings and settings.window_days is not None else DEFAULT_WINDOW_DAYS
 	others = [
 		name
 		for name in frappe.get_all(
@@ -381,14 +374,13 @@ def service_iban_choices(
 	company: str,
 	service_bank_account: str | None,
 	service_counterparty_ibans: str | None = None,
-	transfer_window_days: str | int | None = None,
 ) -> dict:
 	"""The counterparty IBANs of the rows of the company's other Bank Accounts that carry the bank reference of a row
-	of the payment service, within the transfer window, each with the number of such rows, and the IBANs of the
-	field, each in full."""
+	of the payment service, within the transfer window of Bankbote's settings (five days without them), each with the
+	number of such rows, and the IBANs of the field, each in full."""
 	_require_settings_of(company)
 	account = _service_account(company, service_bank_account)
-	found = _paired_ibans(company, account, transfer_window_days)
+	found = _paired_ibans(company, account)
 	return {"ibans": pickers.iban_choices(found, service_counterparty_ibans)}
 
 
@@ -398,13 +390,12 @@ def apply_service_ibans(
 	service_bank_account: str | None,
 	service_counterparty_ibans: str | None,
 	ibans: str | list,
-	transfer_window_days: str | int | None = None,
 ) -> dict:
 	"""The field IBANs of the Payment Service from the IBANs chosen: the IBANs the picker offers again that are
 	among them, in full. An IBAN of nothing offered names nothing."""
 	_require_settings_of(company)
 	account = _service_account(company, service_bank_account)
-	found = _paired_ibans(company, account, transfer_window_days)
+	found = _paired_ibans(company, account)
 	offered = [*(iban for iban, _rows in found), *pickers.field_ibans(service_counterparty_ibans)]
 	chosen = pickers.chosen_ibans(_list(ibans), offered)
 	return {"value": pickers.ibans_value(service_counterparty_ibans, chosen)}
@@ -609,38 +600,6 @@ def _starter_doc(rule, company: str, version: int | None = None):
 	)
 
 
-INVOICE_NUMBERS = {"sales": ("Sales Invoice", "name"), "purchase": ("Purchase Invoice", "bill_no")}
-"""Where the numbers of each kind of invoice stand: the name of a sales invoice, and the supplier's number of a
-purchase invoice."""
-DERIVE_LIMIT = 2000
-
-
-@frappe.whitelist()
-def derive_invoice_pattern(company: str, kind: str) -> dict:
-	"""Derive from My Invoices: a pattern proposed from the numbers of the company's submitted invoices of a kind, the
-	latest first and at most DERIVE_LIMIT, with how many of them it matches and an example of each shape it takes.
-	Nothing is saved; the person takes the pattern into the field or leaves it."""
-	_require_settings_of(company)
-	if kind not in INVOICE_NUMBERS:
-		frappe.throw(_(messages.INVOICE_KIND_UNKNOWN).format(frappe.bold(str(kind))))
-	doctype, field = INVOICE_NUMBERS[kind]
-	numbers = frappe.get_all(
-		doctype,
-		filters={"company": company, "docstatus": 1},
-		pluck=field,
-		order_by="posting_date desc, creation desc",
-		limit=DERIVE_LIMIT,
-	)
-	derived = number_patterns.derive_pattern(numbers)
-	return {
-		"pattern": derived.pattern,
-		"matched": derived.matched,
-		"total": derived.total,
-		"share": derived.share,
-		"examples": list(derived.examples),
-	}
-
-
 @frappe.whitelist(methods=["POST"])
 def load_starter_rules(company: str, optional: str | dict | None = None) -> dict:
 	"""Loads the starter rules the settings of the company allow as drafts in the mode Shadow, with their titles and
@@ -741,6 +700,18 @@ def create_starter_version(company: str, key: str) -> str:
 	return draft.name
 
 
+BANKBOTE_SETTINGS = {
+	"transit_account": "Transit Account",
+	"fee_expense_account": "Fee Expense Account",
+	"sales_invoice_pattern": "Pattern of Sales Invoice Numbers",
+	"purchase_invoice_pattern": "Pattern of Purchase Invoice Numbers",
+}
+"""The settings a starter rule may lack that are Bankbote's, by the name the pack gives them."""
+
+
 def _setting(meta, field: str, role: str | None) -> str:
-	label = _(meta.get_label(field))
+	if field in BANKBOTE_SETTINGS:
+		label = _(messages.STARTER_BANKBOTE_SETTING).format(_(BANKBOTE_SETTINGS[field]))
+	else:
+		label = _(meta.get_label(field))
 	return _(messages.STARTER_ROLE).format(label, role) if role else label

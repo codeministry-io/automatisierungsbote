@@ -1,6 +1,11 @@
 """The accounting pack on an ERPNext site: the facts of a Bank Transaction, the context a preview is built from, and
 the vouchers the actions create and cancel.
 
+The pack needs Bankbote: its bank-side settings come from `bankbote.interface.bank_settings` and every voucher is
+built, posted, reconciled and read back by `bankbote.interface.book_voucher`, both looked up at call time and only
+when Bankbote is installed. Without Bankbote, or without enabled Reconciliation Settings of the company, no decision
+of the pack is certain (`plans.needs_bankbote`) and `execute` refuses.
+
 Frappe is imported inside the functions, so that the pack can be imported without it. Everything runs as the session
 user; the engine sets the acting user, and this module never switches users. `execute` and `undo` refuse a user
 without the engine's role, and ERPNext's own permissions decide the rest: a user needs Accounts User for the
@@ -8,7 +13,6 @@ vouchers and the reconciliation.
 
 The tests of this module run on a bench (`tests/test_accounting_site.py`)."""
 
-import json
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, timedelta
@@ -23,6 +27,7 @@ from automatisierungsbote.packs.accounting import (
 	suggestions,
 	tax_accounts,
 	views,
+	vouchers,
 )
 from automatisierungsbote.packs.accounting.actions import BUILDERS, PARAMETERS, candidate_choice
 from automatisierungsbote.packs.accounting.actions.history_proposal import HISTORY_PROPOSAL
@@ -47,6 +52,7 @@ from automatisierungsbote.packs.accounting.plans import (
 	Context,
 	SiteInvoice,
 	SiteState,
+	needs_bankbote,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
 from automatisierungsbote.packs.accounting.settings import (
@@ -63,6 +69,9 @@ RULE = "Automation Rule"
 CHUNK = 500
 """How many vouchers one query of the general ledger names."""
 SETTINGS_DOCTYPE = "Bank Posting Settings"
+BANKBOTE = "bankbote"
+BANK_SETTINGS = "bankbote.interface.bank_settings"
+BOOK_VOUCHER = "bankbote.interface.book_voucher"
 BANK_TRANSACTION = "Bank Transaction"
 # A field that an app may add to Bank Transaction to reserve a voucher for the row.
 RESERVATION_FIELD = "reserved_voucher"
@@ -118,13 +127,32 @@ def transaction_values(name: str) -> dict[str, object]:
 	return dict(values)
 
 
+def bankbote(function: str):
+	"""A function of Bankbote's interface, looked up now, or None when Bankbote is not installed."""
+	import frappe
+
+	if BANKBOTE not in frappe.get_installed_apps():
+		return None
+	return frappe.get_attr(function)
+
+
+def bank_settings(company: str) -> dict | None:
+	"""The bank-side settings of the company as Bankbote answers them, or None without Bankbote."""
+	found = bankbote(BANK_SETTINGS)
+	return found(company) if found else None
+
+
 def load_settings(company: object) -> BankPostingSettings | None:
 	import frappe
 
 	if not isinstance(company, str) or not frappe.db.exists(SETTINGS_DOCTYPE, company):
 		return None
 	document = frappe.get_doc(SETTINGS_DOCTYPE, company)
-	return read_settings(document.as_dict(), [row.as_dict() for row in document.stopped_counterparties])
+	return read_settings(
+		document.as_dict(),
+		[row.as_dict() for row in document.stopped_counterparties],
+		bank_settings(company),
+	)
 
 
 def own_accounts(company: str) -> tuple:
@@ -826,6 +854,8 @@ class Builder:
 			parameters = choice_classes.with_kind(candidate_choice.with_choice(facts, parameters), facts)
 		context = load_context(name, self.action, parameters)
 		preview = BUILDERS[self.action](context, parameters)
+		if not context.settings.bank_settings_found:
+			return needs_bankbote(preview)
 		if self.action == candidate_choice.CANDIDATE_CHOICE:
 			return candidate_choice.with_other_parties(preview, iban_parties(context.row.counterparty_iban))
 		if self.action == PARTY_PAYMENT:
@@ -833,13 +863,6 @@ class Builder:
 		if self.action != INVOICE_PAYMENT:
 			return preview
 		return with_counterparty_parties(preview, iban_parties(context.row.counterparty_iban))
-
-
-def _float(value: object) -> float:
-	"""The amount as Frappe takes it; the voucher is read back and compared with the preview exactly."""
-	if not isinstance(value, Decimal):
-		raise Refused("an amount of the preview is not exact")
-	return float(value)
 
 
 def _verify_preview(preview: Mapping[str, object]) -> Mapping[str, object]:
@@ -919,93 +942,6 @@ def _exact(value: object) -> Decimal:
 	return reading.site_amount(value) or Decimal(0)
 
 
-def _execute_journal(voucher: Mapping[str, object]):
-	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import (
-		create_bank_entry_and_reconcile,
-	)
-
-	entries = [
-		{
-			key: value
-			for key, value in {
-				"account": line["account"],
-				"debit": _float(line["debit"]),
-				"credit": _float(line["credit"]),
-				"party_type": line["party_type"],
-				"party": line["party"],
-				"bank_account": line["bank_account"],
-			}.items()
-			if value is not None
-		}
-		for line in voucher["lines"]
-	]
-	created = create_bank_entry_and_reconcile(
-		bank_transaction_name=voucher["bank_transaction"],
-		cheque_date=voucher["cheque_date"],
-		posting_date=voucher["posting_date"],
-		cheque_no=voucher["cheque_no"],
-		entries=entries,
-		user_remark=voucher["user_remark"],
-		voucher_type=voucher["voucher_type"],
-	)
-	entry = created["journal_entry"]
-	posted = sorted(
-		(
-			row.account,
-			_exact(row.debit_in_account_currency),
-			_exact(row.credit_in_account_currency),
-			row.party or "",
-		)
-		for row in entry.accounts
-	)
-	shown = sorted(
-		(line["account"], line["debit"], line["credit"], line["party"] or "") for line in voucher["lines"]
-	)
-	if posted != shown or str(entry.posting_date) != voucher["posting_date"].isoformat():
-		raise Refused("the Journal Entry is not the voucher of the preview")
-	return entry
-
-
-def _execute_payment(voucher: Mapping[str, object]) -> str:
-	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
-	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-
-	paid = _float(voucher["paid_amount"])
-	entry = get_payment_entry(
-		voucher["invoice_doctype"],
-		voucher["invoice"],
-		party_amount=paid,
-		bank_account=voucher["bank_ledger_account"],
-		bank_amount=paid,
-		reference_date=voucher["reference_date"],
-	)
-	entry.posting_date = voucher["posting_date"]
-	entry.reference_no = voucher["reference_no"]
-	entry.reference_date = voucher["reference_date"]
-	entry.bank_account = voucher["bank_account"]
-	entry.custom_remarks = 1
-	entry.remarks = voucher["remarks"]
-	references = [row for row in entry.references if row.reference_name == voucher["invoice"]]
-	if len(references) != 1 or len(entry.references) != 1 or entry.get("deductions"):
-		raise Refused("the Payment Entry is not the voucher of the preview")
-	# ERPNext allocates the whole paid amount to the invoice, more than is outstanding on an overpayment.
-	references[0].allocated_amount = _float(voucher["allocated_amount"])
-	entry.insert()
-	entry.submit()
-	if (
-		_exact(entry.paid_amount) != voucher["paid_amount"]
-		or _exact(entry.references[0].allocated_amount) != voucher["allocated_amount"]
-		or str(entry.posting_date) != voucher["posting_date"].isoformat()
-	):
-		raise Refused("the Payment Entry is not the voucher of the preview")
-	reconcile_vouchers(
-		voucher["bank_transaction"],
-		json.dumps([{"payment_doctype": PAYMENT_ENTRY, "payment_name": entry.name, "amount": paid}]),
-		is_new_voucher=True,
-	)
-	return entry.name
-
-
 def _verify_parties(preview: Mapping[str, object]) -> None:
 	"""The check `bank.party_of_master_data` once more with the master data as they are now: the parties whose Bank
 	Accounts carry the row's IBAN or account number must still be those the preview was built for."""
@@ -1036,15 +972,11 @@ def _verify_history_party(voucher: Mapping[str, object]) -> None:
 		raise Refused("the master data name another party for the counterparty than the earlier bookings")
 
 
-def _execute_party_payment(voucher: Mapping[str, object]) -> str:
-	"""A Payment Entry between the bank account and the party, allocated as the preview says; read back and refused
-	unless it is exactly the voucher of the preview, then reconciled with its row."""
+def _verify_currency(voucher: Mapping[str, object]) -> None:
+	"""The party's account and the bank's ledger account of a payment are in the currency of the row."""
 	import frappe
-	from erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool import reconcile_vouchers
 	from erpnext.accounts.party import get_party_account
 
-	paid = _float(voucher["paid_amount"])
-	receive = voucher["payment_type"] == "Receive"
 	party_account = get_party_account(voucher["party_type"], voucher["party"], voucher["company"])
 	currencies = {
 		frappe.get_cached_value("Account", account, "account_currency")
@@ -1052,71 +984,28 @@ def _execute_party_payment(voucher: Mapping[str, object]) -> str:
 	}
 	if currencies != {voucher["currency"]}:
 		raise Refused("the party account and the bank account are not in the currency of the row")
-	entry = frappe.new_doc(PAYMENT_ENTRY)
-	entry.update(
-		{
-			"payment_type": voucher["payment_type"],
-			"company": voucher["company"],
-			"posting_date": voucher["posting_date"],
-			"party_type": voucher["party_type"],
-			"party": voucher["party"],
-			"paid_from": party_account if receive else voucher["bank_ledger_account"],
-			"paid_to": voucher["bank_ledger_account"] if receive else party_account,
-			"paid_from_account_currency": voucher["currency"],
-			"paid_to_account_currency": voucher["currency"],
-			"paid_amount": paid,
-			"received_amount": paid,
-			"source_exchange_rate": 1,
-			"target_exchange_rate": 1,
-			"reference_no": voucher["reference_no"],
-			"reference_date": voucher["reference_date"],
-			"bank_account": voucher["bank_account"],
-			"custom_remarks": 1,
-			"remarks": voucher["remarks"],
-		}
-	)
-	for item in voucher["references"]:
-		entry.append(
-			"references",
-			{
-				"reference_doctype": item["invoice_doctype"],
-				"reference_name": item["invoice"],
-				"allocated_amount": _float(item["allocated_amount"]),
-			},
-		)
-	entry.insert()
-	entry.submit()
-	posted = sorted(
-		(row.reference_doctype, row.reference_name, _exact(row.allocated_amount))
-		for row in entry.references
-		if row.allocated_amount
-	)
-	shown = sorted(
-		(item["invoice_doctype"], item["invoice"], item["allocated_amount"]) for item in voucher["references"]
-	)
-	if (
-		_exact(entry.paid_amount) != voucher["paid_amount"]
-		or _exact(entry.received_amount) != voucher["paid_amount"]
-		or (entry.party_type, entry.party) != (voucher["party_type"], voucher["party"])
-		or posted != shown
-		or _exact(entry.unallocated_amount) != voucher["unallocated_amount"]
-		or entry.get("deductions")
-		or str(entry.posting_date) != voucher["posting_date"].isoformat()
-	):
-		raise Refused("the Payment Entry is not the voucher of the preview")
-	reconcile_vouchers(
-		voucher["bank_transaction"],
-		json.dumps([{"payment_doctype": PAYMENT_ENTRY, "payment_name": entry.name, "amount": paid}]),
-		is_new_voucher=True,
-	)
-	return entry.name
+
+
+def _book(voucher: Mapping[str, object]) -> str:
+	"""The voucher posted and reconciled by Bankbote, which refuses unless it posted exactly the spec."""
+	book = bankbote(BOOK_VOUCHER)
+	if book is None:
+		raise Refused("the accounting pack needs Bankbote to post a voucher")
+	answer = book(vouchers.spec_of(voucher))
+	if not isinstance(answer, dict) or answer.get("ok") is not True:
+		message = answer.get("message") if isinstance(answer, dict) else None
+		raise Refused(f"Bankbote refused the voucher: {message}")
+	found = answer["voucher"]
+	if found.get("doctype") != voucher["doctype"]:
+		raise Refused("Bankbote posted another kind of voucher than the preview")
+	return found["name"]
 
 
 def execute(preview: Mapping[str, object]) -> dict[str, object]:
-	"""Creates and submits the voucher of a preview and reconciles it with its Bank Transaction. The preview must
-	pass the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), its tax lines and those of the posted
-	Journal Entry must pass `bank.no_tax_line` with the account types and settings of the site, and the row must
-	still be submitted and unallocated. Returns the reference of the voucher."""
+	"""Has Bankbote post the voucher of a preview and reconcile it with its Bank Transaction. The preview must pass
+	the checks that say the voucher is right (`REQUIRED_TO_EXECUTE`), its tax lines and those of the posted Journal
+	Entry must pass `bank.no_tax_line` with the account types and settings of the site, and the row must still be
+	submitted and unallocated. Returns the reference of the voucher."""
 	import frappe
 
 	_require_engine_role()
@@ -1130,23 +1019,21 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 		_verify_history_party(voucher)
 	elif "references" in voucher:
 		_verify_parties(preview)
+	if "references" in voucher:
+		_verify_currency(voucher)
+	elif voucher["doctype"] == PAYMENT_ENTRY:
+		_verify_payer(voucher)
+	name = _book(voucher)
 	if voucher["doctype"] == JOURNAL_ENTRY:
-		entry = _execute_journal(voucher)
 		posted = [
 			{
 				"account": row.account,
 				"debit": _exact(row.debit_in_account_currency),
 				"credit": _exact(row.credit_in_account_currency),
 			}
-			for row in entry.accounts
+			for row in frappe.get_doc(JOURNAL_ENTRY, name).accounts
 		]
 		_verify_tax_lines(preview, posted)
-		name = entry.name
-	elif "references" in voucher:
-		name = _execute_party_payment(voucher)
-	else:
-		_verify_payer(voucher)
-		name = _execute_payment(voucher)
 	status, unallocated = frappe.db.get_value(
 		BANK_TRANSACTION, voucher["bank_transaction"], ["status", "unallocated_amount"]
 	)

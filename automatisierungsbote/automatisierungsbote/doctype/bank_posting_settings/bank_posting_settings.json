@@ -8,14 +8,8 @@
   "company",
   "start_date",
   "column_break_general",
-  "transit_account",
-  "transfer_window_days",
   "max_automatic_amount",
-  "invoices_section",
-  "sales_invoice_pattern",
-  "purchase_invoice_pattern",
   "charges_section",
-  "fee_expense_account",
   "interest_income_account",
   "own_banks",
   "service_section",
@@ -49,54 +43,15 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "transit_account",
-   "fieldtype": "Link",
-   "label": "Transit Account",
-   "options": "Account",
-   "description": "The ledger account of money in transit between own accounts; not a Bank or Cash account."
-  },
-  {
-   "fieldname": "transfer_window_days",
-   "fieldtype": "Int",
-   "label": "Window for Transfers in Days",
-   "default": "5",
-   "description": "How many days the two legs of a transfer may be apart."
-  },
-  {
    "fieldname": "max_automatic_amount",
    "fieldtype": "Currency",
    "label": "Maximum Amount for Automatic Execution",
    "description": "A row above this amount is never posted automatically."
   },
   {
-   "fieldname": "invoices_section",
-   "fieldtype": "Section Break",
-   "label": "Advanced: Patterns of Invoice Numbers",
-   "collapsible": 1,
-   "description": "Rarely needed. A payment from a customer or supplier whose IBAN is on one of their Bank Accounts is matched to them without a pattern. A pattern only helps to find invoice numbers in the text of rows from payers the books do not know. Derive from My Invoices proposes one from the numbers you already have."
-  },
-  {
-   "fieldname": "sales_invoice_pattern",
-   "fieldtype": "Data",
-   "label": "Pattern of Sales Invoice Numbers",
-   "description": "A pattern of the numbers of your own sales invoices, such as ACC-SINV-\\d{4}-\\d{5}, where \\d stands for a digit and {4} for four of them; empty, an invoice is found by its whole number."
-  },
-  {
-   "fieldname": "purchase_invoice_pattern",
-   "fieldtype": "Data",
-   "label": "Pattern of Purchase Invoice Numbers",
-   "description": "A pattern of the numbers your suppliers give their invoices, such as RE-?\\d+, where \\d+ stands for one or more digits and ? makes the hyphen optional; empty, an invoice is found by its whole number."
-  },
-  {
    "fieldname": "charges_section",
    "fieldtype": "Section Break",
    "label": "Fees and Interest"
-  },
-  {
-   "fieldname": "fee_expense_account",
-   "fieldtype": "Link",
-   "label": "Fee Expense Account",
-   "options": "Account"
   },
   {
    "fieldname": "interest_income_account",
@@ -160,7 +115,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 09:00:00.000000",
+ "modified": "2026-12-29 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Bank Posting Settings",

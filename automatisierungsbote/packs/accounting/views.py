@@ -43,6 +43,9 @@ PHRASES: Mapping[Code, str] = {
 	Code.FIELD_UNKNOWN: "Not known: {field}.",
 	Code.FIELD_INVALID: "Cannot be read: {field}.",
 	Code.SETTING_INVALID: "A setting is missing or not valid: {setting}.",
+	Code.BANKBOTE_MISSING: "The accounting pack needs Bankbote with enabled Reconciliation Settings of the company: "
+	"they hold the transit account, the fee account, the transfer window and the patterns of invoice numbers, and "
+	"Bankbote posts every voucher.",
 	Code.AMOUNT_KNOWN: "The amount is {amount}.",
 	Code.AMOUNT_CONFLICT: "The amount {amount} does not fit the deposit and withdrawal of the row.",
 	Code.AMOUNT_ZERO: "The amount of the row is zero.",
