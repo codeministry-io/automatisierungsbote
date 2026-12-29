@@ -401,6 +401,13 @@ frappe.ui.form.on("Automation Company Settings", {
 					freeze: true,
 				}).then(({ message }) => frappe.msgprint(message.message));
 			});
+			frm.add_custom_button(__("Load Reminder Rules"), () => {
+				frappe.call({
+					method: "automatisierungsbote.receivables_rules.load_starter_rules",
+					args: { company: frm.doc.company },
+					freeze: true,
+				}).then(({ message }) => frappe.msgprint(message.message));
+			});
 			frm.add_custom_button(__("Try the Model Provider Again"), () => {
 				frappe.call({
 					method: "automatisierungsbote.engine.retry_model_provider",

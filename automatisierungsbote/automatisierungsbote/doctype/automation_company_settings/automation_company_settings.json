@@ -13,6 +13,8 @@
   "column_break_execution",
   "automatic_allowed",
   "acting_user",
+  "receivables_section",
+  "receivables_enabled",
   "model_section",
   "model_steps_allowed",
   "model",
@@ -64,6 +66,18 @@
    "options": "User"
   },
   {
+   "fieldname": "receivables_section",
+   "fieldtype": "Section Break",
+   "label": "Receivables"
+  },
+  {
+   "default": "0",
+   "description": "Whether overdue Sales Invoices of the company are cases of the receivables pack: its rules send payment reminders and dunning letters. While it is off, the pack does nothing for the company.",
+   "fieldname": "receivables_enabled",
+   "fieldtype": "Check",
+   "label": "Remind of Overdue Invoices"
+  },
+  {
    "fieldname": "model_section",
    "fieldtype": "Section Break",
    "label": "Model Steps"
@@ -99,7 +113,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 18:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Company Settings",
