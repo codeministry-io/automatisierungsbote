@@ -1909,3 +1909,4 @@ the outstanding amount of the invoice with its currency,der offene Betrag der Re
 {days} days after sending,{days} Tage nach dem Versand
 Receivables,Forderungen,Automation Company Settings
 Remind of Overdue Invoices,An überfällige Rechnungen erinnern,Automation Company Settings
+When a {doctype} becomes due as time passes,Wenn ein Dokument vom Typ {doctype} mit der Zeit fällig wird
