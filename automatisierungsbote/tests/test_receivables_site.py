@@ -403,6 +403,25 @@ class PersonTest(ReceivablesTestCase):
 		self.assertEqual(frappe.db.get_value("Dunning", dunning, "docstatus"), 2)
 		self.assertEqual(reminders(name), [])
 
+	def test_a_shadow_decision_agrees_once_a_person_sends_the_reminder(self):
+		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
+
+		self.use("Shadow")
+		name = invoice(251.25)
+		self.sweep()
+		decision = latest("Sales Invoice", name)
+		self.assertEqual((decision.mode, decision.executed), ("Shadow", 0))
+		self.assertEqual(reminders(name), [])
+		preview = json.loads(decision.preview)
+		document = frappe.get_doc("Sales Invoice", name)
+		self.assertEqual(site.compare(document, preview).agreement.value, "pending")
+		made = create_dunning(name)
+		made.dunning_type = PLAIN_TYPE
+		made.insert()
+		made.submit()
+		result = site.compare(document, preview)
+		self.assertEqual((result.agreement.value, result.compared_with), ("agreed", ("Dunning", made.name)))
+
 	def test_a_company_that_has_not_switched_the_pack_on_has_no_cases(self):
 		frappe.db.set_value(SETTINGS, COMPANY, "receivables_enabled", 0)
 		self.addCleanup(frappe.db.set_value, SETTINGS, COMPANY, "receivables_enabled", 1)
