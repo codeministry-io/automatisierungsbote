@@ -1,32 +1,37 @@
-"""The action of the receivables pack, without Frappe: the reminder that is sent for an overdue invoice, its
+"""The action of the receivables pack, without Frappe: the reminder that is sent for an overdue case, its
 parameters, its preview, its texts and how a person reads it.
 
-`build(facts, parameters)` returns the preview: the invoice and the level of the reminder, the recipient, the copy, the
-sender, the Dunning Type, whether a copy of the invoice is attached, the payment deadline in days, from when interest
-runs, the subject and the message (the rule's own texts, or the defaults of the level in the language of the invoice),
+`build(facts, parameters)` returns the preview: the invoice, the case rows and the level of the reminder, the
+recipient, the copy, the sender, the Dunning Type, whether a copy of the invoice is attached, the payment deadline in
+days, from when interest runs, the subject and the message (the rule's own texts, or the defaults of the level in the
+language of the invoice), the charges the Dunning is expected to claim, the texts as they read with what is known now,
 and what the checks read. Nothing in it changes from one day to the next while the case stays the same, so a waiting
 proposal is not recorded again every day: the deadline is a number of days, which the site turns into a date when it
-sends, and the bank data are fresh or not.
+sends, the interest is a start and a rate, and the bank data are fresh or not.
 
 The texts take placeholders: `{customer}`, `{invoice}`, `{due_date}`, `{outstanding}`, `{total}`, `{deadline}`,
 `{level}` and `{company}`; `render` fills them, and leaves a placeholder it does not know as it is."""
 
+import json
 from collections.abc import Mapping
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from automatisierungsbote.core.display import (
+	DocumentView,
 	Link,
 	Money,
 	ProposalView,
 	Reference,
 	Row,
 	Sentence,
+	Summary,
 	Term,
 	VoucherView,
 	number_text,
 )
 from automatisierungsbote.core.registry import RULE_COMPANY, LinkFilter, Parameter, ParameterType
+from automatisierungsbote.packs.receivables import charges
 from automatisierungsbote.packs.receivables import facts as keys
 
 SEND_REMINDER = "receivables.send_reminder"
@@ -127,6 +132,12 @@ PARAMETERS = (
 		"A reminder for them is only ever proposed.",
 		document_type="Customer",
 	),
+	Parameter(
+		"max_automatic_days",
+		ParameterType.NUMBER,
+		"Automatic at most so many days overdue",
+		"A case overdue for longer is only proposed. Empty: no limit.",
+	),
 )
 
 GERMAN, ENGLISH = "de", "en"
@@ -186,10 +197,15 @@ last."""
 LAST_LEVEL = 3
 
 NOT_RECALLED = "The e-mail cannot be recalled once it is sent. Undo cancels the Dunning only."
+INTEREST_NOTE = "The interest is worked out on the day of sending, from the day after the start below."
+SENDING_DEADLINE = {GERMAN: "Versanddatum + {days} Tage", ENGLISH: "date of sending + {days} days"}
+PLUS_INTEREST = {GERMAN: "{amount} zzgl. Zinsen", ENGLISH: "{amount} plus interest"}
+"""How the texts of the review queue read where the value is only known when the reminder is sent."""
 TEXTS = (
 	TITLE,
 	SUMMARY,
 	NOT_RECALLED,
+	INTEREST_NOTE,
 	"Send reminder level {level} for {invoice} to {recipient}",
 	"Payment reminder to send",
 	"Customer to remind",
@@ -204,11 +220,19 @@ TEXTS = (
 	"{days} days after sending",
 	"Interest runs from",
 	"the due date",
-	"the day after the first reminder",
+	"the day after {day}",
+	"no interest: this is the first reminder",
 	"Yes",
 	"No",
+	"Subject of the e-mail",
 	"Text of the e-mail",
 	"Dunning Type to use",
+	"Flat sum",
+	"Interest rate per year",
+	"Interest per day, rounded to the cent",
+	"Total without interest",
+	"Invoice {invoice}, due {due_date}",
+	"Invoice {invoice}, reminder {reminder}",
 )
 
 
@@ -245,7 +269,7 @@ def date_text(day: date, language: str) -> str:
 	return day.strftime("%d.%m.%Y") if language == GERMAN else day.isoformat()
 
 
-def _number(value: object, default: int) -> int:
+def _number(value: object, default: int | None) -> int | None:
 	if isinstance(value, bool) or not isinstance(value, int | Decimal):
 		return default
 	number = int(value)
@@ -262,68 +286,173 @@ def _text(value: object) -> str:
 	return value.strip() if isinstance(value, str) else ""
 
 
+def _count(value: object) -> bool:
+	return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _amount(value: object) -> Decimal:
+	return value if isinstance(value, Decimal) and value.is_finite() else Decimal(0)
+
+
 def addresses(value: object) -> list[str]:
 	"""The addresses of a text separated by commas or semicolons."""
 	return [item.strip() for item in _text(value).replace(";", ",").split(",") if item.strip()]
 
 
+def _rows(value: object) -> list[str]:
+	try:
+		rows = json.loads(value) if isinstance(value, str) else None
+	except ValueError:
+		return []
+	return [item for item in rows if isinstance(item, str)] if isinstance(rows, list) else []
+
+
+def expected_charges(facts: Mapping[str, object], dunning_type: str) -> dict[str, object]:
+	"""The charges the Dunning is expected to claim: the flat sum as `charges.flat_sum` decides it, the yearly rate,
+	whether the type claims anything at all, and the last day without interest (None for a first reminder, which
+	carries none)."""
+	kind = keys.read_types(facts.get(keys.DUNNING_TYPES)).get(dunning_type)
+	fee, rate = (kind.fee, kind.rate) if kind else (Decimal(0), Decimal(0))
+	return {
+		"flat_sum": charges.flat_sum(
+			fee,
+			_amount(facts.get(keys.FLAT_SUM_CLAIMED)),
+			_amount(facts.get(keys.FLAT_SUM_PAID)),
+			_amount(facts.get(keys.FLAT_SUM_OTHER_ROWS)),
+		),
+		"rate": rate,
+		"charges_claimed": kind is not None and (fee > 0 or rate > 0),
+		"type_known": kind is not None,
+	}
+
+
 def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
 	"""The preview of the reminder of a case."""
 	level = facts.get(keys.LEVEL)
-	level = (level + 1) if isinstance(level, int) and not isinstance(level, bool) else None
+	level = (level + 1) if _count(level) else None
 	language = language_of(facts.get(keys.LANGUAGE))
 	subject, message = default_texts(language, level or 1)
 	rule = parameters.get("rule")
 	modes = facts.get(keys.MODES)
 	bank_days = _number(parameters.get("bank_days"), DEFAULT_BANK_DAYS)
-	age = facts.get(keys.BANK_AGE)
-	return {
+	payment_days = _number(parameters.get("payment_days"), DEFAULT_PAYMENT_DAYS)
+	most = _number(parameters.get("max_automatic_days"), None)
+	age, overdue = facts.get(keys.BANK_AGE), facts.get(keys.DAYS_OVERDUE)
+	dunning_type = _text(parameters.get("dunning_type")) or facts.get(keys.DEFAULT_TYPE) or ""
+	expected = expected_charges(facts, dunning_type)
+	from_due_date = parameters.get("interest_from_due_date") is True
+	first = facts.get(keys.FIRST_REMINDER_DATE)
+	outstanding = facts.get(keys.OUTSTANDING)
+	preview = {
 		"invoice": facts.get(keys.INVOICE),
+		"rows": _rows(facts.get(keys.ROWS)),
 		"customer": facts.get(keys.CUSTOMER),
+		"customer_name": facts.get(keys.CUSTOMER_NAME) or facts.get(keys.CUSTOMER),
+		"customer_type": facts.get(keys.CUSTOMER_TYPE) or "",
+		"customer_disabled": facts.get(keys.CUSTOMER_DISABLED),
 		"reminder": facts.get(keys.LAST_REMINDER),
 		"level": level,
 		"invoice_state": facts.get(keys.STATE),
-		"outstanding": facts.get(keys.OUTSTANDING),
+		"outstanding": outstanding,
 		"currency": facts.get(keys.CURRENCY),
 		"due_date": facts.get(keys.DUE_DATE),
-		"first_reminder_date": facts.get(keys.FIRST_REMINDER_DATE),
+		"first_reminder_date": first,
 		"later_reminder": facts.get(keys.LATER_REMINDER),
 		"recipient": facts.get(keys.RECIPIENT) or "",
 		"bcc": addresses(parameters.get("bcc")),
 		"sender": _text(parameters.get("email_account")),
-		"dunning_type": _text(parameters.get("dunning_type")) or facts.get(keys.DEFAULT_TYPE) or "",
+		"dunning_type": dunning_type,
 		"attach_invoice": parameters.get("attach_invoice") is True,
-		"payment_days": _number(parameters.get("payment_days"), DEFAULT_PAYMENT_DAYS),
-		"interest_from_due_date": parameters.get("interest_from_due_date") is True,
+		"payment_days": payment_days,
+		"interest_from_due_date": from_due_date,
 		"language": language,
 		"subject": _text(parameters.get("subject")) or subject,
 		"message": _text(parameters.get("message")).replace("\\n", "\n") or message,
 		"company": rule.get("company") if isinstance(rule, Mapping) else None,
 		"bank_data_date": facts.get(keys.BANK_DATE),
 		"bank_days": bank_days,
-		"bank_data_fresh": isinstance(age, int) and not isinstance(age, bool) and age <= bank_days,
+		"bank_data_fresh": _count(age) and age <= bank_days,  # type: ignore[operator]
 		"possible_payments": facts.get(keys.POSSIBLE_PAYMENT_NAMES) or "",
 		"modes_of_payment": modes if isinstance(modes, str) else None,
 		"collected_modes": _names(parameters.get("collected_modes")),
 		"excluded_customers": _names(parameters.get("excluded_customers")),
+		"within_automatic_days": most is None or (_count(overdue) and overdue <= most),  # type: ignore[operator]
+		"flat_sum": expected["flat_sum"],
+		"interest_rate": expected["rate"],
+		"interest_start": None if from_due_date or level == 1 else first,
+		"charges_claimed": expected["charges_claimed"],
 	}
+	preview["subject_shown"], preview["message_shown"] = shown_texts(preview)
+	return preview
+
+
+def _total(preview: Mapping[str, object]) -> Decimal | None:
+	outstanding = preview.get("outstanding")
+	return outstanding + _amount(preview.get("flat_sum")) if isinstance(outstanding, Decimal) else None
+
+
+def shown_texts(preview: Mapping[str, object]) -> tuple[str, str]:
+	"""The subject and the message as they read with what is known before sending: the deadline as so many days
+	after sending, and the total with the interest named where the Dunning carries some."""
+	language = preview.get("language") if preview.get("language") in (GERMAN, ENGLISH) else ENGLISH
+	currency = preview.get("currency") if isinstance(preview.get("currency"), str) else ""
+	outstanding, total, due = preview.get("outstanding"), _total(preview), preview.get("due_date")
+	values: dict[str, object] = {
+		"customer": preview.get("customer_name") or "",
+		"invoice": preview.get("invoice") or "",
+		"level": preview.get("level") or "",
+		"company": preview.get("company") or "",
+		"deadline": SENDING_DEADLINE[language].format(days=preview.get("payment_days")),  # type: ignore[index]
+	}
+	if isinstance(due, date):
+		values["due_date"] = date_text(due, language)  # type: ignore[arg-type]
+	if isinstance(outstanding, Decimal):
+		values["outstanding"] = amount_text(outstanding, currency, language)  # type: ignore[arg-type]
+	if total is not None:
+		amount = amount_text(total, currency, language)  # type: ignore[arg-type]
+		carries = preview.get("interest_rate") and preview.get("interest_start") is not None
+		values["total"] = PLUS_INTEREST[language].format(amount=amount) if carries else amount  # type: ignore[index]
+	subject, message = _text(preview.get("subject")), _text(preview.get("message"))
+	return render(subject, values), render(message, values)
+
+
+def _interest_start(preview: Mapping[str, object]) -> object:
+	if preview.get("interest_from_due_date"):
+		return Term("the due date")
+	start = preview.get("interest_start")
+	if isinstance(start, date):
+		return Sentence("the day after {day}", {"day": start})
+	return Term("no interest: this is the first reminder")
+
+
+def _per_day(preview: Mapping[str, object]) -> Decimal | None:
+	outstanding, rate = preview.get("outstanding"), preview.get("interest_rate")
+	if not isinstance(outstanding, Decimal) or not isinstance(rate, Decimal):
+		return None
+	return (outstanding * rate / 100 / 365).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def _money(amount: object, currency: object) -> object:
+	if not isinstance(amount, Decimal):
+		return ""
+	return Money(amount, currency if isinstance(currency, str) else None)
 
 
 def describe(preview: Mapping[str, object]) -> ProposalView:
-	"""The reminder as a person reads it in the review queue: what is sent to whom, from whom, with what."""
+	"""The reminder as a person reads it in the review queue: what is sent to whom, from whom, with what, and what the
+	customer will be asked for."""
 	invoice = preview.get("invoice") or ""
-	outstanding = preview.get("outstanding")
 	currency = preview.get("currency")
 	rows = [
 		Row("Customer to remind", Reference(preview["customer"], (("Customer", "name"),), titled=True))
 		if preview.get("customer")
 		else Row("Customer to remind", ""),
-		Row(
-			"Outstanding amount",
-			Money(outstanding, currency if isinstance(currency, str) else None)
-			if isinstance(outstanding, Decimal)
-			else "",
-		),
+		Row("Outstanding amount", _money(preview.get("outstanding"), currency)),
+		Row("Flat sum", _money(preview.get("flat_sum"), currency)),
+		Row("Interest runs from", _interest_start(preview)),
+		Row("Interest rate per year", preview.get("interest_rate") or Decimal(0)),
+		Row("Interest per day, rounded to the cent", _money(_per_day(preview), currency)),
+		Row("Total without interest", _money(_total(preview), currency)),
 		Row("Recipient", preview.get("recipient") or ""),
 		Row("Blind copy to", ", ".join(preview.get("bcc") or ())),
 		Row("Sender of the e-mail", preview.get("sender") or Term("Default outgoing account of the site")),
@@ -335,15 +464,8 @@ def describe(preview: Mapping[str, object]) -> ProposalView:
 			"Payment deadline in the letter",
 			Sentence("{days} days after sending", {"days": preview.get("payment_days")}),
 		),
-		Row(
-			"Interest runs from",
-			Term(
-				"the due date"
-				if preview.get("interest_from_due_date")
-				else "the day after the first reminder"
-			),
-		),
-		Row("Text of the e-mail", preview.get("message") or ""),
+		Row("Subject of the e-mail", preview.get("subject_shown") or ""),
+		Row("Text of the e-mail", preview.get("message_shown") or ""),
 	]
 	return ProposalView(
 		Sentence(
@@ -354,7 +476,46 @@ def describe(preview: Mapping[str, object]) -> ProposalView:
 				"recipient": preview.get("recipient") or "",
 			},
 		),
-		VoucherView(Term("Payment reminder to send"), tuple(rows), remark=preview.get("subject") or None),
-		(Sentence(NOT_RECALLED),),
-		why_states=("info",),
+		VoucherView(
+			Term("Payment reminder to send"), tuple(rows), remark=preview.get("subject_shown") or None
+		),
+		(Sentence(NOT_RECALLED), Sentence(INTEREST_NOTE)),
+		why_states=("info", "info"),
+	)
+
+
+def describe_case(facts: Mapping[str, object]) -> DocumentView:
+	"""The case as a person reads it in the form and the list of decisions: the invoice it belongs to, with the due
+	date of its rows or the reminder it follows up, and the facts the rules read."""
+	invoice = facts.get(keys.INVOICE)
+	link = Link("Sales Invoice", invoice) if isinstance(invoice, str) and invoice else ""
+	reminder = facts.get(keys.LAST_REMINDER)
+	headline = (
+		Sentence(
+			"Invoice {invoice}, reminder {reminder}", {"invoice": link, "reminder": Link("Dunning", reminder)}
+		)
+		if isinstance(reminder, str) and reminder
+		else Sentence(
+			"Invoice {invoice}, due {due_date}", {"invoice": link, "due_date": facts.get(keys.DUE_DATE)}
+		)
+	)
+	labels = {fact.key: fact.label for fact in keys.FACTS}
+	shown = (
+		keys.CUSTOMER_NAME,
+		keys.STATE,
+		keys.OUTSTANDING,
+		keys.DAYS_OVERDUE,
+		keys.LEVEL,
+		keys.DAYS_SINCE_REMINDER,
+		keys.RECIPIENT,
+	)
+	return DocumentView(
+		headline,
+		tuple(Row(labels[key], facts[key]) for key in shown if key in facts),
+		tuple(labels[key] for key in shown if key not in facts),
+		Summary(
+			day=facts.get(keys.DUE_DATE),
+			amount=facts.get(keys.OUTSTANDING),
+			party=facts.get(keys.CUSTOMER_NAME),
+		),
 	)

@@ -2,10 +2,12 @@
 each with a reason a person can act on. A check reads the preview (`plans.build`); one whose input is missing fails.
 
 A check that **refuses the reminder** fails also a person's confirmation, because no sound reminder can be sent: the
-invoice is no longer open, a later reminder of it exists already, or there is no address to send to. A check that
-**only bars automation** (`confirmation_only`) turns a certain result into a proposal and says why, and a person who
-confirms the proposal sends it despite it: the bank data are not fresh, an incoming payment nobody assigned could be
-this invoice's, the company collects the invoice itself, or the customer is never reminded automatically.
+invoice is no longer open, a later reminder of it exists already, there is no address to send to, or a first reminder
+would claim charges. A check that **only bars automation** (`confirmation_only`) turns a certain result into a proposal
+and says why, and a person who confirms the proposal sends it despite it: the bank data are not fresh, a credit nobody
+assigned could be this invoice's payment, the company collects the invoice itself, the customer is never reminded
+automatically or is disabled, charges would be claimed from a consumer, or the case is overdue for longer than the rule
+sends on its own.
 
 What can change between the evaluation and the sending, the outstanding amount and the level, the action checks
 again when it sends (`site.execute`). The codes of the reasons are part of the public contract."""
@@ -27,15 +29,23 @@ BANK_FRESH = "receivables.bank_data_fresh"
 NO_PAYMENT = "receivables.no_unassigned_payment"
 NOT_COLLECTED = "receivables.not_collected_by_company"
 NOT_EXCLUDED = "receivables.customer_not_excluded"
+ENABLED = "receivables.customer_enabled"
+FIRST_PLAIN = "receivables.first_reminder_without_charges"
+CONSUMER = "receivables.no_charges_for_consumers"
+RECENT = "receivables.within_automatic_days"
 
 TITLES = {
 	INVOICE_OPEN: "The invoice is submitted, open and no return",
 	LATEST: "No later reminder of the invoice exists",
 	RECIPIENT: "The contact of the invoice has an e-mail address",
-	BANK_FRESH: "The bank data are fresh",
-	NO_PAYMENT: "No unassigned incoming payment could be the invoice's",
+	BANK_FRESH: "The bank data of every account are fresh",
+	NO_PAYMENT: "No unassigned credit could be the invoice's payment",
 	NOT_COLLECTED: "The company does not collect the invoice itself",
 	NOT_EXCLUDED: "The customer may be reminded automatically",
+	ENABLED: "The customer is enabled",
+	FIRST_PLAIN: "A first reminder claims no charges",
+	CONSUMER: "No flat sum or business rate from a consumer",
+	RECENT: "Overdue for no longer than the rule sends on its own",
 }
 """The English titles of the checks, which the user interface translates."""
 
@@ -46,14 +56,22 @@ SENTENCES = {
 	"later_reminder_exists": "A later reminder of the invoice exists already; this one is not followed up.",
 	"recipient_known": "The reminder goes to {detail}.",
 	"recipient_missing": "The invoice names no contact e-mail address. Enter it on the invoice, then evaluate it again.",
-	"bank_data_fresh": "The newest bank row of the company is from {detail}.",
-	"bank_data_stale": "The bank data of the company are older than allowed (newest row: {detail}). Import the bank data before reminders go out automatically.",
-	"no_unassigned_payment": "No incoming payment nobody assigned could be the invoice's.",
-	"unassigned_payment": "An incoming payment nobody assigned could be the invoice's: {detail}. Assign it first, or confirm that it is not.",
+	"bank_data_fresh": "Every bank account of the company has a bank row from {detail} or later.",
+	"bank_data_stale": "The bank data of a bank account of the company are older than allowed (its newest row: {detail}). Import the bank data of every account before reminders go out automatically.",
+	"no_unassigned_payment": "No credit nobody assigned could be the invoice's payment.",
+	"unassigned_payment": "A credit nobody assigned could be the invoice's payment: {detail}. Assign it first, or confirm that it is not.",
 	"not_collected_by_company": "The company does not collect the invoice itself.",
 	"collected_by_company": "The company collects the invoice itself ({detail}), so no reminder goes out automatically.",
 	"customer_not_excluded": "The customer may be reminded automatically.",
 	"customer_excluded": "The customer {detail} is never reminded automatically.",
+	"customer_enabled": "The customer is enabled.",
+	"customer_disabled": "The customer is disabled; a person decides whether the reminder goes out.",
+	"first_reminder_without_charges": "The first reminder claims no flat sum and no interest.",
+	"first_reminder_with_charges": "The Dunning Type {detail} claims a flat sum or interest, which a first reminder may not. Choose a type without charges for the first level.",
+	"no_charges_for_consumers": "No flat sum or business rate is claimed from a consumer.",
+	"charges_for_consumer": "The customer is an individual, and the Dunning Type {detail} claims a flat sum or interest, which apply to businesses only. Confirm only where the customer is no consumer.",
+	"within_automatic_days": "The case is overdue for no longer than the rule sends on its own.",
+	"overdue_too_long": "The case is overdue for longer than the rule sends on its own; a person decides.",
 	"input_missing": "The check cannot judge the case: {detail} is not known.",
 }
 """The sentences of the reasons, English source texts with the detail as `{detail}`."""
@@ -112,8 +130,9 @@ def bank_data_fresh(facts: Mapping[str, object], preview: Mapping[str, object]) 
 
 
 def no_unassigned_payment(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Passes when no incoming payment nobody assigned could be the invoice's: a bank row of the customer, of the
-	outstanding amount or naming the invoice, or a Payment Entry of the customer with an amount not allocated."""
+	"""Passes when no credit nobody assigned could be the invoice's payment: a bank row of the customer, of the
+	outstanding amount or naming the invoice, or a payment, a credit note or a journal entry of the customer whose
+	credit is not allocated to an invoice."""
 	found = preview.get("possible_payments")
 	if not isinstance(found, str):
 		return _missing(NO_PAYMENT, "possible_payments")
@@ -144,15 +163,61 @@ def customer_not_excluded(facts: Mapping[str, object], preview: Mapping[str, obj
 	return _result(NOT_EXCLUDED, ok, "customer_not_excluded", "customer_excluded", "" if ok else customer)
 
 
+def customer_enabled(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes when the customer is not disabled."""
+	disabled = preview.get("customer_disabled")
+	if not isinstance(disabled, bool):
+		return _missing(ENABLED, "customer_disabled")
+	return _result(ENABLED, not disabled, "customer_enabled", "customer_disabled")
+
+
+def first_reminder_without_charges(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes unless a first reminder would use a Dunning Type with a flat sum or an interest rate."""
+	claimed = preview.get("charges_claimed")
+	if not isinstance(claimed, bool):
+		return _missing(FIRST_PLAIN, "charges_claimed")
+	ok = not (claimed and preview.get("level") == 1)
+	return _result(
+		FIRST_PLAIN,
+		ok,
+		"first_reminder_without_charges",
+		"first_reminder_with_charges",
+		preview.get("dunning_type"),
+	)
+
+
+def no_charges_for_consumers(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes unless the customer is an individual and the Dunning Type claims a flat sum or an interest rate: the flat
+	sum and the business rate apply only towards a debtor who is no consumer."""
+	claimed = preview.get("charges_claimed")
+	if not isinstance(claimed, bool):
+		return _missing(CONSUMER, "charges_claimed")
+	ok = not (claimed and preview.get("customer_type") == keys.INDIVIDUAL)
+	return _result(
+		CONSUMER, ok, "no_charges_for_consumers", "charges_for_consumer", preview.get("dunning_type")
+	)
+
+
+def within_automatic_days(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes when the case is overdue for no longer than the rule's limit for sending on its own."""
+	return _result(
+		RECENT, preview.get("within_automatic_days") is True, "within_automatic_days", "overdue_too_long"
+	)
+
+
 type Evaluate = Callable[[Mapping[str, object], Mapping[str, object]], CheckResult]
 CHECKS: tuple[tuple[str, Evaluate, bool], ...] = (
 	(INVOICE_OPEN, invoice_open, False),
 	(LATEST, latest_reminder, False),
 	(RECIPIENT, recipient_known, False),
+	(FIRST_PLAIN, first_reminder_without_charges, False),
 	(BANK_FRESH, bank_data_fresh, True),
 	(NO_PAYMENT, no_unassigned_payment, True),
 	(NOT_COLLECTED, not_collected_by_company, True),
 	(NOT_EXCLUDED, customer_not_excluded, True),
+	(ENABLED, customer_enabled, True),
+	(CONSUMER, no_charges_for_consumers, True),
+	(RECENT, within_automatic_days, True),
 )
 """Every check: its name, its function and whether it only bars automation."""
 

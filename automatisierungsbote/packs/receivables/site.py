@@ -2,15 +2,15 @@
 it sends and takes back, the comparison of its shadow decisions and the hook that sets the charges of the Dunnings it
 makes. Frappe is imported inside the functions only.
 
-The pack works for a company only while its Automation Company Settings switch it on (`switched_on`); otherwise no
-invoice and no reminder of the company is a case.
+The pack works for a company only while its Automation Company Settings switch it on, and only for rows and invoices
+due on or after the day those settings name (`switched_on`).
 
-A reminder is made with ERPNext's own `create_dunning`, which takes the overdue rows of the payment schedule, and
-ERPNext counts its level. The Dunning Type of the rule sets the fee and the rate. Before the Dunning is saved, the
-pack names in the flags of the document (`FLAG`) from which day interest runs and which flat sum it claims
-(`charges`); the hook on the validation of a Dunning (`charge_from_reminder`, hooks.doc_events) applies them after
-ERPNext has worked out its own, and does nothing for any Dunning without that flag, so a Dunning a person makes is
-ERPNext's alone. The flag lives only on the document in memory while the pack saves and submits it.
+A reminder is made with ERPNext's own `create_dunning`, for the case rows only, and ERPNext counts its level per row.
+The Dunning Type of the rule sets the fee and the rate. Before the Dunning is saved, the pack names in the flags of the
+document (`FLAG`) the last day without interest of each row and the flat sum (`charges`); the hook on the validation of
+a Dunning (`charge_from_reminder`, hooks.doc_events) applies them after ERPNext has worked out its own, and does nothing
+for any Dunning without that flag, so a Dunning a person makes is ERPNext's alone. The flag lives only on the document
+in memory while the pack saves and submits it.
 
 The e-mail is queued with the Dunning in its default print format as an attachment and, where the rule asks for it,
 the invoice in its default print format; both are rendered when the queue sends the e-mail. A Communication on the
@@ -24,23 +24,27 @@ from typing import Any
 
 from automatisierungsbote.packs.receivables import charges, comparison, plans
 from automatisierungsbote.packs.receivables.facts import (
+	WHOLE_INVOICE,
 	BankValues,
 	CaseValues,
+	DunningType,
 	InvoiceValues,
 	Reminder,
+	ScheduleRow,
+	case_outstanding,
 	facts,
+	first_reminders,
+	relevant,
 )
 
 INVOICE = "Sales Invoice"
+SCHEDULE = "Payment Schedule"
 DUNNING = "Dunning"
 DUNNING_TYPE = "Dunning Type"
 OVERDUE_PAYMENT = "Overdue Payment"
 SETTINGS = "Automation Company Settings"
-SWITCH = "receivables_enabled"
 UNRESOLVED = "Unresolved"
 FLAG = "automatisierungsbote_receivables"
-DUE_LIMIT = 5000
-"""How many documents of a company the queries of due documents name at most, the longest overdue first."""
 PAYMENT_LIMIT = 10
 """How many possible payments of each kind are named at most."""
 
@@ -57,26 +61,84 @@ def _decimal(value: object) -> Decimal:
 	return Decimal(str(flt(value, 9)))
 
 
-def switched_on(company: object) -> bool:
-	"""Whether the pack works for the company."""
+def switched_on(company: object) -> tuple[bool, date | None]:
+	"""Whether the pack works for the company, and the first due date it reminds (None: no limit)."""
+	import frappe
+	from frappe.utils import getdate
+
+	if not company:
+		return False, None
+	found = frappe.db.get_value(SETTINGS, company, ["receivables_enabled", "receivables_from"], as_dict=True)
+	if not found or not found.receivables_enabled:
+		return False, None
+	return True, getdate(found.receivables_from) if found.receivables_from else None
+
+
+def _in_scope(company: object, due: object) -> bool:
+	from frappe.utils import getdate
+
+	enabled, since = switched_on(company)
+	return enabled and (since is None or getdate(due) >= since)
+
+
+def _invoice_open(name: str) -> tuple[str, bool]:
+	"""The company of an invoice, and whether it is submitted, no return and has an amount outstanding."""
+	import frappe
+	from frappe.utils import flt
+
+	found = frappe.db.get_value(
+		INVOICE, name, ["company", "docstatus", "is_return", "outstanding_amount"], as_dict=True
+	)
+	if not found:
+		return "", False
+	return found.company, found.docstatus == 1 and not found.is_return and flt(found.outstanding_amount) > 0
+
+
+def row_applies(document: Any) -> bool:
+	"""Whether a row of a payment schedule is a case: of a submitted Sales Invoice that is no return and has an amount
+	outstanding, past its due date with an amount outstanding on the row, of a company the pack works for and due on
+	or after the day it starts from."""
+	from frappe.utils import flt, getdate
+
+	if not (
+		getattr(document, "doctype", None) == SCHEDULE
+		and document.get("parenttype") == INVOICE
+		and document.docstatus == 1
+		and flt(document.get("outstanding")) > 0
+		and document.get("due_date")
+		and getdate(document.due_date) < _today()
+	):
+		return False
+	company, open_ = _invoice_open(document.parent)
+	return open_ and _in_scope(company, document.due_date)
+
+
+def company_of_row(document: Any) -> Any:
 	import frappe
 
-	return bool(company) and bool(frappe.db.get_value(SETTINGS, company, SWITCH))
+	return frappe.db.get_value(INVOICE, document.get("parent"), "company")
+
+
+def date_of_row(document: Any) -> Any:
+	import frappe
+
+	return frappe.db.get_value(INVOICE, document.get("parent"), "posting_date")
 
 
 def invoice_applies(document: Any) -> bool:
-	"""Whether a Sales Invoice is a case: submitted, no return, with an amount outstanding, past its due date, of a
-	company the pack works for. The switch is read last, so that an invoice that is not overdue costs no query."""
+	"""Whether a Sales Invoice without a payment schedule is a case: submitted, no return, with an amount outstanding,
+	past its due date, of a company the pack works for and due on or after the day it starts from."""
 	from frappe.utils import flt, getdate
 
-	return (
+	return bool(
 		getattr(document, "doctype", None) == INVOICE
 		and document.docstatus == 1
 		and not document.get("is_return")
+		and not document.get("payment_schedule")
 		and flt(document.get("outstanding_amount")) > 0
-		and bool(document.get("due_date"))
+		and document.get("due_date")
 		and getdate(document.due_date) < _today()
-		and switched_on(document.get("company"))
+		and _in_scope(document.get("company"), document.due_date)
 	)
 
 
@@ -85,23 +147,85 @@ def _invoices_of(document: Any) -> set[str]:
 
 
 def reminder_applies(document: Any) -> bool:
-	"""Whether a Dunning is a case: submitted, unresolved, about one invoice, of a company the pack works for."""
-	return (
+	"""Whether a Dunning is a case: submitted, unresolved, about one invoice that still has an amount outstanding, of a
+	company the pack works for, and for rows due on or after the day it starts from."""
+	if not (
 		getattr(document, "doctype", None) == DUNNING
 		and document.docstatus == 1
 		and document.get("status") == UNRESOLVED
 		and len(_invoices_of(document)) == 1
-		and switched_on(document.get("company"))
+	):
+		return False
+	(invoice,) = _invoices_of(document)
+	_company, open_ = _invoice_open(invoice)
+	due = min(row.due_date for row in document.overdue_payments)
+	return open_ and _in_scope(document.get("company"), due)
+
+
+def _scope_where(query: Any, company: str, due_field: Any) -> Any:
+	"""A query of the pack narrowed to what it reminds in the company: nothing while the pack is off, and only what is
+	due on or after the day it starts from."""
+	enabled, since = switched_on(company)
+	if not enabled:
+		return query.where(due_field.isnull() & due_field.isnotnull())
+	return query.where(due_field >= since) if since else query
+
+
+def _reminded_rows() -> Any:
+	import frappe
+
+	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	return (
+		frappe.qb.from_(payment)
+		.select(payment.payment_schedule)
+		.where(payment.parenttype == DUNNING)
+		.where(payment.docstatus == 1)
+		.where(payment.payment_schedule.isnotnull())
+		.where(payment.payment_schedule != "")
 	)
 
 
-def _overdue(company: str, day: date) -> Any:
-	"""The query of the invoices of the company that are overdue on the day and have had no reminder; none while the
-	pack does not work for the company."""
+def _overdue_rows(company: str, day: date) -> Any:
 	import frappe
 
-	table = frappe.qb.DocType(INVOICE)
+	row = frappe.qb.DocType(SCHEDULE)
+	invoice = frappe.qb.DocType(INVOICE)
+	query = (
+		frappe.qb.from_(row)
+		.join(invoice)
+		.on(invoice.name == row.parent)
+		.where(row.parenttype == INVOICE)
+		.where(invoice.company == company)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_return == 0)
+		.where(invoice.outstanding_amount > 0)
+		.where(row.due_date < day)
+		.where(row.outstanding > 0)
+		.where(row.name.notin(_reminded_rows()))
+	)
+	return _scope_where(query, company, row.due_date)
+
+
+def missed_rows(company: str, start: Any) -> Any:
+	"""The query of the sweep for the first evaluation of the overdue rows of invoices dated from `start`."""
+	import frappe
+
+	invoice = frappe.qb.DocType(INVOICE)
+	return _overdue_rows(company, _today()).where(invoice.posting_date >= start)
+
+
+def due_rows(company: str, day: date) -> Any:
+	"""The query of the overdue rows of the company without a reminder, which the sweep looks at again as days pass."""
+	return _overdue_rows(company, day)
+
+
+def _overdue_invoices(company: str, day: date) -> Any:
+	import frappe
+
+	invoice = frappe.qb.DocType(INVOICE)
+	row = frappe.qb.DocType(SCHEDULE)
 	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	scheduled = frappe.qb.from_(row).select(row.parent).where(row.parenttype == INVOICE)
 	reminded = (
 		frappe.qb.from_(payment)
 		.select(payment.sales_invoice)
@@ -110,74 +234,77 @@ def _overdue(company: str, day: date) -> Any:
 		.where(payment.sales_invoice.isnotnull())
 	)
 	query = (
-		frappe.qb.from_(table)
-		.where(table.company == company)
-		.where(table.docstatus == 1)
-		.where(table.is_return == 0)
-		.where(table.outstanding_amount > 0)
-		.where(table.due_date < day)
-		.where(table.name.notin(reminded))
+		frappe.qb.from_(invoice)
+		.where(invoice.company == company)
+		.where(invoice.docstatus == 1)
+		.where(invoice.is_return == 0)
+		.where(invoice.outstanding_amount > 0)
+		.where(invoice.due_date < day)
+		.where(invoice.name.notin(scheduled))
+		.where(invoice.name.notin(reminded))
 	)
-	return query if switched_on(company) else query.where(table.name.isnull())
+	return _scope_where(query, company, invoice.due_date)
 
 
 def missed_invoices(company: str, start: Any) -> Any:
-	"""The query of the sweep for the first evaluation of overdue invoices dated from `start`."""
+	"""The query of the sweep for the first evaluation of overdue invoices without a schedule dated from `start`."""
 	import frappe
 
-	table = frappe.qb.DocType(INVOICE)
-	return _overdue(company, _today()).where(table.posting_date >= start)
+	invoice = frappe.qb.DocType(INVOICE)
+	return _overdue_invoices(company, _today()).where(invoice.posting_date >= start)
 
 
-def due_invoices(company: str, day: date) -> list[str]:
-	"""The overdue invoices of the company without a reminder, which the sweep looks at again as days pass."""
+def due_invoices(company: str, day: date) -> Any:
+	"""The query of the overdue invoices without a schedule and without a reminder, looked at again as days pass."""
+	return _overdue_invoices(company, day)
+
+
+def _unresolved(company: str, day: date) -> Any:
+	"""The query of the unresolved Dunnings of the company dated up to the day whose invoice still has an amount
+	outstanding, and whose rows are due on or after the day the pack starts from."""
 	import frappe
 
-	table = frappe.qb.DocType(INVOICE)
-	return _overdue(company, day).select(table.name).orderby(table.due_date).limit(DUE_LIMIT).run(pluck=True)
-
-
-def _unresolved(company: str) -> Any:
-	import frappe
-
-	table = frappe.qb.DocType(DUNNING)
-	query = (
-		frappe.qb.from_(table)
-		.where(table.company == company)
-		.where(table.docstatus == 1)
-		.where(table.status == UNRESOLVED)
+	dunning = frappe.qb.DocType(DUNNING)
+	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
+	invoice = frappe.qb.DocType(INVOICE)
+	open_ = (
+		frappe.qb.from_(payment)
+		.join(invoice)
+		.on(invoice.name == payment.sales_invoice)
+		.select(payment.parent)
+		.where(payment.parenttype == DUNNING)
+		.where(invoice.outstanding_amount > 0)
 	)
-	return query if switched_on(company) else query.where(table.name.isnull())
+	open_ = _scope_where(open_, company, payment.due_date)
+	return (
+		frappe.qb.from_(dunning)
+		.where(dunning.company == company)
+		.where(dunning.docstatus == 1)
+		.where(dunning.status == UNRESOLVED)
+		.where(dunning.posting_date <= day)
+		.where(dunning.name.isin(open_))
+	)
 
 
 def missed_reminders(company: str, start: Any) -> Any:
 	"""The query of the sweep for the first evaluation of unresolved reminders dated from `start`."""
 	import frappe
 
-	table = frappe.qb.DocType(DUNNING)
-	return _unresolved(company).where(table.posting_date >= start)
+	dunning = frappe.qb.DocType(DUNNING)
+	return _unresolved(company, _today()).where(dunning.posting_date >= start)
 
 
-def due_reminders(company: str, day: date) -> list[str]:
-	"""The unresolved reminders of the company, which the sweep looks at again as days pass."""
-	import frappe
-
-	table = frappe.qb.DocType(DUNNING)
-	return (
-		_unresolved(company)
-		.where(table.posting_date <= day)
-		.select(table.name)
-		.orderby(table.posting_date)
-		.limit(DUE_LIMIT)
-		.run(pluck=True)
-	)
+def due_reminders(company: str, day: date) -> Any:
+	"""The query of the unresolved reminders of the company, which the sweep looks at again as days pass."""
+	return _unresolved(company, day)
 
 
 def reminders_of(invoice: str) -> tuple[Reminder, ...]:
-	"""The submitted reminders of an invoice, each with the level ERPNext counted for the invoice in it."""
+	"""The submitted reminders of an invoice, each with the rows it names, the level ERPNext counted for them, its flat
+	sum and what was paid of its charges, both in the currency of the company."""
 	import frappe
-	from frappe.query_builder.functions import Max
-	from frappe.utils import getdate
+	from erpnext.accounts.doctype.dunning.dunning import get_paid_dunning_amounts
+	from frappe.utils import flt, getdate
 
 	payment = frappe.qb.DocType(OVERDUE_PAYMENT)
 	dunning = frappe.qb.DocType(DUNNING)
@@ -185,16 +312,37 @@ def reminders_of(invoice: str) -> tuple[Reminder, ...]:
 		frappe.qb.from_(payment)
 		.join(dunning)
 		.on(dunning.name == payment.parent)
-		.select(dunning.name, dunning.posting_date, dunning.creation, Max(payment.dunning_level))
+		.select(
+			dunning.name,
+			dunning.posting_date,
+			dunning.creation,
+			dunning.dunning_fee,
+			dunning.conversion_rate,
+			payment.payment_schedule,
+			payment.dunning_level,
+		)
 		.where(payment.parenttype == DUNNING)
 		.where(payment.sales_invoice == invoice)
 		.where(dunning.docstatus == 1)
-		.groupby(dunning.name, dunning.posting_date, dunning.creation)
-		.run()
+		.run(as_dict=True)
 	)
+	paid = get_paid_dunning_amounts({row.name for row in rows}) if rows else {}
+	found: dict[str, dict] = {}
+	for row in rows:
+		entry = found.setdefault(row.name, {"row": row, "rows": set(), "level": 0})
+		entry["rows"].add(row.payment_schedule or WHOLE_INVOICE)
+		entry["level"] = max(entry["level"], int(row.dunning_level or 0))
 	return tuple(
-		Reminder(name, getdate(posting), str(creation), int(level or 0))
-		for name, posting, creation, level in rows
+		Reminder(
+			name,
+			getdate(entry["row"].posting_date),
+			str(entry["row"].creation),
+			entry["level"],
+			tuple(sorted(entry["rows"])),
+			_decimal(flt(entry["row"].dunning_fee) * (flt(entry["row"].conversion_rate) or 1)),
+			_decimal(paid.get(name, 0)),
+		)
+		for name, entry in found.items()
 	)
 
 
@@ -218,14 +366,27 @@ def _written_off(invoice: str) -> bool:
 	)
 
 
-def invoice_values(invoice: Any) -> InvoiceValues:
-	"""What the facts read of a Sales Invoice: the due dates of the rows of its payment schedule are those still
-	outstanding as ERPNext applies its payments to the oldest rows first."""
+def _schedule_outstanding(invoice: Any) -> dict[str, float]:
+	"""What is outstanding on each row of the payment schedule, in the currency of the receivable account, as ERPNext
+	applies the payments of the invoice to the oldest rows first."""
 	from erpnext.accounts.doctype.dunning.dunning import get_payment_schedule_outstanding
-	from frappe.utils import flt, getdate
 
 	schedule = list(invoice.get("payment_schedule") or ())
-	outstanding = get_payment_schedule_outstanding(invoice, schedule) if schedule else {}
+	return get_payment_schedule_outstanding(invoice, schedule, in_account_currency=True) if schedule else {}
+
+
+def invoice_values(invoice: Any) -> InvoiceValues:
+	"""What the facts read of a Sales Invoice and its customer."""
+	import frappe
+	from frappe.utils import getdate
+
+	outstanding = _schedule_outstanding(invoice)
+	customer = (
+		frappe.db.get_value(
+			"Customer", invoice.customer, ["customer_name", "customer_type", "disabled"], as_dict=True
+		)
+		or frappe._dict()
+	)
 	return InvoiceValues(
 		name=invoice.name,
 		customer=invoice.customer,
@@ -236,38 +397,63 @@ def invoice_values(invoice: Any) -> InvoiceValues:
 		written_off=_written_off(invoice.name),
 		outstanding=_decimal(invoice.outstanding_amount),
 		due_date=getdate(invoice.due_date) if invoice.get("due_date") else None,
-		open_due_dates=tuple(
-			getdate(row.due_date) for row in schedule if row.due_date and flt(outstanding.get(row.name)) > 0
+		schedule=tuple(
+			ScheduleRow(
+				row.name,
+				getdate(row.due_date),
+				_decimal(outstanding.get(row.name, 0)),
+				row.get("mode_of_payment") or "",
+			)
+			for row in invoice.get("payment_schedule") or ()
+			if row.due_date
 		),
-		modes=tuple(row.mode_of_payment for row in schedule if row.get("mode_of_payment")),
 		recipient=invoice.get("contact_email") or "",
 		language=invoice.get("language") or "",
+		customer_name=customer.get("customer_name") or "",
+		customer_type=customer.get("customer_type") or "",
+		customer_disabled=bool(customer.get("disabled")),
 	)
 
 
-def bank_values(invoice: InvoiceValues) -> BankValues:
-	"""The date of the newest submitted bank row of the company's bank accounts, and the incoming payments nobody
-	assigned that could be the invoice's: bank rows with an amount not allocated whose party is the customer, whose
-	amount is the outstanding amount or whose text names the invoice, and Payment Entries of the customer with an amount
-	not allocated."""
+def _bank_date(company: str) -> date | None:
+	"""The date of the newest submitted bank row of the company bank account whose newest row is the oldest: a fresh
+	secondary account never hides a stale one. An account without any row is left out."""
 	import frappe
 	from frappe.query_builder.functions import Max
 	from frappe.utils import getdate
 
 	accounts = frappe.get_all(
+		"Bank Account", filters={"company": company, "is_company_account": 1, "disabled": 0}, pluck="name"
+	)
+	if not accounts:
+		return None
+	table = frappe.qb.DocType("Bank Transaction")
+	newest = (
+		frappe.qb.from_(table)
+		.select(table.bank_account, Max(table.date))
+		.where(table.docstatus == 1)
+		.where(table.bank_account.isin(accounts))
+		.groupby(table.bank_account)
+		.run()
+	)
+	dates = [getdate(day) for _account, day in newest if day]
+	return min(dates) if dates else None
+
+
+def bank_values(invoice: InvoiceValues, outstanding: Decimal) -> BankValues:
+	"""The bank data of the company and the credits nobody assigned that could be the invoice's payment: bank rows with
+	an amount not allocated whose party is the customer, whose amount is the outstanding amount of the case or whose
+	text names the invoice; and payments, credit notes and journal entries of the customer whose credit on the
+	receivable account is not allocated to an invoice, as the payment ledger shows them."""
+	import frappe
+	from frappe.query_builder.functions import Sum
+
+	accounts = frappe.get_all(
 		"Bank Account", filters={"company": invoice.company, "is_company_account": 1}, pluck="name"
 	)
-	newest, rows = None, []
+	rows: list[str] = []
 	if accounts:
 		table = frappe.qb.DocType("Bank Transaction")
-		found = (
-			frappe.qb.from_(table)
-			.select(Max(table.date))
-			.where(table.docstatus == 1)
-			.where(table.bank_account.isin(accounts))
-			.run()
-		)
-		newest = found[0][0] if found and found[0][0] else None
 		pattern = f"%{invoice.name}%"
 		rows = (
 			frappe.qb.from_(table)
@@ -278,7 +464,7 @@ def bank_values(invoice: InvoiceValues) -> BankValues:
 			.where(table.unallocated_amount > 0)
 			.where(
 				((table.party_type == "Customer") & (table.party == invoice.customer))
-				| (table.deposit == float(invoice.outstanding))
+				| (table.deposit == float(outstanding))
 				| table.description.like(pattern)
 				| table.reference_number.like(pattern)
 			)
@@ -286,46 +472,70 @@ def bank_values(invoice: InvoiceValues) -> BankValues:
 			.limit(PAYMENT_LIMIT)
 			.run(pluck=True)
 		)
-	entries = frappe.get_all(
-		"Payment Entry",
-		filters={
-			"docstatus": 1,
-			"company": invoice.company,
-			"payment_type": "Receive",
-			"party_type": "Customer",
-			"party": invoice.customer,
-			"unallocated_amount": [">", 0],
-		},
-		pluck="name",
-		order_by="posting_date asc",
-		limit=PAYMENT_LIMIT,
+	ledger = frappe.qb.DocType("Payment Ledger Entry")
+	credits = (
+		frappe.qb.from_(ledger)
+		.select(ledger.against_voucher_no)
+		.where(ledger.company == invoice.company)
+		.where(ledger.party_type == "Customer")
+		.where(ledger.party == invoice.customer)
+		.where(ledger.account_type == "Receivable")
+		.where(ledger.delinked == 0)
+		.where(ledger.against_voucher_type.isin(["Payment Entry", "Journal Entry", INVOICE]))
+		.groupby(ledger.against_voucher_type, ledger.against_voucher_no)
+		.having(Sum(ledger.amount) < 0)
+		.orderby(ledger.against_voucher_no)
+		.limit(PAYMENT_LIMIT)
+		.run(pluck=True)
 	)
-	return BankValues(getdate(newest) if newest else None, (*rows, *entries))
+	return BankValues(_bank_date(invoice.company), (*rows, *credits))
 
 
-def provide(document: Any) -> dict[str, object]:
-	"""The facts of an overdue invoice, or of the invoice of an unresolved reminder."""
+def _dunning_types(company: str) -> dict[str, DunningType]:
 	import frappe
 
-	subject = None
+	return {
+		row.name: DunningType(_decimal(row.dunning_fee), _decimal(row.rate_of_interest))
+		for row in frappe.get_all(
+			DUNNING_TYPE, filters={"company": company}, fields=["name", "dunning_fee", "rate_of_interest"]
+		)
+	}
+
+
+def case_of(document: Any) -> tuple[str, tuple[str, ...], str | None] | None:
+	"""The invoice, the case rows and the reminder of a document of the pack's triggers; None for a Dunning that is
+	not about exactly one invoice."""
 	if document.doctype == DUNNING:
 		invoices = _invoices_of(document)
 		if len(invoices) != 1:
-			return {}
-		(name,) = invoices
-		subject = document.name
-	else:
-		name = document.name
+			return None
+		rows = tuple(sorted({row.payment_schedule or WHOLE_INVOICE for row in document.overdue_payments}))
+		return next(iter(invoices)), rows, document.name
+	if document.doctype == SCHEDULE:
+		return document.parent, (document.name,), None
+	return document.name, (WHOLE_INVOICE,), None
+
+
+def provide(document: Any) -> dict[str, object]:
+	"""The facts of an overdue row, an overdue invoice without a schedule, or an unresolved reminder."""
+	import frappe
+
+	case = case_of(document)
+	if case is None:
+		return {}
+	name, rows, subject = case
 	invoice = invoice_values(frappe.get_doc(INVOICE, name))
 	default_type = frappe.db.get_value(DUNNING_TYPE, {"is_default": 1, "company": invoice.company}, "name")
 	return facts(
 		CaseValues(
 			invoice=invoice,
 			reminders=reminders_of(name),
-			bank=bank_values(invoice),
+			bank=bank_values(invoice, case_outstanding(invoice, rows)),
 			today=_today(),
+			rows=rows,
 			subject_reminder=subject,
 			default_type=default_type,
+			dunning_types=_dunning_types(invoice.company),
 		)
 	)
 
@@ -339,22 +549,31 @@ def _refuse(invoice: str, why: str) -> None:
 	frappe.throw(_(messages.REMINDER_INVOICE_CHANGED).format(invoice, why))
 
 
+def _rows_of(preview: Mapping[str, Any]) -> tuple[str, ...]:
+	return tuple(preview.get("rows") or (WHOLE_INVOICE,))
+
+
 def _still_as_decided(invoice: Any, preview: Mapping[str, Any]) -> tuple[Reminder, ...]:
-	"""The reminders of the invoice, after the invoice has been found as the decision saw it: submitted and no return,
-	with the same amount outstanding and the level of reminder before the one to send."""
+	"""The reminders of the invoice, after the invoice has been found as the decision saw it: of a company the pack
+	works for, submitted and no return, with the same amount outstanding on the case rows and the level of reminder
+	before the one to send."""
+	import frappe
 	from frappe import _
 
 	from automatisierungsbote import messages
 
+	if not switched_on(invoice.company)[0]:
+		frappe.throw(_(messages.REMINDER_SWITCHED_OFF).format(invoice.company))
 	if invoice.docstatus != 1 or invoice.get("is_return"):
 		_refuse(invoice.name, _(messages.REMINDER_NOT_SUBMITTED))
-	outstanding = _decimal(invoice.outstanding_amount)
+	rows = _rows_of(preview)
+	outstanding = case_outstanding(invoice_values(invoice), rows)
 	if outstanding != preview["outstanding"]:
 		_refuse(
 			invoice.name, _(messages.REMINDER_OUTSTANDING_CHANGED).format(outstanding, preview["outstanding"])
 		)
 	reminders = reminders_of(invoice.name)
-	reached = max((item.level for item in reminders), default=0)
+	reached = max((item.level for item in relevant(reminders, rows)), default=0)
 	if reached != preview["level"] - 1:
 		_refuse(invoice.name, _(messages.REMINDER_LEVEL_CHANGED).format(reached, preview["level"] - 1))
 	return reminders
@@ -380,26 +599,6 @@ def _use_type(dunning: Any, name: str) -> None:
 	dunning.get_dunning_letter_text()
 
 
-def _earlier_charges(reminders: tuple[Reminder, ...]) -> list[charges.EarlierCharge]:
-	import frappe
-	from erpnext.accounts.doctype.dunning.dunning import get_paid_dunning_amounts
-	from frappe.utils import flt
-
-	names = [item.name for item in reminders]
-	if not names:
-		return []
-	paid = get_paid_dunning_amounts(names)
-	rows = frappe.get_all(
-		DUNNING, filters={"name": ["in", names]}, fields=["name", "dunning_fee", "conversion_rate"]
-	)
-	return [
-		charges.EarlierCharge(
-			_decimal(flt(row.dunning_fee) * (flt(row.conversion_rate) or 1)), _decimal(paid.get(row.name, 0))
-		)
-		for row in rows
-	]
-
-
 def _print_format(doctype: str) -> str:
 	import frappe
 
@@ -415,10 +614,11 @@ def _send(dunning: Any, invoice: Any, preview: Mapping[str, Any]) -> str:
 
 	language = preview["language"]
 	currency = dunning.currency
+	due = min(getdate(row.due_date) for row in dunning.overdue_payments)
 	values = {
 		"customer": dunning.customer_name or dunning.customer,
 		"invoice": invoice.name,
-		"due_date": plans.date_text(getdate(invoice.due_date), language),
+		"due_date": plans.date_text(due, language),
 		"outstanding": plans.amount_text(_decimal(dunning.total_outstanding), currency, language),
 		"total": plans.amount_text(_decimal(dunning.grand_total), currency, language),
 		"deadline": plans.date_text(
@@ -479,18 +679,21 @@ def _send(dunning: Any, invoice: Any, preview: Mapping[str, Any]) -> str:
 
 
 def execute(preview: Mapping[str, Any]) -> dict[str, str]:
-	"""Makes the Dunning of the invoice with ERPNext, submits it and queues its e-mail. Refuses when the invoice is no
-	longer as the decision saw it, and a first reminder whose Dunning Type claims a fee or interest."""
+	"""Makes the Dunning of the case rows with ERPNext, submits it and queues its e-mail. Refuses when the pack is
+	switched off for the company, when the invoice is no longer as the decision saw it, and a first reminder whose
+	Dunning Type claims a fee or interest."""
 	import frappe
 	from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
 	from frappe import _
-	from frappe.utils import flt
+	from frappe.utils import flt, getdate
 
 	from automatisierungsbote import messages
 
 	invoice = frappe.get_doc(INVOICE, preview["invoice"])
 	reminders = _still_as_decided(invoice, preview)
-	dunning = create_dunning(invoice.name)
+	rows = _rows_of(preview)
+	scheduled = [row for row in rows if row != WHOLE_INVOICE]
+	dunning = create_dunning(invoice.name, args={"filtered_children": scheduled} if scheduled else None)
 	if preview["dunning_type"]:
 		_use_type(dunning, preview["dunning_type"])
 	if preview["level"] == 1 and (flt(dunning.dunning_fee) or flt(dunning.rate_of_interest)):
@@ -501,11 +704,25 @@ def execute(preview: Mapping[str, Any]) -> dict[str, str]:
 		if dunning.dunning_type
 		else flt(dunning.dunning_fee) * rate
 	)
-	fee = charges.flat_sum(_decimal(type_fee), _earlier_charges(reminders))
-	first = min((item.posting_date for item in reminders), default=None)
+	mine = relevant(reminders, rows)
+	others = [item for item in reminders if item not in mine]
+	charged = [item for item in mine if item.fee > 0]
+	fee = charges.flat_sum(
+		_decimal(type_fee),
+		max((item.fee for item in charged), default=Decimal(0)),
+		sum((item.paid for item in charged), Decimal(0)),
+		max((item.fee for item in others), default=Decimal(0)),
+	)
+	posting = getdate(dunning.posting_date)
+	first = first_reminders(reminders)
 	dunning.dunning_fee = float(fee) / rate
 	dunning.flags[FLAG] = {
-		"interest_start": charges.interest_start(first, from_due_date=preview["interest_from_due_date"]),
+		"starts": {
+			row: charges.interest_start(
+				first.get(row), posting, from_due_date=preview["interest_from_due_date"]
+			)
+			for row in rows
+		},
 		"fee": dunning.dunning_fee,
 	}
 	dunning.insert()
@@ -524,8 +741,9 @@ def undo(reference: Mapping[str, Any], reason: str) -> None:
 
 def charge_from_reminder(document: Any, method: str | None = None) -> None:
 	"""The hook on the validation of a Dunning (hooks.doc_events): for a Dunning the pack makes, the interest of each
-	row runs from the day the pack set, never before the day ERPNext computed, and the flat sum is the one the pack
-	set; the totals follow. Any other Dunning is left as ERPNext made it."""
+	row runs from the day after the last day without interest the pack set for that row, never earlier than ERPNext
+	computed, and the flat sum is the one the pack set; the totals follow. Any other Dunning is left as ERPNext made
+	it."""
 	from frappe.utils import flt, getdate
 
 	marker = document.flags.get(FLAG)
@@ -534,7 +752,8 @@ def charge_from_reminder(document: Any, method: str | None = None) -> None:
 	daily = flt(document.rate_of_interest) / 100 / 365
 	posting = getdate(document.posting_date)
 	for row in document.get("overdue_payments") or ():
-		begin = charges.interest_from(getdate(row.interest_from or row.due_date), marker["interest_start"])
+		start = marker["starts"].get(row.payment_schedule or WHOLE_INVOICE)
+		begin = charges.interest_from(getdate(row.interest_from or row.due_date), start)
 		row.interest_from = begin
 		row.interest = flt(
 			flt(row.outstanding) * daily * charges.interest_days(begin, posting), row.precision("interest")
@@ -544,11 +763,12 @@ def charge_from_reminder(document: Any, method: str | None = None) -> None:
 
 
 def compare(document: Any, preview: Mapping[str, Any]) -> Any:
-	"""The comparison of a shadow decision with the reminders of its invoice and what is still outstanding."""
+	"""The comparison of a shadow decision with the reminders of its invoice and what is still outstanding on the
+	case rows."""
 	import frappe
 
 	invoice = preview.get("invoice")
-	if not isinstance(invoice, str):
+	if not isinstance(invoice, str) or not frappe.db.exists(INVOICE, invoice):
 		return comparison.judge(preview, (), Decimal(1))
-	outstanding = _decimal(frappe.db.get_value(INVOICE, invoice, "outstanding_amount"))
+	outstanding = case_outstanding(invoice_values(frappe.get_doc(INVOICE, invoice)), _rows_of(preview))
 	return comparison.judge(preview, reminders_of(invoice), outstanding)

@@ -9,6 +9,7 @@ Models of the site instead, and without the module model steps cannot be allowed
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import today
 
 from automatisierungsbote import messages, model_setup
 from automatisierungsbote.core.lifecycle import ENGINE
@@ -38,6 +39,8 @@ class AutomationCompanySettings(Document):
 		model: DF.Autocomplete | None
 		model_setup: DF.JSON | None
 		model_steps_allowed: DF.Check
+		receivables_enabled: DF.Check
+		receivables_from: DF.Date | None
 		second_model: DF.Autocomplete | None
 	# end: auto-generated types
 
@@ -49,6 +52,8 @@ class AutomationCompanySettings(Document):
 			problem = account_problem(self.company, self.acting_user)
 			if problem:
 				frappe.throw(problem)
+		if self.receivables_enabled and not self.receivables_from:
+			self.receivables_from = today()
 		self.check_model()
 		model_setup.prepare(self)
 

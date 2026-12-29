@@ -15,6 +15,7 @@
   "acting_user",
   "receivables_section",
   "receivables_enabled",
+  "receivables_from",
   "model_section",
   "model_steps_allowed",
   "model",
@@ -78,6 +79,13 @@
    "label": "Remind of Overdue Invoices"
   },
   {
+   "depends_on": "eval:doc.receivables_enabled",
+   "description": "Only invoices whose instalment is due on or after this day are reminded; older ones are left to a person. Filled with the day the pack is switched on.",
+   "fieldname": "receivables_from",
+   "fieldtype": "Date",
+   "label": "Remind Invoices Due On or After"
+  },
+  {
    "fieldname": "model_section",
    "fieldtype": "Section Break",
    "label": "Model Steps"
@@ -113,7 +121,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-29 12:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Company Settings",

@@ -2,6 +2,32 @@
 	"entries": [
 		{
 			"kind": "trigger",
+			"name": "receivables.instalment_overdue",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Trigger",
+				"name": "receivables.instalment_overdue",
+				"document_type": "Payment Schedule",
+				"event": "on_submit",
+				"applies": "row_applies",
+				"company_field": "company",
+				"date_field": "posting_date",
+				"describe": "describe_case",
+				"identity": null,
+				"pending": "row_waits",
+				"pending_fields": [
+					"docstatus",
+					"outstanding"
+				],
+				"company_of": "company_of_row",
+				"date_of": "date_of_row",
+				"missed": "missed_rows",
+				"reroute": null,
+				"due": "due_rows"
+			}
+		},
+		{
+			"kind": "trigger",
 			"name": "receivables.invoice_overdue",
 			"pack": "receivables",
 			"declaration": {
@@ -12,7 +38,7 @@
 				"applies": "invoice_applies",
 				"company_field": "company",
 				"date_field": "posting_date",
-				"describe": null,
+				"describe": "describe_case",
 				"identity": null,
 				"pending": "invoice_waits",
 				"pending_fields": [
@@ -38,7 +64,7 @@
 				"applies": "reminder_applies",
 				"company_field": "company",
 				"date_field": "posting_date",
-				"describe": null,
+				"describe": "describe_case",
 				"identity": null,
 				"pending": "reminder_waits",
 				"pending_fields": [
@@ -60,6 +86,7 @@
 				"type": "FactProvider",
 				"name": "receivables.case",
 				"triggers": [
+					"receivables.instalment_overdue",
 					"receivables.invoice_overdue",
 					"receivables.reminder_unresolved"
 				],
@@ -78,6 +105,43 @@
 						"label": "Customer of the invoice",
 						"choices": [],
 						"document_type": "Customer",
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.customer_name",
+						"label": "Name of the customer",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.customer_type",
+						"label": "Type of the customer",
+						"choices": [
+							[
+								"Company",
+								"A company"
+							],
+							[
+								"Individual",
+								"An individual"
+							],
+							[
+								"Partnership",
+								"A partnership"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "receivables.customer_disabled",
+						"label": "The customer is disabled",
+						"choices": [],
+						"document_type": null,
 						"observed": false
 					},
 					{
@@ -110,9 +174,17 @@
 						"observed": false
 					},
 					{
+						"type": "text",
+						"key": "receivables.case_rows",
+						"label": "Rows of the payment schedule the case is about",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
 						"type": "date",
 						"key": "receivables.due_date",
-						"label": "Due date of the invoice",
+						"label": "Earliest due date of the case",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -128,7 +200,7 @@
 					{
 						"type": "number",
 						"key": "receivables.outstanding",
-						"label": "Outstanding amount of the invoice",
+						"label": "Outstanding amount of the case",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -136,7 +208,7 @@
 					{
 						"type": "code",
 						"key": "receivables.currency",
-						"label": "Currency of the invoice",
+						"label": "Currency of the outstanding amount",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -214,9 +286,41 @@
 						"observed": false
 					},
 					{
+						"type": "text",
+						"key": "receivables.dunning_types",
+						"label": "Dunning types of the company with their fee and rate",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_claimed",
+						"label": "Flat sum claimed before for the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_paid",
+						"label": "Charges paid on earlier reminders of the case",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "number",
+						"key": "receivables.flat_sum_other_rows",
+						"label": "Flat sum claimed before for other rows of the invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
 						"type": "date",
 						"key": "receivables.bank_data_date",
-						"label": "Date of the newest bank row of the company",
+						"label": "Date of the stalest bank account of the company",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -232,7 +336,7 @@
 					{
 						"type": "number",
 						"key": "receivables.possible_payments",
-						"label": "Unassigned incoming payments that could be this invoice's",
+						"label": "Unassigned credits that could be this invoice's payment",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -240,7 +344,7 @@
 					{
 						"type": "text",
 						"key": "receivables.possible_payment_names",
-						"label": "Unassigned incoming payments that could be this invoice's, by name",
+						"label": "Unassigned credits that could be this invoice's payment, by name",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -472,6 +576,16 @@
 						"document_type": "Customer",
 						"filters": [],
 						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "max_automatic_days",
+						"label": "Automatic at most so many days overdue",
+						"help": "A case overdue for longer is only proposed. Empty: no limit.",
+						"placeholders": [],
+						"document_type": null,
+						"filters": [],
+						"placeholder_help": []
 					}
 				],
 				"describe": "describe",
@@ -495,7 +609,24 @@
 				"actions": [
 					"receivables.send_reminder"
 				],
-				"title": "The bank data are fresh",
+				"title": "The bank data of every account are fresh",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.customer_enabled",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.customer_enabled",
+				"evaluate": "customer_enabled",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "The customer is enabled",
 				"explain": "explain",
 				"confirmation_only": true,
 				"remedy": null
@@ -515,6 +646,23 @@
 				"title": "The customer may be reminded automatically",
 				"explain": "explain",
 				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.first_reminder_without_charges",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.first_reminder_without_charges",
+				"evaluate": "first_reminder_without_charges",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "A first reminder claims no charges",
+				"explain": "explain",
+				"confirmation_only": false,
 				"remedy": null
 			}
 		},
@@ -554,6 +702,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "receivables.no_charges_for_consumers",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.no_charges_for_consumers",
+				"evaluate": "no_charges_for_consumers",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "No flat sum or business rate from a consumer",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "receivables.no_unassigned_payment",
 			"pack": "receivables",
 			"declaration": {
@@ -563,7 +728,7 @@
 				"actions": [
 					"receivables.send_reminder"
 				],
-				"title": "No unassigned incoming payment could be the invoice's",
+				"title": "No unassigned credit could be the invoice's payment",
 				"explain": "explain",
 				"confirmation_only": true,
 				"remedy": null
@@ -601,6 +766,39 @@
 				"explain": "explain",
 				"confirmation_only": false,
 				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
+			"name": "receivables.within_automatic_days",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Check",
+				"name": "receivables.within_automatic_days",
+				"evaluate": "within_automatic_days",
+				"actions": [
+					"receivables.send_reminder"
+				],
+				"title": "Overdue for no longer than the rule sends on its own",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "comparer",
+			"name": "receivables.instalment_reminded",
+			"pack": "receivables",
+			"declaration": {
+				"type": "Comparer",
+				"name": "receivables.instalment_reminded",
+				"trigger": "receivables.instalment_overdue",
+				"compare": "compare",
+				"explain": "explain",
+				"describe": null,
+				"suggest": null,
+				"same_booking": null,
+				"compare_draft": null
 			}
 		},
 		{
