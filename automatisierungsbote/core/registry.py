@@ -273,6 +273,11 @@ class Trigger:
 	document again in that company, with the readings of the first evaluation where they still fit, and records only
 	that decision. A document the pack routes this way is evaluated in the company `company_of` names first.
 
+	`due(company, day)`, when given, names the documents of the company whose evaluation may come out differently on
+	the day only because time has passed, such as an invoice that is overdue: it returns their names, and the sweep
+	takes a second look at the latest decision of each of them that is open, as it does for any open decision, without
+	the age limit of that look. A document without a decision is the sweep's first evaluation, which `missed` names.
+
 	`describe(facts)`, when given, returns the `display.DocumentView` of a document from the facts its decision
 	stored: how a person reads it in the form and the list of decisions. Without it the document is shown as the
 	table of its facts with their labels.
@@ -298,6 +303,7 @@ class Trigger:
 	date_of: Callable[[Any], Any] | None = None
 	missed: Callable[[str, Any], Any] | None = None
 	reroute: Callable[[Facts], str | None] | None = None
+	due: Callable[[str, Any], Iterable[str]] | None = None
 
 	def company_in(self, document: Any) -> Any:
 		"""The company of a document: computed, or read from the field the trigger names."""
@@ -342,6 +348,7 @@ class Trigger:
 		_check_optional_callable(Kind.TRIGGER, self.name, "routing to a company", self.reroute)
 		_check_optional_callable(Kind.TRIGGER, self.name, "computation of the date", self.date_of)
 		_check_optional_callable(Kind.TRIGGER, self.name, "query of the sweep", self.missed)
+		_check_optional_callable(Kind.TRIGGER, self.name, "query of the due documents", self.due)
 		if (self.company_of or self.date_of) and self.missed is None:
 			raise InvalidEntry(
 				f"the trigger {self.name!r} computes its company or its date and names no query of its sweep"
