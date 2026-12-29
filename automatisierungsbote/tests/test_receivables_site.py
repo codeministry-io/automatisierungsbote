@@ -182,7 +182,7 @@ def reminders(name: str) -> list:
 		"Overdue Payment",
 		filters={"sales_invoice": name, "docstatus": 1, "parenttype": "Dunning"},
 		fields=["parent", "dunning_level", "payment_schedule", "interest_from"],
-		order_by="dunning_level asc, creation asc",
+		order_by="dunning_level asc, due_date asc, idx asc",
 	)
 
 
@@ -433,7 +433,7 @@ class ReminderScenarioTest(ReceivablesTestCase):
 		frappe.db.set_value("Payment Schedule", later, "due_date", days(-6), update_modified=False)
 		self.sweep()
 		found = {(row.payment_schedule, row.dunning_level): row for row in reminders(name)}
-		self.assertEqual(sorted(found), [(january, 1), (january, 2), (later, 1)])
+		self.assertEqual(set(found), {(january, 1), (january, 2), (later, 1)})
 		own = frappe.get_doc("Dunning", found[(later, 1)].parent)
 		self.assertEqual(
 			(flt(own.dunning_fee), flt(own.total_interest), own.dunning_type), (0, 0, self.plain)
