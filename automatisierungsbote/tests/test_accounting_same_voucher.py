@@ -1,0 +1,486 @@
+"""Every voucher the accounting pack books is the voucher a person books for the same row in Bankbote's
+Reconciliation Workbench, where the workbench offers it, and the voucher the pack's own builder made before it booked
+through Bankbote: ERPNext's `create_bank_entry_and_reconcile` for a Bank Entry, `get_payment_entry` for the payment of
+one invoice, and a Payment Entry made for the party with its references otherwise. Compared are the fields, the
+rows with cost center, party, bank account, currency and exchange rate, the general ledger and the row of the Bank
+Transaction that reconciles it; the remark is the rule's by design. The dates are fixed and the time is frozen."""
+
+import json
+from datetime import date
+from decimal import Decimal
+
+import frappe
+from frappe.tests.classes.context_managers import freeze_time
+
+from automatisierungsbote.tests.helpers import site_guard
+from automatisierungsbote.tests.test_accounting_site import (
+	ACTOR,
+	BANK,
+	BANK_IBAN,
+	COMPANY,
+	CUSTOMER,
+	CUSTOMER_IBAN,
+	EMPLOYEE_IBAN,
+	FEE,
+	GIRO,
+	GIRO_IBAN,
+	ITEM,
+	PRICE_LIST,
+	RETURN_TEXT,
+	SAVINGS,
+	SAVINGS_IBAN,
+	SUPPLIER_IBAN,
+	TAX_OFFICE_IBAN,
+	AccountingSiteTestCase,
+	InvoicePaymentTest,
+	LiabilityPaymentTest,
+	account,
+	acting_as,
+	employee,
+	exact,
+	iban,
+	invoice,
+	ledger,
+	liabilities_setting,
+	make_account,
+	party_with_iban,
+	save_settings,
+	transaction,
+)
+
+setUpModule, tearDownModule = site_guard()
+
+TODAY = "2027-02-01"
+DAY = date(2027, 1, 20)
+INVOICE_DAY = date(2027, 1, 10)
+JOURNAL_FIELDS = (
+	"company",
+	"voucher_type",
+	"posting_date",
+	"cheque_no",
+	"cheque_date",
+	"multi_currency",
+	"docstatus",
+)
+PAYMENT_FIELDS = (
+	"company",
+	"payment_type",
+	"posting_date",
+	"party_type",
+	"party",
+	"paid_from",
+	"paid_to",
+	"paid_from_account_currency",
+	"paid_to_account_currency",
+	"source_exchange_rate",
+	"target_exchange_rate",
+	"paid_amount",
+	"received_amount",
+	"unallocated_amount",
+	"reference_no",
+	"reference_date",
+	"bank_account",
+	"cost_center",
+	"mode_of_payment",
+	"docstatus",
+)
+
+
+def shape(doctype: str, name: str) -> dict:
+	"""The voucher without its name, its remark and what only the time of its making sets."""
+	doc = frappe.get_doc(doctype, name)
+	if doctype == "Journal Entry":
+		fields = JOURNAL_FIELDS
+		rows = sorted(
+			(
+				row.account,
+				exact(row.debit_in_account_currency),
+				exact(row.credit_in_account_currency),
+				row.party_type or "",
+				row.party or "",
+				row.cost_center or "",
+				row.bank_account or "",
+				row.account_currency or "",
+				exact(row.exchange_rate),
+			)
+			for row in doc.accounts
+		)
+	else:
+		fields = PAYMENT_FIELDS
+		rows = sorted(
+			(row.reference_doctype, row.reference_name, row.payment_term or "", exact(row.allocated_amount))
+			for row in doc.references
+		)
+	reconciled = sorted(
+		(row.payment_document, exact(row.allocated_amount))
+		for row in frappe.get_all(
+			"Bank Transaction Payments",
+			filters={"payment_entry": name, "payment_document": doctype},
+			fields=["payment_document", "allocated_amount"],
+		)
+	)
+	return {
+		"fields": {field: doc.get(field) for field in fields},
+		"rows": rows,
+		"gl": ledger(doctype, name),
+		"reconciled": reconciled,
+	}
+
+
+class SameVoucherTest(AccountingSiteTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		if not frappe.db.exists("Fiscal Year", {"year_start_date": "2027-01-01"}):
+			frappe.get_doc(
+				{
+					"doctype": "Fiscal Year",
+					"year": "Example 2027",
+					"year_start_date": "2027-01-01",
+					"year_end_date": "2027-12-31",
+				}
+			).insert()
+
+	def setUp(self):
+		super().setUp()
+		self.enterContext(freeze_time(TODAY))
+		save_settings(start_date=date(2027, 1, 1))
+		self.addCleanup(save_settings)
+
+	def rule(self, action: str, name: str, **parameters) -> dict:
+		"""The voucher a rule posts for the row: the preview executed as the acting user."""
+		preview = self.preview(action, name, **parameters)
+		self.assertTrue(preview["voucher"], preview["reasons"])
+		with acting_as(ACTOR):
+			out = self.registry.action(action).execute(preview)
+		return shape(out["doctype"], out["name"])
+
+	def taken_back(self, make) -> dict:
+		frappe.db.savepoint("same_voucher")
+		try:
+			return make()
+		finally:
+			frappe.db.rollback(save_point="same_voucher")
+
+	def by_hand(self, name: str, kind: str, choice: dict | None = None) -> dict:
+		"""What a person books for the row in Bankbote's workbench, taken back again."""
+		preview_of = frappe.get_attr("bankbote.reconciliation.api.preview")
+		post = frappe.get_attr("bankbote.reconciliation.api.post")
+		row = frappe.get_attr("bankbote.reconciliation.api.row")
+
+		def make():
+			with acting_as(ACTOR):
+				shown = preview_of(name, kind, json.dumps(choice or {}))
+				self.assertNotIn("ok", shown, shown)
+				answer = post(
+					name, kind, json.dumps(choice or {}), shown["preview_digest"], row(name)["row_version"]
+				)
+			self.assertTrue(answer["ok"], answer)
+			return shape(answer["voucher"]["doctype"], answer["voucher"]["name"])
+
+		return self.taken_back(make)
+
+	def by_bank_entry(self, name: str, action: str, **parameters) -> dict:
+		"""The Bank Entry the pack's own builder made: ERPNext's create_bank_entry_and_reconcile with the lines of the
+		preview, taken back again."""
+		create = frappe.get_attr(
+			"erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_bank_entry_and_reconcile"
+		)
+		voucher = self.preview(action, name, **parameters)["voucher"]
+
+		def make():
+			entries = [
+				{
+					key: value
+					for key, value in {
+						"account": line["account"],
+						"debit": float(line["debit"]),
+						"credit": float(line["credit"]),
+						"party_type": line["party_type"],
+						"party": line["party"],
+						"bank_account": line["bank_account"],
+					}.items()
+					if value is not None
+				}
+				for line in voucher["lines"]
+			]
+			with acting_as(ACTOR):
+				created = create(
+					bank_transaction_name=voucher["bank_transaction"],
+					cheque_date=voucher["cheque_date"],
+					posting_date=voucher["posting_date"],
+					cheque_no=voucher["cheque_no"],
+					entries=entries,
+					user_remark=voucher["user_remark"],
+					voucher_type=voucher["voucher_type"],
+				)
+			return shape("Journal Entry", created["journal_entry"].name)
+
+		return self.taken_back(make)
+
+	def by_invoice_payment(self, name: str) -> dict:
+		"""The Payment Entry the pack's own builder made for one invoice: ERPNext's get_payment_entry."""
+		get_payment_entry = frappe.get_attr(
+			"erpnext.accounts.doctype.payment_entry.payment_entry.get_payment_entry"
+		)
+		reconcile = frappe.get_attr(
+			"erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers"
+		)
+		voucher = self.preview("bank.invoice_payment", name)["voucher"]
+
+		def make():
+			paid = float(voucher["paid_amount"])
+			with acting_as(ACTOR):
+				entry = get_payment_entry(
+					voucher["invoice_doctype"],
+					voucher["invoice"],
+					party_amount=paid,
+					bank_account=voucher["bank_ledger_account"],
+					bank_amount=paid,
+					reference_date=voucher["reference_date"],
+				)
+				entry.posting_date = voucher["posting_date"]
+				entry.reference_no = voucher["reference_no"]
+				entry.bank_account = voucher["bank_account"]
+				entry.references[0].allocated_amount = float(voucher["allocated_amount"])
+				entry.insert()
+				entry.submit()
+				reconcile(
+					voucher["bank_transaction"],
+					json.dumps(
+						[{"payment_doctype": "Payment Entry", "payment_name": entry.name, "amount": paid}]
+					),
+					is_new_voucher=True,
+				)
+			return shape("Payment Entry", entry.name)
+
+		return self.taken_back(make)
+
+	def by_party_payment(self, name: str, action: str, **parameters) -> dict:
+		"""The Payment Entry the pack's own builder made for a party, with a reference per invoice."""
+		get_party_account = frappe.get_attr("erpnext.accounts.party.get_party_account")
+		reconcile = frappe.get_attr(
+			"erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers"
+		)
+		voucher = self.preview(action, name, **parameters)["voucher"]
+
+		def make():
+			paid = float(voucher["paid_amount"])
+			receive = voucher["payment_type"] == "Receive"
+			party_account = get_party_account(voucher["party_type"], voucher["party"], voucher["company"])
+			with acting_as(ACTOR):
+				entry = frappe.new_doc("Payment Entry")
+				entry.update(
+					{
+						"payment_type": voucher["payment_type"],
+						"company": voucher["company"],
+						"posting_date": voucher["posting_date"],
+						"party_type": voucher["party_type"],
+						"party": voucher["party"],
+						"paid_from": party_account if receive else voucher["bank_ledger_account"],
+						"paid_to": voucher["bank_ledger_account"] if receive else party_account,
+						"paid_amount": paid,
+						"received_amount": paid,
+						"source_exchange_rate": 1,
+						"target_exchange_rate": 1,
+						"reference_no": voucher["reference_no"],
+						"reference_date": voucher["reference_date"],
+						"bank_account": voucher["bank_account"],
+					}
+				)
+				for item in voucher["references"]:
+					entry.append(
+						"references",
+						{
+							"reference_doctype": item["invoice_doctype"],
+							"reference_name": item["invoice"],
+							"allocated_amount": float(item["allocated_amount"]),
+						},
+					)
+				entry.insert()
+				entry.submit()
+				reconcile(
+					voucher["bank_transaction"],
+					json.dumps(
+						[{"payment_doctype": "Payment Entry", "payment_name": entry.name, "amount": paid}]
+					),
+					is_new_voucher=True,
+				)
+			return shape("Payment Entry", entry.name)
+
+		return self.taken_back(make)
+
+	def assert_same(self, rule: dict, *others: dict) -> None:
+		for other in others:
+			self.assertEqual(rule, other)
+
+	# Bank Entries
+
+	def test_a_bank_fee(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 01/2027"
+		)
+		hand, main = self.by_hand(name, "bank_fee"), self.by_bank_entry(name, "bank.fee", **FEE)
+		self.assert_same(self.rule("bank.fee", name, **FEE), hand, main)
+
+	def test_interest(self):
+		name = transaction(GIRO, DAY, deposit=3.2, bank_party_name=BANK, description="Interest credit")
+		parameters = {"phrases": ["interest credit"], "max_amount": Decimal(20)}
+		hand = self.by_hand(name, "bank_entry", {"account": account("Interest received")})
+		main = self.by_bank_entry(name, "bank.interest", **parameters)
+		self.assert_same(self.rule("bank.interest", name, **parameters), hand, main)
+
+	def test_a_transfer_leg(self):
+		name = transaction(GIRO, DAY, withdrawal=400, bank_party_iban=SAVINGS_IBAN, description="To savings")
+		transaction(SAVINGS, DAY, deposit=400, bank_party_iban=GIRO_IBAN, description="From giro")
+		hand, main = self.by_hand(name, "transfer_leg"), self.by_bank_entry(name, "bank.transfer_leg")
+		self.assert_same(self.rule("bank.transfer_leg", name), hand, main)
+
+	def test_a_liability_with_a_party_on_a_payable_account(self):
+		person = employee()
+		save_settings(start_date=date(2027, 1, 1), liabilities=liabilities_setting(person))
+		LiabilityPaymentTest.post_liability(
+			self, account("Net wages payable"), 2000, "Employee", person, INVOICE_DAY
+		)
+		name = transaction(GIRO, DAY, withdrawal=2000, bank_party_iban=EMPLOYEE_IBAN, description="Wages")
+		main = self.by_bank_entry(name, "bank.liability_payment")
+		self.assert_same(self.rule("bank.liability_payment", name), main)
+
+	def test_wage_tax_on_a_liability_account_of_type_tax(self):
+		wage_tax = account("Wage and church tax payable")
+		save_settings(start_date=date(2027, 1, 1), liabilities=liabilities_setting(wage_tax=wage_tax))
+		LiabilityPaymentTest.post_liability(self, wage_tax, 640, day=INVOICE_DAY)
+		name = transaction(
+			GIRO, DAY, withdrawal=640, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		main = self.by_bank_entry(name, "bank.liability_payment")
+		self.assert_same(self.rule("bank.liability_payment", name), main)
+
+	def test_a_liability_with_a_party_on_a_liability_account_that_is_no_payable(self):
+		"""A payee party on a plain liability account, as for a tax office or a health insurance fund."""
+		tax_office = "Example Tax Office"
+		party_with_iban("Supplier", tax_office, iban(31))
+		wage_tax = account("Wage tax payable")
+		setting = json.loads(liabilities_setting())
+		setting["payees"][0]["party"] = tax_office
+		save_settings(start_date=date(2027, 1, 1), liabilities=json.dumps(setting))
+		LiabilityPaymentTest.post_liability(self, wage_tax, 310, "Supplier", tax_office, INVOICE_DAY)
+		name = transaction(
+			GIRO, DAY, withdrawal=310, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
+		)
+		main = self.by_bank_entry(name, "bank.liability_payment")
+		self.assert_same(self.rule("bank.liability_payment", name), main)
+
+	def test_a_returned_direct_debit_split_into_the_collection_and_the_fee(self):
+		passed = make_account("Items passed through", "Current Liabilities", "Liability")
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=47.63,
+			bank_party_iban=CUSTOMER_IBAN,
+			transaction_type="Retoure",
+			description=RETURN_TEXT,
+		)
+		main = self.by_bank_entry(name, "bank.direct_debit_return", account=passed)
+		self.assert_same(self.rule("bank.direct_debit_return", name, account=passed), main)
+
+	# Payment Entries
+
+	def test_a_sales_invoice(self):
+		number = InvoicePaymentTest.sales_invoice(self, 1190)
+		name = transaction(
+			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {number}"
+		)
+		hand = self.by_hand(
+			name, "pay_invoices", {"invoices": [{"doctype": "Sales Invoice", "name": number}]}
+		)
+		main = self.by_invoice_payment(name)
+		self.assert_same(self.rule("bank.invoice_payment", name), hand, main)
+
+	def test_a_sales_invoice_on_a_receivable_account_other_than_the_default(self):
+		default = frappe.db.get_value("Company", COMPANY, "default_receivable_account")
+		parent = frappe.db.get_value("Account", default, "parent_account")
+		special = frappe.db.get_value("Account", {"account_name": "Debtors special", "company": COMPANY})
+		if not special:
+			special = (
+				frappe.get_doc(
+					{
+						"doctype": "Account",
+						"company": COMPANY,
+						"account_name": "Debtors special",
+						"parent_account": parent,
+						"root_type": "Asset",
+						"account_type": "Receivable",
+						"account_currency": "EUR",
+					}
+				)
+				.insert()
+				.name
+			)
+		document = frappe.get_doc(
+			{
+				"doctype": "Sales Invoice",
+				"company": COMPANY,
+				"customer": CUSTOMER,
+				"debit_to": special,
+				"posting_date": INVOICE_DAY,
+				"set_posting_time": 1,
+				"due_date": DAY,
+				"currency": "EUR",
+				"selling_price_list": PRICE_LIST,
+				"items": [{"item_code": ITEM, "qty": 1, "rate": 450, "income_account": account("Sales")}],
+			}
+		).insert()
+		document.submit()
+		name = transaction(
+			GIRO, DAY, deposit=450, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {document.name}"
+		)
+		choice = {"invoices": [{"doctype": "Sales Invoice", "name": document.name}]}
+		hand = self.by_hand(name, "pay_invoices", choice)
+		main = self.by_invoice_payment(name)
+		found = self.rule("bank.invoice_payment", name)
+		self.assertEqual(found["fields"]["paid_from"], special)
+		self.assert_same(found, hand, main)
+
+	def test_a_purchase_invoice_paid_to_the_supplier(self):
+		number = InvoicePaymentTest.purchase_invoice(self, 119, "INV-2027-88")
+		name = transaction(
+			GIRO, DAY, withdrawal=119, bank_party_iban=SUPPLIER_IBAN, description="INV-2027-88"
+		)
+		hand = self.by_hand(
+			name, "pay_invoices", {"invoices": [{"doctype": "Purchase Invoice", "name": number}]}
+		)
+		main = self.by_invoice_payment(name)
+		self.assert_same(self.rule("bank.invoice_payment", name), hand, main)
+
+	def test_a_party_paid_for_two_invoices_with_a_rest_on_account(self):
+		supplier = "Example Same Voucher Supplies"
+		account_iban = party_with_iban("Supplier", supplier, iban(2051))
+		first = invoice("Supplier", supplier, 60, INVOICE_DAY, "SV-1001")
+		second = invoice("Supplier", supplier, 40, INVOICE_DAY, "SV-1002")
+		name = transaction(
+			GIRO, DAY, withdrawal=120, bank_party_iban=account_iban, description="SV-1001 SV-1002"
+		)
+		parameters = {"allow_on_account": True}
+		hand = self.by_hand(
+			name,
+			"pay_invoices",
+			{
+				"invoices": [
+					{"doctype": "Purchase Invoice", "name": first},
+					{"doctype": "Purchase Invoice", "name": second},
+				]
+			},
+		)
+		main = self.by_party_payment(name, "bank.party_payment", **parameters)
+		found = self.rule("bank.party_payment", name, **parameters)
+		self.assertEqual(found["fields"]["unallocated_amount"], 20.0)
+		self.assert_same(found, hand, main)
+
+	def test_a_customer_paid_on_account_without_an_invoice(self):
+		customer = "Example Same Voucher Customer"
+		account_iban = party_with_iban("Customer", customer, iban(2052))
+		name = transaction(GIRO, DAY, deposit=80, bank_party_iban=account_iban, description="Advance")
+		parameters = {"allow_on_account": True}
+		main = self.by_party_payment(name, "bank.party_payment", **parameters)
+		self.assert_same(self.rule("bank.party_payment", name, **parameters), main)

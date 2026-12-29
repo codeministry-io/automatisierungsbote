@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.settings import (
 	Problem,
 	account_problems,
 	bank_account_problems,
+	bankbote_copy,
 	lines,
 	named_counterparties,
 	problems,
@@ -163,11 +164,12 @@ class ReadSettingsTest(TestCase):
 				self.assertEqual(settings.interest_income_account, "2650 - Interest - EXT")
 		self.assertIsNone(read_settings(values(), STOP).transit_account)
 
-	def test_a_pattern_of_bankbote_outside_the_safe_subset_matches_nothing(self):
-		settings = read_settings(
-			values(), (), bank(sales_invoice_pattern="(RE)-\\d+", purchase_invoice_pattern="[a-")
+	def test_the_patterns_of_bankbote_are_taken_as_they_are(self):
+		settings = read_settings(values(), (), bank(purchase_invoice_pattern=r"RE-\d+|ER\s?\d{4}"))
+		self.assertEqual(
+			(settings.sales_invoice_pattern, settings.purchase_invoice_pattern),
+			(r"RE-\d{4}-\d{4}", r"RE-\d+|ER\s?\d{4}"),
 		)
-		self.assertEqual((settings.sales_invoice_pattern, settings.purchase_invoice_pattern), ("", ""))
 
 	def test_lines(self):
 		self.assertEqual(lines("a\n b ,c;;\n"), ("a", "b", "c"))
@@ -372,3 +374,36 @@ class AccountProblemsTest(TestCase):
 			with self.subTest(text=text):
 				self.assertTrue(text.endswith("."))
 				self.assertIn("{0}", text)
+
+
+class BankboteCopyTest(TestCase):
+	"""The one-time copy of the old bank-side values into Bankbote's settings."""
+
+	def test_values_go_into_empty_fields_only(self):
+		old = {
+			"transit_account": "1360 - Transit - EXT",
+			"fee_expense_account": "4970 - Bank charges - EXT",
+			"transfer_window_days": 9,
+			"sales_invoice_pattern": r"RE-\d+",
+			"purchase_invoice_pattern": None,
+		}
+		current = {"transit_account": "", "fee_account": "4971 - Other - EXT", "transfer_window_days": 5}
+		self.assertEqual(
+			bankbote_copy(old, current),
+			(
+				{
+					"transit_account": "1360 - Transit - EXT",
+					"transfer_window_days": 9,
+					"sales_invoice_pattern": r"RE-\d+",
+				},
+				(),
+			),
+		)
+
+	def test_a_window_bankbote_cannot_hold_is_named_and_a_chosen_one_kept(self):
+		for window in (0, 45, True, "7"):
+			with self.subTest(window=window):
+				self.assertEqual(
+					bankbote_copy({"transfer_window_days": window}, {}), ({}, ("transfer_window_days",))
+				)
+		self.assertEqual(bankbote_copy({"transfer_window_days": 9}, {"transfer_window_days": 12}), ({}, ()))

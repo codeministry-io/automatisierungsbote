@@ -167,3 +167,93 @@ jobs:
           bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
           (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
+
+  frappe-without-bankbote:
+    name: Frappe site without Bankbote (ERPNext v16)
+    # The core and the packs other than accounting work without Bankbote; the tests of the accounting pack skip.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The model library the app declares loads its table of models from the network on import unless told to
+      # use the copy it ships; no step of the tests reaches a service.
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Set up a bench with Frappe and ERPNext version-16
+        run: |
+          pip install frappe-bench==5.31.1
+          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch version-16 ~/frappe-bench
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+
+      - name: Make a site with ERPNext
+        working-directory: /home/runner/frappe-bench
+        env:
+          CI: 'Yes'
+        run: |
+          bench get-app erpnext --branch version-16
+          bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+
+      - name: Install the app and migrate twice
+        # Each part of the app exists once after the install and after each migrate.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site install-app automatisierungsbote
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_with_the_app)
+          bench --site test_site migrate
+          bench --site test_site migrate
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_with_the_app)
+
+      - name: Run the Frappe tests
+        working-directory: /home/runner/frappe-bench
+        env:
+          TYPE: server
+        run: |
+          bench --site test_site set-config allow_tests true
+          bench --site test_site run-tests --app automatisierungsbote
+
+      - name: Remove the app and check the site without it
+        # A decision is on the site when the app is removed: nobody may delete it, but the removal takes it away.
+        working-directory: /home/runner/frappe-bench
+        run: |
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site leave_a_decision_on_the_site)
+          bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
+          bench --site test_site migrate

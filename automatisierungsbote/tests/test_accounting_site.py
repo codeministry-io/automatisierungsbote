@@ -7,6 +7,7 @@ among them a wage tax liability of account type Tax; a second company uses ERPNe
 for the settings. All names are invented; every IBAN has bank code 12345678 and valid check digits."""
 
 import json
+import unittest
 from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal
@@ -303,7 +304,11 @@ def bank_settings_values(**changes) -> dict:
 
 
 def save_bank_settings(**changes) -> None:
-	"""Bankbote's Reconciliation Settings of the company, which hold the bank-side settings the pack reads."""
+	"""Bankbote's Reconciliation Settings of the company, which hold the bank-side settings the pack reads. Without
+	Bankbote the tests of the accounting pack are skipped: the leg of the CI without it runs the core and the other
+	packs."""
+	if "bankbote" not in frappe.get_installed_apps():
+		raise unittest.SkipTest("the accounting pack needs Bankbote")
 	if frappe.db.exists("Reconciliation Settings", COMPANY):
 		frappe.delete_doc("Reconciliation Settings", COMPANY, force=True)
 	frappe.get_doc(bank_settings_values(**changes)).insert(ignore_permissions=True)
@@ -2505,92 +2510,7 @@ class IndexTest(IntegrationTestCase):
 				)
 
 
-class SameVoucherTest(AccountingSiteTestCase):
-	"""A voucher a person books in Bankbote's Reconciliation Workbench and the voucher a rule decides for the same row
-	are the same voucher, apart from the remark and the link to the decision: both go through Bankbote's builder."""
-
-	def shape(self, doctype: str, name: str) -> dict:
-		doc = frappe.get_doc(doctype, name)
-		if doctype == "Journal Entry":
-			fields = ("company", "voucher_type", "posting_date", "cheque_no", "cheque_date", "docstatus")
-			rows = sorted(
-				(
-					row.account,
-					exact(row.debit_in_account_currency),
-					exact(row.credit_in_account_currency),
-					row.party or "",
-					row.cost_center or "",
-				)
-				for row in doc.accounts
-			)
-		else:
-			fields = (
-				"company",
-				"payment_type",
-				"posting_date",
-				"party_type",
-				"party",
-				"paid_from",
-				"paid_to",
-				"paid_amount",
-				"reference_no",
-				"reference_date",
-				"bank_account",
-				"unallocated_amount",
-				"docstatus",
-			)
-			rows = sorted(
-				(
-					row.reference_doctype,
-					row.reference_name,
-					row.payment_term or "",
-					exact(row.allocated_amount),
-				)
-				for row in doc.references
-			)
-		return {
-			"fields": {field: doc.get(field) for field in fields},
-			"rows": rows,
-			"gl": ledger(doctype, name),
-		}
-
-	def by_hand(self, name: str, kind: str, choice: dict | None = None) -> dict:
-		"""What a person books for the row in Bankbote's workbench, taken back again."""
-		preview_of = frappe.get_attr("bankbote.reconciliation.api.preview")
-		post = frappe.get_attr("bankbote.reconciliation.api.post")
-		row = frappe.get_attr("bankbote.reconciliation.api.row")
-		frappe.db.savepoint("by_hand")
-		with acting_as(ACTOR):
-			shown = preview_of(name, kind, json.dumps(choice or {}))
-			self.assertNotIn("ok", shown, shown)
-			answer = post(
-				name, kind, json.dumps(choice or {}), shown["preview_digest"], row(name)["row_version"]
-			)
-		self.assertTrue(answer["ok"], answer)
-		found = self.shape(answer["voucher"]["doctype"], answer["voucher"]["name"])
-		frappe.db.rollback(save_point="by_hand")
-		self.assertEqual(transaction_state(name)[0], "Unreconciled")
-		return found
-
-	def test_a_bank_fee_by_hand_and_by_a_rule(self):
-		name = transaction(
-			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
-		)
-		hand = self.by_hand(name, "bank_fee")
-		_preview, out = self.run_action("bank.fee", name, **FEE)
-		self.assertEqual(self.shape("Journal Entry", out["name"]), hand)
-
-	def test_the_payment_of_a_sales_invoice_by_hand_and_by_a_rule(self):
-		invoice = InvoicePaymentTest.sales_invoice(self, 1190)
-		name = transaction(
-			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
-		)
-		hand = self.by_hand(
-			name, "pay_invoices", {"invoices": [{"doctype": "Sales Invoice", "name": invoice}]}
-		)
-		_preview, out = self.run_action("bank.invoice_payment", name)
-		self.assertEqual(self.shape("Payment Entry", out["name"]), hand)
-
+class WithoutBankboteTest(AccountingSiteTestCase):
 	def test_without_bankbote_nothing_is_certain_and_nothing_is_posted(self):
 		name = transaction(
 			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
@@ -2603,4 +2523,33 @@ class SameVoucherTest(AccountingSiteTestCase):
 			self.assertEqual(preview["reasons"][-1]["code"], "bankbote_missing")
 			with acting_as(ACTOR), self.assertRaises(site.Refused):
 				self.registry.action("bank.fee").execute(certain)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
+
+	def test_a_bankbote_of_another_interface_version_counts_as_missing(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
+		)
+		describe = frappe.get_attr("bankbote.interface.describe")
+		with mock.patch("bankbote.interface.describe", return_value={**describe(), "interface": 2}):
+			preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(
+			(preview["status"], preview["reasons"][-1]["code"]), ("not certain", "bankbote_missing")
+		)
+
+	def test_a_voucher_bankbote_would_refuse_is_not_certain_when_decided(self):
+		"""A row on hold in the workbench: the decision says so and goes to a person; nothing would fail later."""
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
+		)
+		hold = frappe.get_attr("bankbote.reconciliation.api.hold")
+		with acting_as(ACTOR):
+			self.assertTrue(hold(name, "Ask first")["ok"])
+		preview = self.preview("bank.fee", name, **FEE)
+		self.assertEqual(preview["status"], "not certain")
+		self.assertEqual(
+			preview["reasons"][-1], {"code": "bankbote_refused", "params": {"refusal": "row_held"}}
+		)
+		self.assertTrue(preview["voucher"])
+		with acting_as(ACTOR), self.assertRaises(site.Refused):
+			self.registry.action("bank.fee").execute(preview)
 		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))

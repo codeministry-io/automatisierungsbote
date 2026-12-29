@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.accounting.plans import needs_bankbote
+from automatisierungsbote.packs.accounting.plans import needs_bankbote, refused_by_bankbote
 from automatisierungsbote.packs.accounting.vouchers import spec_of
 
 ROW = "ACC-BTN-2027-00001"
@@ -26,6 +26,7 @@ class SpecTest(TestCase):
 					"party_type": "Supplier",
 					"party": "Muster Finanzamt",
 					"bank_account": None,
+					"role": "liability",
 				},
 				{
 					"account": "1200 - Giro - EXT",
@@ -34,6 +35,7 @@ class SpecTest(TestCase):
 					"party_type": None,
 					"party": None,
 					"bank_account": "Giro - Example Bank",
+					"role": "bank",
 				},
 			],
 		}
@@ -50,10 +52,31 @@ class SpecTest(TestCase):
 						"credit": Decimal(0),
 						"party_type": "Supplier",
 						"party": "Muster Finanzamt",
+						"settles": True,
 					},
 					{"account": "1200 - Giro - EXT", "debit": Decimal(0), "credit": Decimal("120.00")},
 				],
 			},
+		)
+
+	def test_the_accounts_a_tax_rule_names_settle_and_a_fee_does_not(self):
+		voucher = {
+			"doctype": "Journal Entry",
+			"bank_transaction": ROW,
+			"user_remark": "Taxes",
+			"lines": [
+				{"account": "1780 - VAT - EXT", "debit": Decimal(5), "credit": Decimal(0), "role": "account"},
+				{
+					"account": "4970 - Fees - EXT",
+					"debit": Decimal(1),
+					"credit": Decimal(0),
+					"role": "fee_expense",
+				},
+				{"account": "1200 - Giro - EXT", "debit": Decimal(0), "credit": Decimal(6), "role": "bank"},
+			],
+		}
+		self.assertEqual(
+			[line.get("settles", False) for line in spec_of(voucher)["lines"]], [True, False, False]
 		)
 
 	def test_the_payment_of_one_invoice_leaves_an_overpayment_with_the_party(self):
@@ -141,3 +164,22 @@ class NeedsBankboteTest(TestCase):
 	def test_an_action_that_does_not_apply_stays_as_it_is(self):
 		preview = {"status": "not applicable", "reasons": [], "voucher": None}
 		self.assertEqual(needs_bankbote(preview), preview)
+
+
+class RefusedByBankboteTest(TestCase):
+	def test_a_voucher_bankbote_would_not_post_is_not_certain_with_its_code(self):
+		preview = {
+			"status": "certain",
+			"reasons": [{"code": "fee_phrase", "params": {}}],
+			"voucher": {"x": 1},
+		}
+		found = refused_by_bankbote(preview, "row_held")
+		self.assertEqual(found["status"], "not certain")
+		self.assertEqual(
+			found["reasons"][-1], {"code": "bankbote_refused", "params": {"refusal": "row_held"}}
+		)
+		self.assertEqual(found["voucher"], {"x": 1})
+		self.assertEqual(
+			refused_by_bankbote({"status": "certain", "reasons": None}, "x")["reasons"],
+			[{"code": "bankbote_refused", "params": {"refusal": "x"}}],
+		)

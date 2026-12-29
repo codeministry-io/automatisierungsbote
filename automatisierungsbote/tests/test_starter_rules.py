@@ -134,7 +134,7 @@ class StarterRulesTest(IntegrationTestCase):
 		)
 		self.assertEqual(
 			missing[key("purchase_invoice")]["settings"],
-			"Pattern of Purchase Invoice Numbers in Bankbote's Reconciliation Settings",
+			"Pattern for purchase invoice numbers in Bankbote's Reconciliation Settings",
 		)
 		self.assertEqual(
 			missing[key("social_security")]["settings"], "Liability Accounts and Payees (social_security)"
