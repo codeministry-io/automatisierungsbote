@@ -875,6 +875,18 @@ def remember_iban(
 	return {"doctype": BANK_ACCOUNT, "name": document.name}
 
 
+def _would_post(preview: Mapping[str, object]) -> bool:
+	"""Whether a preview is certain, has a voucher and passes the guards it carries: only then is Bankbote asked
+	whether it would post it, so that a case the pack's own guards stop keeps their reasons alone."""
+	checks = preview.get("checks")
+	return (
+		preview.get("status") == "certain"
+		and isinstance(preview.get("voucher"), Mapping)
+		and isinstance(checks, Mapping)
+		and all(isinstance(item, Mapping) and item.get("passed") is True for item in checks.values())
+	)
+
+
 class Builder:
 	"""The build of one action: the context of the row named by the fact `bank_transaction`, and the pure build; the
 	preview of an invoice payment also names the parties whose Bank Accounts carry the row's IBAN, and the preview of a
@@ -894,7 +906,7 @@ class Builder:
 		preview = BUILDERS[self.action](context, parameters)
 		if not context.settings.bank_settings_found:
 			return needs_bankbote(preview)
-		if isinstance(preview.get("voucher"), Mapping):
+		if _would_post(preview):
 			refusal = bankbote_refusal(preview["voucher"])
 			if refusal == Code.BANKBOTE_MISSING.value:
 				return needs_bankbote(preview)

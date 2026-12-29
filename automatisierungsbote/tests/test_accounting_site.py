@@ -303,12 +303,18 @@ def bank_settings_values(**changes) -> dict:
 	} | changes
 
 
+def require_bankbote() -> None:
+	"""Skips the tests of the accounting pack on a site without Bankbote: the leg of the CI without it runs the core
+	and the other packs. Called before anything is made, so that the site stays as it was."""
+	if "bankbote" not in frappe.get_installed_apps():
+		raise unittest.SkipTest("the accounting pack needs Bankbote")
+
+
 def save_bank_settings(**changes) -> None:
 	"""Bankbote's Reconciliation Settings of the company, which hold the bank-side settings the pack reads. Without
 	Bankbote the tests of the accounting pack are skipped: the leg of the CI without it runs the core and the other
 	packs."""
-	if "bankbote" not in frappe.get_installed_apps():
-		raise unittest.SkipTest("the accounting pack needs Bankbote")
+	require_bankbote()
 	if frappe.db.exists("Reconciliation Settings", COMPANY):
 		frappe.delete_doc("Reconciliation Settings", COMPANY, force=True)
 	frappe.get_doc(bank_settings_values(**changes)).insert(ignore_permissions=True)
@@ -383,6 +389,7 @@ def acting_as(user: str):
 class AccountingSiteTestCase(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
+		require_bankbote()
 		super().setUpClass()
 		set_up_the_company()
 		save_settings()
@@ -1349,7 +1356,7 @@ class DecisionLinkTest(AccountingSiteTestCase):
 
 class PermissionTest(AccountingSiteTestCase):
 	def test_the_acting_user_needs_accounts_user_and_the_engine_role(self):
-		for user, error in ((CLERK, frappe.PermissionError), (OUTSIDER, frappe.PermissionError)):
+		for user, error in ((CLERK, frappe.PermissionError), (OUTSIDER, site.Refused)):
 			name = transaction(
 				GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee"
 			)

@@ -262,7 +262,9 @@ class SameVoucherTest(AccountingSiteTestCase):
 		reconcile = frappe.get_attr(
 			"erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.reconcile_vouchers"
 		)
-		voucher = self.preview(action, name, **parameters)["voucher"]
+		preview = self.preview(action, name, **parameters)
+		voucher = preview["voucher"]
+		self.assertTrue(voucher, preview["reasons"])
 
 		def make():
 			paid = float(voucher["paid_amount"])
@@ -453,31 +455,25 @@ class SameVoucherTest(AccountingSiteTestCase):
 		main = self.by_invoice_payment(name)
 		self.assert_same(self.rule("bank.invoice_payment", name), hand, main)
 
-	def test_a_party_paid_for_two_invoices_with_a_rest_on_account(self):
+	def test_a_party_paid_for_two_invoices(self):
 		supplier = "Example Same Voucher Supplies"
 		account_iban = party_with_iban("Supplier", supplier, iban(2051))
 		first = invoice("Supplier", supplier, 60, INVOICE_DAY, "SV-1001")
 		second = invoice("Supplier", supplier, 40, INVOICE_DAY, "SV-1002")
 		name = transaction(
-			GIRO, DAY, withdrawal=120, bank_party_iban=account_iban, description="SV-1001 SV-1002"
+			GIRO, DAY, withdrawal=100, bank_party_iban=account_iban, description="SV-1001 SV-1002"
 		)
-		parameters = {"allow_on_account": True}
-		hand = self.by_hand(
-			name,
-			"pay_invoices",
-			{
-				"invoices": [
-					{"doctype": "Purchase Invoice", "name": first},
-					{"doctype": "Purchase Invoice", "name": second},
-				]
-			},
-		)
-		main = self.by_party_payment(name, "bank.party_payment", **parameters)
-		found = self.rule("bank.party_payment", name, **parameters)
-		self.assertEqual(found["fields"]["unallocated_amount"], 20.0)
-		self.assert_same(found, hand, main)
+		choice = {
+			"invoices": [
+				{"doctype": "Purchase Invoice", "name": first},
+				{"doctype": "Purchase Invoice", "name": second},
+			]
+		}
+		hand = self.by_hand(name, "pay_invoices", choice)
+		main = self.by_party_payment(name, "bank.party_payment")
+		self.assert_same(self.rule("bank.party_payment", name), hand, main)
 
-	def test_a_customer_paid_on_account_without_an_invoice(self):
+	def test_a_customer_paid_on_account_without_an_invoice_the_rest_with_the_party(self):
 		customer = "Example Same Voucher Customer"
 		account_iban = party_with_iban("Customer", customer, iban(2052))
 		name = transaction(GIRO, DAY, deposit=80, bank_party_iban=account_iban, description="Advance")

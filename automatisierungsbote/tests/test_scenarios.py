@@ -58,6 +58,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	ledger,
 	make_account,
 	party_with_iban,
+	require_bankbote,
 	save_settings,
 	set_up_the_company,
 	transaction,
@@ -230,6 +231,7 @@ class ScenarioTestCase(IntegrationTestCase):
 
 	@classmethod
 	def setUpClass(cls):
+		require_bankbote()
 		super().setUpClass()
 		helpers.make_data()
 		set_up_the_company()
