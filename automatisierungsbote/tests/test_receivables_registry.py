@@ -72,6 +72,12 @@ class DeclarationsTest(TestCase):
 			(reminder.document_type, reminder.event, reminder.missed, reminder.due),
 			("Dunning", "on_submit", site.missed_reminders, site.due_reminders),
 		)
+		self.assertEqual(
+			(invoice.pending, invoice.pending_fields), (facts.invoice_waits, facts.INVOICE_WAITING_FIELDS)
+		)
+		self.assertEqual(
+			(reminder.pending, reminder.pending_fields), (facts.reminder_waits, facts.REMINDER_WAITING_FIELDS)
+		)
 
 	def test_the_action_sends_a_reminder_and_is_compared(self):
 		action = self.registry.action(plans.SEND_REMINDER)

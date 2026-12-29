@@ -128,3 +128,21 @@ class FactsTest(TestCase):
 		keys = [fact.key for fact in facts.FACTS]
 		self.assertEqual(len(keys), len(set(keys)))
 		self.assertTrue(all(key.startswith("receivables.") for key in keys))
+
+
+class WaitingTest(TestCase):
+	def test_a_proposal_waits_while_its_invoice_is_open(self):
+		self.assertTrue(facts.invoice_waits({"docstatus": 1, "outstanding_amount": 119.0}))
+		for values in (
+			{"docstatus": 1, "outstanding_amount": 0},
+			{"docstatus": 2, "outstanding_amount": 119.0},
+			{"docstatus": 1, "outstanding_amount": None},
+			{"docstatus": 1, "outstanding_amount": "x"},
+		):
+			with self.subTest(values=values):
+				self.assertFalse(facts.invoice_waits(values))
+
+	def test_a_proposal_waits_while_its_reminder_is_unresolved(self):
+		self.assertTrue(facts.reminder_waits({"docstatus": 1, "status": "Unresolved"}))
+		self.assertFalse(facts.reminder_waits({"docstatus": 1, "status": "Resolved"}))
+		self.assertFalse(facts.reminder_waits({"docstatus": 2, "status": "Unresolved"}))
