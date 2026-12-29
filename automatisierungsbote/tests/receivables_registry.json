@@ -17,7 +17,7 @@
 				"pending": "row_waits",
 				"pending_fields": [
 					"docstatus",
-					"outstanding"
+					"parent"
 				],
 				"company_of": "company_of_row",
 				"date_of": "date_of_row",
@@ -344,7 +344,7 @@
 					{
 						"type": "text",
 						"key": "receivables.possible_payment_names",
-						"label": "Unassigned credits that could be this invoice's payment, by name",
+						"label": "Unassigned credits that could be this invoice's payment, with amount and date",
 						"choices": [],
 						"document_type": null,
 						"observed": false
@@ -574,6 +574,16 @@
 						"help": "A reminder for them is only ever proposed.",
 						"placeholders": [],
 						"document_type": "Customer",
+						"filters": [],
+						"placeholder_help": []
+					},
+					{
+						"type": "number",
+						"key": "ignored_credit",
+						"label": "Credits up to this amount are ignored",
+						"help": "A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.",
+						"placeholders": [],
+						"document_type": null,
 						"filters": [],
 						"placeholder_help": []
 					},

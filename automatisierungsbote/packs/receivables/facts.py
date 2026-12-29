@@ -102,7 +102,7 @@ FACTS = (
 	Fact(
 		POSSIBLE_PAYMENT_NAMES,
 		FactType.TEXT,
-		"Unassigned credits that could be this invoice's payment, by name",
+		"Unassigned credits that could be this invoice's payment, with amount and date",
 	),
 )
 
@@ -155,12 +155,22 @@ class Reminder:
 
 
 @dataclass(frozen=True)
+class Credit:
+	"""A credit nobody has assigned yet that could be this invoice's payment: the document, its amount in the currency
+	of the company and its date."""
+
+	name: str
+	amount: Decimal
+	posting_date: date
+
+
+@dataclass(frozen=True)
 class BankValues:
 	"""What the bank data of the company say: the date of the newest bank row of the bank account whose newest row is
-	the oldest, and the names of the credits nobody has assigned yet that could be this invoice's payment."""
+	the oldest, and the credits nobody has assigned yet that could be this invoice's payment."""
 
 	newest: date | None = None
-	possible_payments: tuple[str, ...] = ()
+	possible_payments: tuple[Credit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -187,7 +197,7 @@ class CaseValues:
 
 
 INVOICE_WAITING_FIELDS = ("docstatus", "outstanding_amount")
-ROW_WAITING_FIELDS = ("docstatus", "outstanding")
+ROW_WAITING_FIELDS = ("docstatus", "parent")
 REMINDER_WAITING_FIELDS = ("docstatus", "status")
 
 
@@ -202,12 +212,6 @@ def _positive(value: object) -> bool:
 def invoice_waits(values: Mapping[str, object]) -> bool:
 	"""Whether a proposal about an invoice still waits for a person: submitted, with an amount outstanding."""
 	return values.get("docstatus") == 1 and _positive(values.get("outstanding_amount"))
-
-
-def row_waits(values: Mapping[str, object]) -> bool:
-	"""Whether a proposal about a row of a payment schedule still waits for a person: submitted, with an amount
-	outstanding on the row."""
-	return values.get("docstatus") == 1 and _positive(values.get("outstanding"))
 
 
 def reminder_waits(values: Mapping[str, object]) -> bool:
@@ -258,6 +262,27 @@ def first_reminders(reminders: Sequence[Reminder]) -> dict[str, date]:
 		for row in item.rows:
 			found.setdefault(row, item.posting_date)
 	return found
+
+
+def credits_text(credits: Sequence[Credit]) -> str:
+	"""The credits as the text a fact holds: each with its amount and date."""
+	return json.dumps([[item.name, str(item.amount), item.posting_date.isoformat()] for item in credits])
+
+
+def read_credits(text: object) -> list[Credit]:
+	"""The credits from the text of their fact; what does not read is left out."""
+	try:
+		found = json.loads(text) if isinstance(text, str) else []
+	except ValueError:
+		return []
+	credits = []
+	for item in found if isinstance(found, list) else ():
+		try:
+			name, amount, day = item
+			credits.append(Credit(str(name), Decimal(str(amount)), date.fromisoformat(day)))
+		except TypeError, ValueError, ArithmeticError:
+			continue
+	return credits
 
 
 def types_text(types: Mapping[str, DunningType]) -> str:
@@ -311,7 +336,7 @@ def facts(values: CaseValues) -> dict[str, object]:
 		FLAT_SUM_PAID: sum((item.paid for item in charged), Decimal(0)),
 		FLAT_SUM_OTHER_ROWS: max((item.fee for item in others), default=Decimal(0)),
 		POSSIBLE_PAYMENTS: len(values.bank.possible_payments),
-		POSSIBLE_PAYMENT_NAMES: ", ".join(values.bank.possible_payments),
+		POSSIBLE_PAYMENT_NAMES: credits_text(values.bank.possible_payments),
 		LATER_REMINDER: False,
 	}
 	dates = case_due_dates(invoice, rows)

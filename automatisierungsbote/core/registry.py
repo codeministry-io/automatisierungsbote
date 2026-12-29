@@ -287,8 +287,8 @@ class Trigger:
 	`identity`, when given, says which facts identify a case (`Identity`), so that a person can make a rule from a
 	decision; without it such a rule starts without conditions.
 
-	`pending(values)`, when given with the fields it reads (`pending_fields`), says from those fields of a document
-	whether it still waits for a person, such as a bank row that nothing has reconciled yet: a proposal about a
+	`pending(values)`, when given with the fields it reads (`pending_fields`), says from those fields of a document,
+	and from what it reads on the site through them, such as a parent document, whether it still waits for a person, such as a bank row that nothing has reconciled yet: a proposal about a
 	document that no longer waits is not open. Without it a document waits as long as its proposal is open."""
 
 	name: str

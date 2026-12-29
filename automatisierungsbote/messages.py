@@ -346,6 +346,7 @@ REMINDER_INVOICE_CHANGED = (
 )
 REMINDER_NOT_SUBMITTED = "it is not submitted or is a return"
 REMINDER_OUTSTANDING_CHANGED = "the outstanding amount is {0} instead of {1}"
+REMINDER_FLAT_SUM_CHANGED = "the flat sum to claim is {0} instead of {1}"
 REMINDER_LEVEL_CHANGED = "it has reached reminder level {0} instead of {1}"
 REMINDER_FIRST_WITH_CHARGES = "A first reminder claims no fee and no interest, but the Dunning Type {0} has them. Choose a Dunning Type without charges for the first level."
 REMINDER_SWITCHED_OFF = "Reminders are switched off for the company {0}, so nothing is sent."

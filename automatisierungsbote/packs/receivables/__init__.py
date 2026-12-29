@@ -31,7 +31,7 @@ def declarations() -> tuple[object, ...]:
 			"on_submit",
 			site.row_applies,
 			describe=plans.describe_case,
-			pending=facts.row_waits,
+			pending=site.row_waits,
 			pending_fields=facts.ROW_WAITING_FIELDS,
 			company_of=site.company_of_row,
 			date_of=site.date_of_row,

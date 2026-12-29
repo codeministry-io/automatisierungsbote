@@ -1944,7 +1944,10 @@ The first reminder claims no flat sum and no interest.,Die Zahlungserinnerung fo
 Total without interest,Gesamtbetrag ohne Zinsen
 Type of the customer,Art des Kunden
 Unassigned credits that could be this invoice's payment,"Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten"
-"Unassigned credits that could be this invoice's payment, by name","Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten, mit Namen"
 no interest: this is the first reminder,keine Zinsen: Dies ist die erste Mahnung
 the day after {day},dem Tag nach dem {day}
 Remind Invoices Due On or After,"An Rechnungen erinnern, fällig ab",Automation Company Settings
+Credits up to this amount are ignored,Gutschriften bis zu diesem Betrag werden nicht beachtet
+"A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.","Eine nicht zugeordnete Gutschrift oder Zahlung von höchstens diesem Betrag, etwa ein zu viel gezahlter Cent, hält eine Mahnung nicht davon ab, automatisch hinauszugehen; 4,99, wenn leer, wie der Mindestbetrag der Startregeln."
+"Unassigned credits that could be this invoice's payment, with amount and date","Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten, mit Betrag und Datum"
+the flat sum to claim is {0} instead of {1},die zu fordernde Pauschale ist {0} statt {1}

@@ -42,6 +42,7 @@ SUMMARY = (
 )
 DEFAULT_PAYMENT_DAYS = 14
 DEFAULT_BANK_DAYS = 3
+DEFAULT_IGNORED_CREDIT = Decimal("4.99")
 PLACEHOLDERS = ("customer", "invoice", "due_date", "outstanding", "total", "deadline", "level", "company")
 PLACEHOLDER_HELP = (
 	("customer", "the name of the customer"),
@@ -131,6 +132,13 @@ PARAMETERS = (
 		"Customers never reminded automatically",
 		"A reminder for them is only ever proposed.",
 		document_type="Customer",
+	),
+	Parameter(
+		"ignored_credit",
+		ParameterType.NUMBER,
+		"Credits up to this amount are ignored",
+		"A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from "
+		"going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.",
 	),
 	Parameter(
 		"max_automatic_days",
@@ -294,6 +302,22 @@ def _amount(value: object) -> Decimal:
 	return value if isinstance(value, Decimal) and value.is_finite() else Decimal(0)
 
 
+def _amount_parameter(value: object, default: Decimal) -> Decimal:
+	if isinstance(value, bool) or not isinstance(value, int | Decimal) or value < 0:
+		return default
+	return Decimal(value)
+
+
+def credits_shown(credits: list[keys.Credit], ignored: Decimal) -> str:
+	"""The credits that count, each with its amount and date, as the check names them; a credit of at most `ignored`
+	does not count."""
+	return ", ".join(
+		f"{item.name} ({item.amount}, {item.posting_date.isoformat()})"
+		for item in credits
+		if abs(item.amount) > ignored
+	)
+
+
 def addresses(value: object) -> list[str]:
 	"""The addresses of a text separated by commas or semicolons."""
 	return [item.strip() for item in _text(value).replace(";", ",").split(",") if item.strip()]
@@ -372,7 +396,10 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 		"bank_data_date": facts.get(keys.BANK_DATE),
 		"bank_days": bank_days,
 		"bank_data_fresh": _count(age) and age <= bank_days,  # type: ignore[operator]
-		"possible_payments": facts.get(keys.POSSIBLE_PAYMENT_NAMES) or "",
+		"possible_payments": credits_shown(
+			keys.read_credits(facts.get(keys.POSSIBLE_PAYMENT_NAMES)),
+			_amount_parameter(parameters.get("ignored_credit"), DEFAULT_IGNORED_CREDIT),
+		),
 		"modes_of_payment": modes if isinstance(modes, str) else None,
 		"collected_modes": _names(parameters.get("collected_modes")),
 		"excluded_customers": _names(parameters.get("excluded_customers")),

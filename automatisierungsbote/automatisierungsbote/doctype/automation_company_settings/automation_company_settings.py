@@ -52,10 +52,22 @@ class AutomationCompanySettings(Document):
 			problem = account_problem(self.company, self.acting_user)
 			if problem:
 				frappe.throw(problem)
-		if self.receivables_enabled and not self.receivables_from:
-			self.receivables_from = today()
+		self.set_receivables_from()
 		self.check_model()
 		model_setup.prepare(self)
+
+	def set_receivables_from(self) -> None:
+		"""Each time the receivables pack is switched on, it starts from that day, unless the same save names another
+		day; without a day it reminds nothing, so a switch that is on always has one."""
+		if not self.receivables_enabled:
+			return
+		before = self.get_doc_before_save()
+		switched_on = not (before and before.receivables_enabled)
+		chosen = bool(self.receivables_from) and (
+			before is None or str(self.receivables_from) != str(before.receivables_from or "")
+		)
+		if (switched_on and not chosen) or not self.receivables_from:
+			self.receivables_from = today()
 
 	def check_model(self) -> None:
 		if not self.model_steps_allowed and not self.model and not self.second_model:

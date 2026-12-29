@@ -27,6 +27,7 @@ from automatisierungsbote.packs.receivables.facts import (
 	WHOLE_INVOICE,
 	BankValues,
 	CaseValues,
+	Credit,
 	DunningType,
 	InvoiceValues,
 	Reminder,
@@ -62,23 +63,24 @@ def _decimal(value: object) -> Decimal:
 
 
 def switched_on(company: object) -> tuple[bool, date | None]:
-	"""Whether the pack works for the company, and the first due date it reminds (None: no limit)."""
+	"""Whether the pack works for the company, and the first due date it reminds. A company switched on without that
+	day, which only a write that skips the validation of the settings leaves, has no case."""
 	import frappe
 	from frappe.utils import getdate
 
 	if not company:
 		return False, None
 	found = frappe.db.get_value(SETTINGS, company, ["receivables_enabled", "receivables_from"], as_dict=True)
-	if not found or not found.receivables_enabled:
+	if not found or not found.receivables_enabled or not found.receivables_from:
 		return False, None
-	return True, getdate(found.receivables_from) if found.receivables_from else None
+	return True, getdate(found.receivables_from)
 
 
 def _in_scope(company: object, due: object) -> bool:
 	from frappe.utils import getdate
 
 	enabled, since = switched_on(company)
-	return enabled and (since is None or getdate(due) >= since)
+	return enabled and getdate(due) >= since  # type: ignore[operator]
 
 
 def _invoice_open(name: str) -> tuple[str, bool]:
@@ -113,6 +115,20 @@ def row_applies(document: Any) -> bool:
 	return open_ and _in_scope(company, document.due_date)
 
 
+def row_waits(values: Mapping[str, Any]) -> bool:
+	"""Whether a proposal about a row of a payment schedule still waits for a person: the row is submitted, and on
+	what ERPNext computes, its invoice and the row itself still have an amount outstanding. The stored outstanding
+	amount of a row is not enough: ERPNext lowers it only for a payment that names its payment term."""
+	import frappe
+
+	if values.get("docstatus") != 1 or not values.get("parent"):
+		return False
+	invoice = frappe.get_doc(INVOICE, values["parent"])
+	if invoice.docstatus != 1 or _decimal(invoice.outstanding_amount) <= 0:
+		return False
+	return _decimal(_schedule_outstanding(invoice).get(values.get("name"), 0)) > 0
+
+
 def company_of_row(document: Any) -> Any:
 	import frappe
 
@@ -126,14 +142,16 @@ def date_of_row(document: Any) -> Any:
 
 
 def invoice_applies(document: Any) -> bool:
-	"""Whether a Sales Invoice without a payment schedule is a case: submitted, no return, with an amount outstanding,
-	past its due date, of a company the pack works for and due on or after the day it starts from."""
+	"""Whether a Sales Invoice without a payment schedule is a case: an opening invoice, which is the only kind
+	`create_dunning` reminds as a whole, submitted, no return, with an amount outstanding, past its due date, of a
+	company the pack works for and due on or after the day it starts from."""
 	from frappe.utils import flt, getdate
 
 	return bool(
 		getattr(document, "doctype", None) == INVOICE
 		and document.docstatus == 1
 		and not document.get("is_return")
+		and document.get("is_opening") == "Yes"
 		and not document.get("payment_schedule")
 		and flt(document.get("outstanding_amount")) > 0
 		and document.get("due_date")
@@ -168,7 +186,7 @@ def _scope_where(query: Any, company: str, due_field: Any) -> Any:
 	enabled, since = switched_on(company)
 	if not enabled:
 		return query.where(due_field.isnull() & due_field.isnotnull())
-	return query.where(due_field >= since) if since else query
+	return query.where(due_field >= since)
 
 
 def _reminded_rows() -> Any:
@@ -238,6 +256,7 @@ def _overdue_invoices(company: str, day: date) -> Any:
 		.where(invoice.company == company)
 		.where(invoice.docstatus == 1)
 		.where(invoice.is_return == 0)
+		.where(invoice.is_opening == "Yes")
 		.where(invoice.outstanding_amount > 0)
 		.where(invoice.due_date < day)
 		.where(invoice.name.notin(scheduled))
@@ -441,23 +460,26 @@ def _bank_date(company: str) -> date | None:
 
 
 def bank_values(invoice: InvoiceValues, outstanding: Decimal) -> BankValues:
-	"""The bank data of the company and the credits nobody assigned that could be the invoice's payment: bank rows with
-	an amount not allocated whose party is the customer, whose amount is the outstanding amount of the case or whose
-	text names the invoice; and payments, credit notes and journal entries of the customer whose credit on the
-	receivable account is not allocated to an invoice, as the payment ledger shows them."""
+	"""The bank data of the company and the credits nobody assigned that could be the invoice's payment, each with its
+	amount and date, the largest first: bank rows with an amount not allocated whose party is the customer, whose
+	amount is the outstanding amount of the case or whose text names the invoice; and payments, credit notes and
+	journal entries of the customer whose credit on the receivable account is not allocated to an invoice, as the
+	payment ledger shows them. A payment that names a Sales Order is an advance for that order and is left out."""
 	import frappe
-	from frappe.query_builder.functions import Sum
+	from frappe.query_builder import Order
+	from frappe.query_builder.functions import Min, Sum
+	from frappe.utils import getdate
 
 	accounts = frappe.get_all(
 		"Bank Account", filters={"company": invoice.company, "is_company_account": 1}, pluck="name"
 	)
-	rows: list[str] = []
+	found: list[Credit] = []
 	if accounts:
 		table = frappe.qb.DocType("Bank Transaction")
 		pattern = f"%{invoice.name}%"
 		rows = (
 			frappe.qb.from_(table)
-			.select(table.name)
+			.select(table.name, table.unallocated_amount, table.date)
 			.where(table.docstatus == 1)
 			.where(table.bank_account.isin(accounts))
 			.where(table.deposit > 0)
@@ -468,27 +490,38 @@ def bank_values(invoice: InvoiceValues, outstanding: Decimal) -> BankValues:
 				| table.description.like(pattern)
 				| table.reference_number.like(pattern)
 			)
-			.orderby(table.date)
+			.orderby(table.unallocated_amount, order=Order.desc)
 			.limit(PAYMENT_LIMIT)
-			.run(pluck=True)
+			.run()
 		)
+		found += [Credit(name, _decimal(amount), getdate(day)) for name, amount, day in rows]
 	ledger = frappe.qb.DocType("Payment Ledger Entry")
+	reference = frappe.qb.DocType("Payment Entry Reference")
+	for_orders = (
+		frappe.qb.from_(reference)
+		.select(reference.parent)
+		.where(reference.reference_doctype == "Sales Order")
+		.where(reference.docstatus == 1)
+	)
+	balance = Sum(ledger.amount)
 	credits = (
 		frappe.qb.from_(ledger)
-		.select(ledger.against_voucher_no)
+		.select(ledger.against_voucher_no, balance, Min(ledger.posting_date))
 		.where(ledger.company == invoice.company)
 		.where(ledger.party_type == "Customer")
 		.where(ledger.party == invoice.customer)
 		.where(ledger.account_type == "Receivable")
 		.where(ledger.delinked == 0)
 		.where(ledger.against_voucher_type.isin(["Payment Entry", "Journal Entry", INVOICE]))
+		.where((ledger.against_voucher_type != "Payment Entry") | ledger.against_voucher_no.notin(for_orders))
 		.groupby(ledger.against_voucher_type, ledger.against_voucher_no)
-		.having(Sum(ledger.amount) < 0)
-		.orderby(ledger.against_voucher_no)
+		.having(balance < 0)
+		.orderby(balance)
 		.limit(PAYMENT_LIMIT)
-		.run(pluck=True)
+		.run()
 	)
-	return BankValues(_bank_date(invoice.company), (*rows, *credits))
+	found += [Credit(name, -_decimal(amount), getdate(day)) for name, amount, day in credits]
+	return BankValues(_bank_date(invoice.company), tuple(found))
 
 
 def _dunning_types(company: str) -> dict[str, DunningType]:
@@ -713,6 +746,8 @@ def execute(preview: Mapping[str, Any]) -> dict[str, str]:
 		sum((item.paid for item in charged), Decimal(0)),
 		max((item.fee for item in others), default=Decimal(0)),
 	)
+	if fee != preview.get("flat_sum", fee):
+		_refuse(invoice.name, _(messages.REMINDER_FLAT_SUM_CHANGED).format(fee, preview.get("flat_sum")))
 	posting = getdate(dunning.posting_date)
 	first = first_reminders(reminders)
 	dunning.dunning_fee = float(fee) / rate
