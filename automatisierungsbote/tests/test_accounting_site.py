@@ -1261,26 +1261,34 @@ class CheckTest(AccountingSiteTestCase):
 		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.25")))
 
 	def test_a_tax_line_that_appears_on_the_posted_voucher_is_refused(self):
-		"""The voucher read back after posting must be the preview's; a tax line the preview did not have is refused."""
-		from erpnext.accounts.doctype.bank_reconciliation_tool import bank_reconciliation_tool
+		"""The voucher read back after posting must be the preview's; a tax line the preview did not have is refused
+		and nothing stays posted."""
+		posting = frappe.get_module("bankbote.reconciliation.posting")
+		build = posting._journal_entry
 
-		post = bank_reconciliation_tool.create_bank_entry_and_reconcile
-
-		def with_a_tax_line(**values):
-			entries = values.pop("entries")
-			entries[0] = entries[0] | {"debit": entries[0]["debit"] - 1}
-			entries.append({"account": account("Value added tax"), "debit": 1.0, "credit": 0.0})
-			return post(entries=entries, **values)
+		def with_a_tax_line(spec, row, company):
+			entry = build(spec, row, company)
+			entry.accounts[0].debit_in_account_currency -= 1
+			entry.append(
+				"accounts",
+				{
+					"account": account("Value added tax"),
+					"debit_in_account_currency": 1.0,
+					"credit_in_account_currency": 0.0,
+				},
+			)
+			return entry
 
 		name = self.fee_row(withdrawal=7.75)
 		preview = self.preview("bank.fee", name, **FEE)
 		self.assertEqual(self.failed("bank.fee", preview), {})
 		with (
-			mock.patch.object(bank_reconciliation_tool, "create_bank_entry_and_reconcile", with_a_tax_line),
+			mock.patch.object(posting, "_journal_entry", with_a_tax_line),
 			acting_as(ACTOR),
 			self.assertRaises(site.Refused),
 		):
 			self.registry.action("bank.fee").execute(preview)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.75")))
 
 	def test_the_currency_of_the_account(self):
 		"""ERPNext refuses a Bank Transaction in another currency than its account's, so the check can only pass

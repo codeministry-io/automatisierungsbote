@@ -1007,7 +1007,7 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 		)
 		decision = self.decided(name)
 		with (
-			mock.patch.object(site, "_execute_payment", side_effect=site.Refused("the test refuses")),
+			mock.patch.object(site, "_book", side_effect=site.Refused("the test refuses")),
 			as_user(BOOKKEEPER),
 			self.assertRaises(site.Refused),
 		):
