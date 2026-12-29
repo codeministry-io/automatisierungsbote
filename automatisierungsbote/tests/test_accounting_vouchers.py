@@ -97,8 +97,16 @@ class SpecTest(TestCase):
 			"paid_amount": Decimal("500.00"),
 			"unallocated_amount": Decimal("5.00"),
 			"references": [
-				{"invoice_doctype": "Purchase Invoice", "invoice": "ACC-PINV-1", "allocated_amount": Decimal("495.00")},
-				{"invoice_doctype": "Purchase Invoice", "invoice": "ACC-PINV-2", "allocated_amount": Decimal(0)},
+				{
+					"invoice_doctype": "Purchase Invoice",
+					"invoice": "ACC-PINV-1",
+					"allocated_amount": Decimal("495.00"),
+				},
+				{
+					"invoice_doctype": "Purchase Invoice",
+					"invoice": "ACC-PINV-2",
+					"allocated_amount": Decimal(0),
+				},
 			],
 		}
 		spec = spec_of(voucher)
@@ -121,7 +129,8 @@ class NeedsBankboteTest(TestCase):
 		self.assertEqual(found["status"], "not certain")
 		self.assertIsNone(found["voucher"])
 		self.assertEqual(
-			found["reasons"], [{"code": "fee_phrase", "params": {}}, {"code": "bankbote_missing", "params": {}}]
+			found["reasons"],
+			[{"code": "fee_phrase", "params": {}}, {"code": "bankbote_missing", "params": {}}],
 		)
 		self.assertEqual(preview["status"], "certain")
 
