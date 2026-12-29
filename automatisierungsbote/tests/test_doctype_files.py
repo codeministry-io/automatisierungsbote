@@ -115,6 +115,7 @@ FIELDS = {
 		"automatic_allowed": ("Check", None),
 		"acting_user": ("Link", "User"),
 		"receivables_enabled": ("Check", None),
+		"receivables_from": ("Date", None),
 		"model_steps_allowed": ("Check", None),
 		"model": ("Autocomplete", None),
 		"second_model": ("Autocomplete", None),

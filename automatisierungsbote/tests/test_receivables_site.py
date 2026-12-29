@@ -1,13 +1,20 @@
-"""The receivables pack on a real ERPNext site, through the real engine with its starter rules: an overdue invoice is
-found by the sweep, reminded automatically with an e-mail queued that carries the Dunning and a copy of the invoice,
-and once it is paid no further level follows; the later levels claim the flat sum once and interest from the day after
-the first reminder; a person confirms a proposal and undoes it; and every check keeps a reminder from going out on its
-own where it must. Every name, address and amount is invented; days are counted from today, and a test moves the date
-of a reminder back to stand for the days that pass.
+"""The receivables pack on a real ERPNext site, through the real engine with its starter rules.
 
-The jobs run at once in the test, through the engine's own enqueue; the e-mail queue is never sent."""
+An overdue instalment is found by the sweep and reminded automatically with an e-mail queued that carries the Dunning
+and a copy of the invoice, and once it is paid no further level follows; each instalment of an invoice has its own
+first reminder; the later levels claim the flat sum once, also when it was partly paid, and interest from the day
+after the first reminder, or from the due date where the rule says so; a cancelled reminder is followed by a new first
+one; an invoice in another currency claims the flat sum in the currency of the company; a person confirms a proposal
+and undoes it; a switched-off company sends nothing; and every check keeps a reminder from going out on its own where
+it must. The level-1 scenario also runs as an acting user who has exactly the permissions the pack needs.
+
+Every name, address and amount is invented; days are counted from today, and a test moves the date of a reminder back
+to stand for the days that pass. The jobs run at once in the test, through the engine's own enqueue; the e-mail queue
+is never sent."""
 
 import json
+from dataclasses import replace
+from typing import ClassVar
 from unittest import mock
 
 import frappe
@@ -26,6 +33,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	GIRO,
 	ITEM,
 	PRICE_LIST,
+	SAVINGS,
 	account,
 	leaf,
 	make,
@@ -45,7 +53,18 @@ RATE = 9.0
 CONTACT = "accounts-payable@example.com"
 SENDER = "reminders@example.com"
 EXCLUDED = "Example Excluded Customer"
+PAUSED = "Example Paused Customer"
+PRIVATE = "Example Private Customer"
 DIRECT_DEBIT = "Example Direct Debit"
+NARROW_ROLE = "Example Reminder Sender"
+NARROW_USER = "automatisierungsbote-reminder-sender@example.com"
+NARROW_RIGHTS = {
+	"Dunning": ("read", "write", "create", "submit", "cancel", "email", "print"),
+	"Sales Invoice": ("read", "email", "print"),
+	"Customer": ("read",),
+	"Account": ("read",),
+}
+"""What the acting user needs for the pack, besides the role of the engine (docs/en/receivables.md)."""
 
 
 def days(count: int):
@@ -93,34 +112,56 @@ def email_account() -> None:
 	document.insert(ignore_permissions=True)
 
 
+def customer(name: str, **values) -> str:
+	return make(
+		"Customer",
+		name,
+		{
+			"customer_name": name,
+			"customer_group": leaf("Customer Group"),
+			"territory": leaf("Territory"),
+			**values,
+		},
+	)
+
+
 def invoice(
 	amount: float,
 	*,
-	due: int = -6,
-	customer: str = CUSTOMER,
+	due: int | tuple[int, ...] = -6,
+	party: str = CUSTOMER,
 	contact: str | None = CONTACT,
 	mode: str | None = None,
+	currency: str = "EUR",
+	conversion_rate: float = 1,
 ) -> str:
-	"""A submitted Sales Invoice due `due` days from today, posted 30 days before it."""
-	due_date = days(due)
+	"""A submitted Sales Invoice with one row of its payment schedule for each day of `due`, counted from today, in
+	equal parts; it is posted 30 days before the first."""
+	dues = (due,) if isinstance(due, int) else due
+	part = round(amount / len(dues), 2)
+	parts = [part] * (len(dues) - 1) + [round(amount - part * (len(dues) - 1), 2)]
 	document = frappe.get_doc(
 		{
 			"doctype": "Sales Invoice",
 			"company": COMPANY,
-			"customer": customer,
-			"posting_date": add_days(due_date, -30),
+			"customer": party,
+			"posting_date": add_days(days(min(dues)), -30),
 			"set_posting_time": 1,
-			"due_date": due_date,
-			"currency": "EUR",
+			"due_date": days(max(dues)),
+			"currency": currency,
+			"conversion_rate": conversion_rate,
 			"selling_price_list": PRICE_LIST,
+			"plc_conversion_rate": 1,
+			"ignore_pricing_rule": 1,
 			"items": [{"item_code": ITEM, "qty": 1, "rate": amount, "income_account": account("Sales")}],
 			"payment_schedule": [
 				{
-					"due_date": due_date,
-					"invoice_portion": 100,
-					"payment_amount": amount,
+					"due_date": days(day),
+					"invoice_portion": round(value * 100 / amount, 6),
+					"payment_amount": value,
 					"mode_of_payment": mode,
 				}
+				for day, value in zip(dues, parts, strict=True)
 			],
 		}
 	).insert()
@@ -130,12 +171,16 @@ def invoice(
 	return document.name
 
 
+def schedule(name: str) -> list[str]:
+	return frappe.get_all("Payment Schedule", filters={"parent": name}, pluck="name", order_by="due_date asc")
+
+
 def reminders(name: str) -> list:
 	return frappe.get_all(
 		"Overdue Payment",
 		filters={"sales_invoice": name, "docstatus": 1, "parenttype": "Dunning"},
-		fields=["parent", "dunning_level"],
-		order_by="dunning_level asc",
+		fields=["parent", "dunning_level", "payment_schedule", "interest_from"],
+		order_by="dunning_level asc, creation asc",
 	)
 
 
@@ -150,6 +195,11 @@ def latest(subject_type: str, subject: str):
 	return frappe.get_doc(DECISION, found[0]) if found else None
 
 
+def latest_of_invoice(name: str):
+	"""The latest decision about the first row of the payment schedule of an invoice."""
+	return latest("Payment Schedule", schedule(name)[0])
+
+
 def failed_checks(decision) -> set[str]:
 	return {item["detail"] for item in json.loads(decision.reasons) if item["code"] == "check_failed"}
 
@@ -159,9 +209,45 @@ def move_back(dunning: str, count: int) -> None:
 	frappe.db.set_value("Dunning", dunning, "posting_date", days(-count), update_modified=False)
 
 
+def receivable() -> str:
+	return frappe.db.get_value("Company", COMPANY, "default_receivable_account")
+
+
+def pay_charges(dunning: str, amount: float) -> None:
+	"""A payment of part of the charges of a Dunning, as ERPNext books it: a deduction on its income account."""
+	document = frappe.get_doc("Dunning", dunning)
+	frappe.get_doc(
+		{
+			"doctype": "Payment Entry",
+			"payment_type": "Receive",
+			"company": COMPANY,
+			"posting_date": today(),
+			"party_type": "Customer",
+			"party": document.customer,
+			"paid_from": receivable(),
+			"paid_to": account("Giro"),
+			"paid_amount": amount,
+			"received_amount": amount,
+			"reference_no": "EXAMPLE-CHARGES",
+			"reference_date": today(),
+			"deductions": [
+				{
+					"account": document.income_account,
+					"cost_center": document.cost_center,
+					"amount": -amount,
+					"dunning": document.name,
+				}
+			],
+		}
+	).insert().submit()
+
+
 class ReceivablesTestCase(IntegrationTestCase):
 	"""The company with two Dunning Types, an outgoing e-mail account, the pack switched on and the starter rules,
-	the first with the type without charges and the others with the type that claims the flat sum and interest."""
+	the first with the type without charges and the others with the type that claims the flat sum and interest. A
+	class may give its rules more parameters (`PARAMETERS`, by case)."""
+
+	PARAMETERS: ClassVar[dict] = {}
 
 	@classmethod
 	def setUpClass(cls):
@@ -172,21 +258,16 @@ class ReceivablesTestCase(IntegrationTestCase):
 		cls.charged = dunning_type(CHARGED_TYPE, FLAT_SUM, RATE)
 		email_account()
 		make("Mode of Payment", DIRECT_DEBIT, {"mode_of_payment": DIRECT_DEBIT, "type": "Bank"})
-		make(
-			"Customer",
-			EXCLUDED,
-			{
-				"customer_name": EXCLUDED,
-				"customer_group": leaf("Customer Group"),
-				"territory": leaf("Territory"),
-			},
-		)
+		customer(EXCLUDED)
+		customer(PAUSED)
+		customer(PRIVATE, customer_type="Individual")
 		values = {
 			"evaluation_enabled": 1,
 			"evaluate_from": days(-400),
 			"automatic_allowed": 0,
 			"acting_user": ACTOR,
 			"receivables_enabled": 1,
+			"receivables_from": days(-400),
 		}
 		if frappe.db.exists(SETTINGS, COMPANY):
 			frappe.db.set_value(SETTINGS, COMPANY, values)
@@ -204,10 +285,12 @@ class ReceivablesTestCase(IntegrationTestCase):
 				document = frappe.get_doc(RULE, name)
 				if document.docstatus == 0:
 					parameters = json.loads(document.parameters)
-					parameters["dunning_type"] = cls.plain if rule.case == starter.REMINDER else cls.charged
+					first = rule.case in (starter.REMINDER, starter.INVOICE_REMINDER)
+					parameters["dunning_type"] = cls.plain if first else cls.charged
 					parameters["collected_modes"] = [DIRECT_DEBIT]
 					parameters["excluded_customers"] = [EXCLUDED]
 					parameters["bcc"] = "office@example.com"
+					parameters.update(cls.PARAMETERS.get(rule.case, {}))
 					document.parameters = json.dumps(parameters)
 					document.save()
 					document.submit()
@@ -240,6 +323,11 @@ class ReceivablesTestCase(IntegrationTestCase):
 				frappe.db.set_value(RULE, name, "mode", mode)
 		frappe.db.set_value(SETTINGS, COMPANY, "automatic_allowed", int(automatic))
 
+	def settings(self, **values) -> None:
+		before = frappe.db.get_value(SETTINGS, COMPANY, list(values), as_dict=True)
+		frappe.db.set_value(SETTINGS, COMPANY, values)
+		self.addCleanup(frappe.db.set_value, SETTINGS, COMPANY, dict(before))
+
 	def sweep(self) -> None:
 		"""The parts of the sweep of the pack: the first evaluation of what is new, then the second look at what is
 		due."""
@@ -249,31 +337,28 @@ class ReceivablesTestCase(IntegrationTestCase):
 		engine._due_company(registry, COMPANY)
 		self.drain()
 
-
-class ReminderScenarioTest(ReceivablesTestCase):
-	def test_an_overdue_invoice_is_reminded_automatically_and_once_paid_no_second_level_follows(self):
-		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
-
-		name = invoice(119.37)
-		self.sweep()
-		decision = latest("Sales Invoice", name)
+	def assert_level_one_sent(self, name: str) -> object:
+		"""The first row of the invoice was reminded automatically with an e-mail that carries the Dunning and a copy
+		of the invoice; returns the Dunning."""
+		decision = latest_of_invoice(name)
 		self.assertEqual(
 			(decision.outcome, decision.mode, decision.executed, decision.rule_key),
 			("Certain", "Automatic", 1, "receivables.reminder.ext"),
 			decision.reasons,
 		)
-		(first,) = reminders(name)
-		self.assertEqual((first.parent, first.dunning_level), (decision.result_document, 1))
-		dunning = frappe.get_doc("Dunning", first.parent)
+		dunning = frappe.get_doc("Dunning", decision.result_document)
 		self.assertEqual(
 			(dunning.docstatus, dunning.dunning_type, flt(dunning.dunning_fee), flt(dunning.total_interest)),
 			(1, self.plain, 0, 0),
 		)
-		self.assertEqual(dunning.owner, ACTOR)
+		self.assertEqual(
+			[(row.payment_schedule, row.dunning_level) for row in dunning.overdue_payments],
+			[(schedule(name)[0], 1)],
+		)
 		(queued,) = frappe.get_all(
 			"Email Queue",
 			filters={"reference_doctype": "Dunning", "reference_name": dunning.name},
-			fields=["name", "attachments", "message", "status"],
+			fields=["name", "attachments"],
 		)
 		attached = json.loads(queued.attachments)
 		self.assertEqual(
@@ -291,11 +376,25 @@ class ReminderScenarioTest(ReceivablesTestCase):
 			fields=["subject", "content", "recipients"],
 		)
 		self.assertIn(name, communication.subject)
-		self.assertTrue(any(part in communication.content for part in ("119.37 EUR", "119,37 EUR")))
 		self.assertIn(CONTACT, communication.recipients)
+		return dunning
+
+
+class ReminderScenarioTest(ReceivablesTestCase):
+	def test_an_overdue_instalment_is_reminded_automatically_and_once_paid_no_second_level_follows(self):
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		name = invoice(119.37)
+		self.sweep()
+		dunning = self.assert_level_one_sent(name)
+		self.assertTrue(
+			any(
+				part in frappe.db.get_value("Communication", {"reference_name": dunning.name}, "content")
+				for part in ("119.37 EUR", "119,37 EUR")
+			)
+		)
 		self.sweep()
 		self.assertEqual(len(reminders(name)), 1)
-
 		payment = get_payment_entry("Sales Invoice", name, bank_account=account("Giro"))
 		payment.reference_no = "EXAMPLE-PAYMENT-1"
 		payment.reference_date = today()
@@ -309,17 +408,39 @@ class ReminderScenarioTest(ReceivablesTestCase):
 			1,
 		)
 
-	def test_an_invoice_overdue_for_fewer_days_waits_and_is_reminded_once_the_days_have_passed(self):
+	def test_an_instalment_overdue_for_fewer_days_waits_and_is_reminded_once_the_days_have_passed(self):
 		name = invoice(121.11, due=-2)
 		self.sweep()
-		first = latest("Sales Invoice", name)
+		first = latest_of_invoice(name)
 		self.assertEqual((first.outcome, first.executed), ("None", 0))
 		self.assertEqual(reminders(name), [])
 		frappe.db.set_value("Sales Invoice", name, "due_date", days(-6))
 		frappe.db.set_value("Payment Schedule", {"parent": name}, "due_date", days(-6), update_modified=False)
 		self.sweep()
-		self.assertEqual(latest("Sales Invoice", name).executed, 1)
+		self.assertEqual(latest_of_invoice(name).executed, 1)
 		self.assertEqual([row.dunning_level for row in reminders(name)], [1])
+
+	def test_each_instalment_has_its_own_first_reminder_and_its_own_chain(self):
+		name = invoice(240, due=(-40, 10))
+		january, later = schedule(name)
+		self.assertGreater(getdate(frappe.db.get_value("Sales Invoice", name, "due_date")), getdate(today()))
+		self.sweep()
+		(first,) = reminders(name)
+		self.assertEqual((first.payment_schedule, first.dunning_level), (january, 1))
+		move_back(first.parent, 29)
+		frappe.db.set_value("Payment Schedule", later, "due_date", days(-6), update_modified=False)
+		self.sweep()
+		found = {(row.payment_schedule, row.dunning_level): row for row in reminders(name)}
+		self.assertEqual(sorted(found), [(january, 1), (january, 2), (later, 1)])
+		own = frappe.get_doc("Dunning", found[(later, 1)].parent)
+		self.assertEqual(
+			(flt(own.dunning_fee), flt(own.total_interest), own.dunning_type), (0, 0, self.plain)
+		)
+		self.assertEqual([row.payment_schedule for row in own.overdue_payments], [later])
+		charged = frappe.get_doc("Dunning", found[(january, 2)].parent)
+		self.assertEqual([row.payment_schedule for row in charged.overdue_payments], [january])
+		self.assertEqual(getdate(charged.overdue_payments[0].interest_from), days(-29))
+		self.assertEqual(flt(charged.dunning_fee), FLAT_SUM)
 
 
 class ChargesScenarioTest(ReceivablesTestCase):
@@ -332,11 +453,11 @@ class ChargesScenarioTest(ReceivablesTestCase):
 		move_back(first.parent, 29)
 		self.sweep()
 		second = frappe.get_doc("Dunning", reminders(name)[1].parent)
-		start = days(-28)
-		expected_interest = flt(500 * RATE / 100 / 365 * 28, 2)
+		last_day_without_interest = days(-29)
+		expected_interest = flt(500 * RATE / 100 / 365 * 29, 2)
 		self.assertEqual(
 			(second.dunning_type, flt(second.dunning_fee), getdate(second.overdue_payments[0].interest_from)),
-			(self.charged, FLAT_SUM, start),
+			(self.charged, FLAT_SUM, last_day_without_interest),
 		)
 		self.assertEqual(flt(second.total_interest, 2), expected_interest)
 		self.assertEqual(flt(second.grand_total, 2), flt(500 + FLAT_SUM + expected_interest, 2))
@@ -346,35 +467,45 @@ class ChargesScenarioTest(ReceivablesTestCase):
 		third = frappe.get_doc("Dunning", reminders(name)[2].parent)
 		self.assertEqual(third.overdue_payments[0].dunning_level, 3)
 		self.assertEqual(flt(third.dunning_fee), FLAT_SUM)
-		self.assertEqual(getdate(third.overdue_payments[0].interest_from), start)
+		self.assertEqual(getdate(third.overdue_payments[0].interest_from), last_day_without_interest)
 		self.assertEqual(flt(third.grand_total, 2), flt(500 + FLAT_SUM + expected_interest, 2))
 		self.assertLess(flt(third.grand_total), 500 + 2 * FLAT_SUM)
 
-	def test_a_flat_sum_paid_with_an_earlier_letter_is_not_claimed_again(self):
+	def test_a_flat_sum_partly_paid_with_an_earlier_letter_is_claimed_only_in_its_rest(self):
 		name = invoice(600, due=-40)
 		self.sweep()
 		move_back(reminders(name)[0].parent, 29)
 		self.sweep()
 		second = reminders(name)[1].parent
 		move_back(second, 14)
-		paid = {second: FLAT_SUM + 10}
-		with mock.patch(
-			"erpnext.accounts.doctype.dunning.dunning.get_paid_dunning_amounts",
-			side_effect=lambda names: {key: value for key, value in paid.items() if key in names},
-		):
-			self.sweep()
-		third = frappe.get_doc("Dunning", reminders(name)[2].parent)
-		self.assertEqual(flt(third.dunning_fee), 0)
-
-	def test_interest_from_the_due_date_where_the_rule_says_so(self):
-		name = invoice(700, due=-40)
+		pay_charges(second, 15)
 		self.sweep()
-		first = reminders(name)[0].parent
-		move_back(first, 29)
-		with mock.patch.object(site.charges, "interest_start", return_value=None):
-			self.sweep()
+		third = frappe.get_doc("Dunning", reminders(name)[2].parent)
+		self.assertEqual(flt(third.dunning_fee), FLAT_SUM - 15)
+
+	def test_a_cancelled_reminder_is_followed_by_a_new_first_reminder(self):
+		name = invoice(650, due=-40)
+		self.sweep()
+		decision = latest_of_invoice(name)
+		with as_user(user("manager")):
+			decisions.undo(decision.name, "Sent to the wrong address")
+		engine.reevaluate("Payment Schedule", schedule(name)[0])
+		self.drain()
+		(again,) = reminders(name)
+		self.assertNotEqual(again.parent, decision.result_document)
+		self.assertEqual(again.dunning_level, 1)
+		self.assertEqual(frappe.db.get_value("Dunning", decision.result_document, "docstatus"), 2)
+
+	def test_an_invoice_in_another_currency_claims_the_flat_sum_in_the_currency_of_the_company(self):
+		frappe.db.set_value("Currency", "USD", "enabled", 1)
+		name = invoice(300, due=-40, currency="USD", conversion_rate=0.9)
+		self.sweep()
+		(first,) = reminders(name)
+		move_back(first.parent, 29)
+		self.sweep()
 		second = frappe.get_doc("Dunning", reminders(name)[1].parent)
-		self.assertEqual(getdate(second.overdue_payments[0].interest_from), days(-40))
+		self.assertEqual(second.currency, "USD")
+		self.assertEqual(flt(flt(second.dunning_fee) * flt(second.conversion_rate), 2), FLAT_SUM)
 
 	def test_a_dunning_a_person_makes_is_left_as_erpnext_makes_it(self):
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
@@ -390,15 +521,29 @@ class ChargesScenarioTest(ReceivablesTestCase):
 		self.assertEqual(flt(document.dunning_fee), FLAT_SUM)
 
 
+class DueDateInterestTest(ReceivablesTestCase):
+	PARAMETERS: ClassVar[dict] = {starter.FIRST_DUNNING: {"interest_from_due_date": True}}
+
+	def test_interest_from_the_due_date_where_the_rule_says_so(self):
+		name = invoice(700, due=-40)
+		self.sweep()
+		move_back(reminders(name)[0].parent, 29)
+		self.sweep()
+		second = frappe.get_doc("Dunning", reminders(name)[1].parent)
+		self.assertEqual(getdate(second.overdue_payments[0].interest_from), days(-40))
+		self.assertEqual(flt(second.total_interest, 2), flt(700 * RATE / 100 / 365 * 40, 2))
+
+
 class PersonTest(ReceivablesTestCase):
 	def test_a_person_confirms_the_proposal_and_undoes_it(self):
 		self.use("Proposal")
 		name = invoice(131.13)
 		self.sweep()
-		decision = latest("Sales Invoice", name)
+		decision = latest_of_invoice(name)
 		self.assertEqual((decision.outcome, decision.mode, decision.executed), ("Proposal", "Proposal", 0))
 		preview = json.loads(decision.preview)
 		self.assertEqual((preview["recipient"], preview["level"]), (CONTACT, 1))
+		self.assertNotIn("{", preview["message_shown"])
 		self.assertEqual(reminders(name), [])
 		with as_user(user("manager")):
 			decisions.confirm(decision.name)
@@ -410,17 +555,29 @@ class PersonTest(ReceivablesTestCase):
 		self.assertEqual(frappe.db.get_value("Dunning", dunning, "docstatus"), 2)
 		self.assertEqual(reminders(name), [])
 
+	def test_a_proposal_confirmed_after_the_pack_was_switched_off_sends_nothing(self):
+		self.use("Proposal")
+		name = invoice(133.33)
+		self.sweep()
+		decision = latest_of_invoice(name)
+		self.settings(receivables_enabled=0)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			decisions.confirm(decision.name)
+		self.assertEqual(reminders(name), [])
+		self.sweep()
+		self.assertEqual(latest_of_invoice(name).name, decision.name)
+
 	def test_a_shadow_decision_agrees_once_a_person_sends_the_reminder(self):
 		from erpnext.accounts.doctype.sales_invoice.sales_invoice import create_dunning
 
 		self.use("Shadow")
 		name = invoice(251.25)
 		self.sweep()
-		decision = latest("Sales Invoice", name)
+		decision = latest_of_invoice(name)
 		self.assertEqual((decision.mode, decision.executed), ("Shadow", 0))
 		self.assertEqual(reminders(name), [])
 		preview = json.loads(decision.preview)
-		document = frappe.get_doc("Sales Invoice", name)
+		document = frappe.get_doc("Payment Schedule", schedule(name)[0])
 		self.assertEqual(site.compare(document, preview).agreement.value, "pending")
 		made = create_dunning(name)
 		made.dunning_type = self.plain
@@ -430,12 +587,36 @@ class PersonTest(ReceivablesTestCase):
 		self.assertEqual((result.agreement.value, result.compared_with), ("agreed", ("Dunning", made.name)))
 
 	def test_a_company_that_has_not_switched_the_pack_on_has_no_cases(self):
-		frappe.db.set_value(SETTINGS, COMPANY, "receivables_enabled", 0)
-		self.addCleanup(frappe.db.set_value, SETTINGS, COMPANY, "receivables_enabled", 1)
+		self.settings(receivables_enabled=0)
 		name = invoice(141.14)
 		self.sweep()
-		self.assertIsNone(latest("Sales Invoice", name))
-		self.assertEqual(site.due_invoices(COMPANY, getdate()), [])
+		self.assertIsNone(latest_of_invoice(name))
+		table = frappe.qb.DocType("Payment Schedule")
+		self.assertEqual(site.due_rows(COMPANY, getdate()).select(table.name).run(), ())
+
+	def test_an_invoice_due_before_the_day_the_pack_starts_from_is_no_case(self):
+		self.settings(receivables_from=days(-30))
+		name = invoice(143.14, due=-40)
+		self.sweep()
+		self.assertIsNone(latest_of_invoice(name))
+
+	def test_switching_the_pack_on_fills_the_day_it_starts_from(self):
+		document = frappe.get_doc(SETTINGS, COMPANY)
+		document.receivables_from = None
+		document.receivables_enabled = 1
+		document.run_method("validate")
+		self.assertEqual(getdate(document.receivables_from), getdate(today()))
+
+	def test_a_rule_whose_text_cannot_be_filled_is_refused_when_it_is_saved(self):
+		(first,) = [rule for rule in starter.starter_rules() if rule.case == starter.REMINDER]
+		broken = replace(first, case="broken", parameters={**first.parameters, "subject": "Invoice {0}"})
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			receivables_rules._document(broken, COMPANY, "ext").insert()
+		unbalanced = replace(
+			first, case="unbalanced", parameters={**first.parameters, "message": "Pay {deadline"}
+		)
+		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
+			receivables_rules._document(unbalanced, COMPANY, "ext").insert()
 
 
 class NearMissTest(ReceivablesTestCase):
@@ -443,7 +624,7 @@ class NearMissTest(ReceivablesTestCase):
 
 	def assert_not_sent(self, name: str, check: str) -> None:
 		self.sweep()
-		decision = latest("Sales Invoice", name)
+		decision = latest_of_invoice(name)
 		self.assertEqual(decision.executed, 0, decision.reasons)
 		self.assertIn(decision.outcome, ("Proposal", "Candidate"), decision.reasons)
 		self.assertIn(check, failed_checks(decision))
@@ -454,6 +635,12 @@ class NearMissTest(ReceivablesTestCase):
 			frappe.db.set_value("Bank Transaction", row, "date", days(-10), update_modified=False)
 		self.assert_not_sent(invoice(151.15), "receivables.bank_data_fresh")
 
+	def test_a_fresh_second_account_does_not_hide_a_stale_one(self):
+		for row in frappe.get_all("Bank Transaction", filters={"company": COMPANY}, pluck="name"):
+			frappe.db.set_value("Bank Transaction", row, "date", days(-10), update_modified=False)
+		transaction(SAVINGS, days(-1), deposit=2.02, description="Example savings row")
+		self.assert_not_sent(invoice(152.15), "receivables.bank_data_fresh")
+
 	def test_an_unassigned_bank_row_of_the_outstanding_amount(self):
 		transaction(GIRO, days(-1), deposit=161.16, description="Example payment without reference")
 		self.assert_not_sent(invoice(161.16), "receivables.no_unassigned_payment")
@@ -463,7 +650,44 @@ class NearMissTest(ReceivablesTestCase):
 		transaction(GIRO, days(-1), deposit=17.17, description=f"Part of {name}")
 		self.assert_not_sent(name, "receivables.no_unassigned_payment")
 
+	def test_a_credit_note_of_the_customer_with_a_credit_left(self):
+		party = customer("Example Credited Customer")
+		frappe.get_doc(
+			{
+				"doctype": "Sales Invoice",
+				"company": COMPANY,
+				"customer": party,
+				"is_return": 1,
+				"posting_date": today(),
+				"due_date": today(),
+				"selling_price_list": PRICE_LIST,
+				"items": [{"item_code": ITEM, "qty": -1, "rate": 5.55, "income_account": account("Sales")}],
+			}
+		).insert().submit()
+		self.assert_not_sent(invoice(181.10, party=party), "receivables.no_unassigned_payment")
+
+	def test_a_journal_entry_credit_of_the_customer_not_allocated(self):
+		party = customer("Example Journal Customer")
+		frappe.get_doc(
+			{
+				"doctype": "Journal Entry",
+				"company": COMPANY,
+				"posting_date": today(),
+				"accounts": [
+					{"account": account("Giro"), "debit_in_account_currency": 7.77},
+					{
+						"account": receivable(),
+						"party_type": "Customer",
+						"party": party,
+						"credit_in_account_currency": 7.77,
+					},
+				],
+			}
+		).insert().submit()
+		self.assert_not_sent(invoice(181.20, party=party), "receivables.no_unassigned_payment")
+
 	def test_an_unallocated_payment_entry_of_the_customer(self):
+		party = customer("Example Advance Customer")
 		frappe.get_doc(
 			{
 				"doctype": "Payment Entry",
@@ -471,8 +695,8 @@ class NearMissTest(ReceivablesTestCase):
 				"company": COMPANY,
 				"posting_date": today(),
 				"party_type": "Customer",
-				"party": CUSTOMER,
-				"paid_from": frappe.db.get_value("Company", COMPANY, "default_receivable_account"),
+				"party": party,
+				"paid_from": receivable(),
 				"paid_to": account("Giro"),
 				"paid_amount": 18.18,
 				"received_amount": 18.18,
@@ -480,22 +704,48 @@ class NearMissTest(ReceivablesTestCase):
 				"reference_date": today(),
 			}
 		).insert().submit()
-		self.assert_not_sent(invoice(181.18), "receivables.no_unassigned_payment")
+		self.assert_not_sent(invoice(181.18, party=party), "receivables.no_unassigned_payment")
 
 	def test_an_invoice_the_company_collects_by_direct_debit(self):
 		self.assert_not_sent(invoice(191.19, mode=DIRECT_DEBIT), "receivables.not_collected_by_company")
 
 	def test_a_customer_never_reminded_automatically(self):
-		self.assert_not_sent(invoice(201.20, customer=EXCLUDED), "receivables.customer_not_excluded")
+		self.assert_not_sent(invoice(201.20, party=EXCLUDED), "receivables.customer_not_excluded")
+
+	def test_a_disabled_customer(self):
+		name = invoice(202.20, party=PAUSED)
+		frappe.db.set_value("Customer", PAUSED, "disabled", 1)
+		self.assert_not_sent(name, "receivables.customer_enabled")
+
+	def test_an_individual_is_not_charged_the_flat_sum_or_the_business_rate_automatically(self):
+		name = invoice(203.30, due=-40, party=PRIVATE)
+		self.sweep()
+		(first,) = reminders(name)
+		move_back(first.parent, 29)
+		self.sweep()
+		decision = latest("Dunning", first.parent)
+		self.assertEqual(decision.executed, 0, decision.reasons)
+		self.assertIn("receivables.no_charges_for_consumers", failed_checks(decision))
+		self.assertEqual(len(reminders(name)), 1)
 
 	def test_an_invoice_without_a_contact_address(self):
 		self.assert_not_sent(invoice(211.21, contact=None), "receivables.recipient_known")
+
+	def test_a_case_overdue_for_longer_than_the_rule_sends_on_its_own(self):
+		self.assert_not_sent(invoice(212.21, due=-70), "receivables.within_automatic_days")
+
+	def test_a_trivial_amount_is_not_reminded(self):
+		name = invoice(3.00)
+		self.sweep()
+		decision = latest_of_invoice(name)
+		self.assertEqual((decision.outcome, decision.executed), ("None", 0))
+		self.assertEqual(reminders(name), [])
 
 	def test_an_outstanding_amount_that_changed_after_the_decision_is_not_sent(self):
 		self.use("Proposal")
 		name = invoice(221.22)
 		self.sweep()
-		decision = latest("Sales Invoice", name)
+		decision = latest_of_invoice(name)
 		frappe.db.set_value("Sales Invoice", name, "outstanding_amount", 100)
 		with as_user(user("manager")), self.assertRaises(frappe.ValidationError):
 			decisions.confirm(decision.name)
@@ -508,7 +758,54 @@ class NearMissTest(ReceivablesTestCase):
 			site, "_use_type", side_effect=lambda dunning, _type: original(dunning, self.charged)
 		):
 			self.sweep()
-		decision = latest("Sales Invoice", name)
+		decision = latest_of_invoice(name)
 		self.assertEqual(decision.executed, 0)
 		self.assertIn("execution_failed", decision.reasons)
 		self.assertEqual(reminders(name), [])
+
+
+class NarrowActingUserTest(ReceivablesTestCase):
+	"""The level-1 scenario as an acting user who has the role of the engine and exactly the permissions the pack
+	needs (`NARROW_RIGHTS`), and nothing of Accounts User."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		from frappe.permissions import add_permission, update_permission_property
+
+		if not frappe.db.exists("Role", NARROW_ROLE):
+			frappe.get_doc({"doctype": "Role", "role_name": NARROW_ROLE, "desk_access": 1}).insert()
+		for doctype, rights in NARROW_RIGHTS.items():
+			add_permission(doctype, NARROW_ROLE, 0)
+			for right in rights:
+				update_permission_property(doctype, NARROW_ROLE, 0, right, 1)
+		if not frappe.db.exists("User", NARROW_USER):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": NARROW_USER,
+					"first_name": "Example",
+					"send_welcome_email": 0,
+					"roles": [{"role": NARROW_ROLE}, {"role": site_engine_role()}],
+				}
+			).insert(ignore_permissions=True)
+		frappe.db.set_value(SETTINGS, COMPANY, "acting_user", NARROW_USER)
+
+	@classmethod
+	def tearDownClass(cls):
+		super().tearDownClass()
+		for doctype in NARROW_RIGHTS:
+			frappe.clear_cache(doctype=doctype)
+
+	def test_the_level_one_scenario_with_exactly_the_permissions_the_pack_needs(self):
+		self.assertNotIn("Accounts User", frappe.get_roles(NARROW_USER))
+		name = invoice(119.58)
+		self.sweep()
+		dunning = self.assert_level_one_sent(name)
+		self.assertEqual(dunning.owner, NARROW_USER)
+
+
+def site_engine_role() -> str:
+	from automatisierungsbote.core.lifecycle import ENGINE
+
+	return ENGINE

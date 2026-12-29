@@ -20,6 +20,12 @@ SOUND = {
 	"collected_modes": ["Example Direct Debit"],
 	"customer": "Example Customer",
 	"excluded_customers": ["Example Excluded Customer"],
+	"customer_disabled": False,
+	"customer_type": "Company",
+	"charges_claimed": True,
+	"level": 2,
+	"dunning_type": "Example Dunning",
+	"within_automatic_days": True,
 }
 
 
@@ -66,6 +72,10 @@ class ChecksTest(TestCase):
 				"customer_excluded",
 				"Example Excluded Customer",
 			),
+			(checks.ENABLED, {"customer_disabled": True}, "customer_disabled", ""),
+			(checks.FIRST_PLAIN, {"level": 1}, "first_reminder_with_charges", "Example Dunning"),
+			(checks.CONSUMER, {"customer_type": "Individual"}, "charges_for_consumer", "Example Dunning"),
+			(checks.RECENT, {"within_automatic_days": False}, "overdue_too_long", ""),
 		):
 			with self.subTest(check=name, changes=changes):
 				result = run(name, SOUND | changes)
@@ -83,17 +93,33 @@ class ChecksTest(TestCase):
 			(checks.NOT_COLLECTED, {"collected_modes": None}, "modes_of_payment"),
 			(checks.NOT_EXCLUDED, {"customer": None}, "customer"),
 			(checks.NOT_EXCLUDED, {"excluded_customers": None}, "customer"),
+			(checks.ENABLED, {"customer_disabled": None}, "customer_disabled"),
+			(checks.FIRST_PLAIN, {"charges_claimed": None}, "charges_claimed"),
+			(checks.CONSUMER, {"charges_claimed": None}, "charges_claimed"),
 		):
 			with self.subTest(check=name, changes=changes):
 				result = run(name, SOUND | changes)
 				self.assertFalse(result.passed)
 				self.assertEqual((result.reason.code, result.reason.detail), ("input_missing", detail))
 
+	def test_a_first_reminder_or_a_consumer_without_charges_passes(self):
+		plain = SOUND | {"charges_claimed": False}
+		self.assertTrue(run(checks.FIRST_PLAIN, plain | {"level": 1}).passed)
+		self.assertTrue(run(checks.CONSUMER, plain | {"customer_type": "Individual"}).passed)
+
 	def test_which_checks_only_bar_automation(self):
 		declared = {check.name: check for check in checks.declarations()}
 		self.assertEqual(
 			{name for name, check in declared.items() if check.confirmation_only},
-			{checks.BANK_FRESH, checks.NO_PAYMENT, checks.NOT_COLLECTED, checks.NOT_EXCLUDED},
+			{
+				checks.BANK_FRESH,
+				checks.NO_PAYMENT,
+				checks.NOT_COLLECTED,
+				checks.NOT_EXCLUDED,
+				checks.ENABLED,
+				checks.CONSUMER,
+				checks.RECENT,
+			},
 		)
 		for check in declared.values():
 			self.assertEqual(check.actions, (SEND_REMINDER,))

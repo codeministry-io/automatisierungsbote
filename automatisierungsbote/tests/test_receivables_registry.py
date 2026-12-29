@@ -52,32 +52,44 @@ class DeclarationsTest(TestCase):
 		self.assertEqual({entry.pack for entry in self.registry.entries()}, {"receivables"})
 
 	def test_the_names_it_declares(self):
-		self.assertEqual(self.registry.names(Kind.TRIGGER), (facts.INVOICE_TRIGGER, facts.REMINDER_TRIGGER))
+		self.assertEqual(
+			self.registry.names(Kind.TRIGGER),
+			(facts.ROW_TRIGGER, facts.INVOICE_TRIGGER, facts.REMINDER_TRIGGER),
+		)
 		self.assertEqual(self.registry.names(Kind.FACT_PROVIDER), (facts.PROVIDER,))
 		self.assertEqual(self.registry.names(Kind.ACTION), (plans.SEND_REMINDER,))
 		self.assertEqual(self.registry.names(Kind.CHECK), tuple(sorted(name for name, *_ in checks.CHECKS)))
 		self.assertEqual(
-			self.registry.names(Kind.COMPARER), (receivables.INVOICE_COMPARER, receivables.REMINDER_COMPARER)
+			self.registry.names(Kind.COMPARER),
+			(receivables.ROW_COMPARER, receivables.INVOICE_COMPARER, receivables.REMINDER_COMPARER),
 		)
 		self.assertEqual(self.registry.problems(), ())
 
-	def test_both_triggers_become_cases_as_time_passes(self):
+	def test_every_trigger_becomes_a_case_as_time_passes(self):
+		row = self.registry.trigger(facts.ROW_TRIGGER)
 		invoice = self.registry.trigger(facts.INVOICE_TRIGGER)
 		reminder = self.registry.trigger(facts.REMINDER_TRIGGER)
 		self.assertEqual(
-			(invoice.document_type, invoice.event, invoice.missed, invoice.due),
-			("Sales Invoice", "on_submit", site.missed_invoices, site.due_invoices),
+			(row.document_type, row.missed, row.due, row.company_of, row.date_of),
+			("Payment Schedule", site.missed_rows, site.due_rows, site.company_of_row, site.date_of_row),
 		)
 		self.assertEqual(
-			(reminder.document_type, reminder.event, reminder.missed, reminder.due),
-			("Dunning", "on_submit", site.missed_reminders, site.due_reminders),
+			(invoice.document_type, invoice.missed, invoice.due),
+			("Sales Invoice", site.missed_invoices, site.due_invoices),
 		)
+		self.assertEqual(
+			(reminder.document_type, reminder.missed, reminder.due),
+			("Dunning", site.missed_reminders, site.due_reminders),
+		)
+		self.assertEqual((row.pending, row.pending_fields), (facts.row_waits, facts.ROW_WAITING_FIELDS))
 		self.assertEqual(
 			(invoice.pending, invoice.pending_fields), (facts.invoice_waits, facts.INVOICE_WAITING_FIELDS)
 		)
 		self.assertEqual(
 			(reminder.pending, reminder.pending_fields), (facts.reminder_waits, facts.REMINDER_WAITING_FIELDS)
 		)
+		for trigger in (row, invoice, reminder):
+			self.assertEqual((trigger.event, trigger.describe), ("on_submit", plans.describe_case))
 
 	def test_the_action_sends_a_reminder_and_is_compared(self):
 		action = self.registry.action(plans.SEND_REMINDER)

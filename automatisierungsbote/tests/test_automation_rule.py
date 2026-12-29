@@ -572,6 +572,7 @@ class OptionsTest(RuleTestCase):
 			[
 				"bank.transaction_submitted",
 				"documents.file_received",
+				"receivables.instalment_overdue",
 				"receivables.invoice_overdue",
 				"receivables.reminder_unresolved",
 			],
