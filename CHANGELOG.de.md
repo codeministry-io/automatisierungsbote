@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 5f337db13cf193519da687a735ea2a5f78a66b6c62aedef6681e7b31dcca6224 -->
+<!-- translated from CHANGELOG.md sha256 7edbe6dedfa091d7f66c09b1d5734bffdd8fb8850a92ea4be31ba237fdf46aab -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,11 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Das Paket Forderungen verschickt Zahlungserinnerungen und Mahnungen zu überfälligen Ausgangsrechnungen ([Paket Forderungen](docs/de/receivables.md)). Sein Beleg ist die Mahnung (Dunning) von ERPNext selbst, erstellt mit `create_dunning` von ERPNext, gebucht und per E-Mail an den Kontakt der Rechnung verschickt, mit der Mahnung als PDF und, wo die Regel es verlangt, einer Kopie der Rechnung; die Mahnart jeder Regel legt Gebühr und Zinssatz fest, und die App bucht selbst nichts. Drei Startregeln geben die Stufen Zahlungserinnerung (ab dem fünften Tag nach Fälligkeit, ohne Kosten), 1. Mahnung und 2. Mahnung (jeweils vierzehn Tage nach der Stufe davor, mit der Pauschale einmal je Rechnung und Zinsen ab dem Tag nach der ersten Mahnung, oder ab Fälligkeit, wo die Regel es sagt). Prüfungen halten eine Mahnung davon ab, von selbst hinauszugehen, wenn die Bankdaten veraltet sind, wenn ein Zahlungseingang, den niemand zugeordnet hat, zur Rechnung gehören könnte, wenn das Unternehmen die Rechnung selbst einzieht, oder für einen Kunden, der nie automatisch gemahnt wird; eine Mahnung geht nie ohne Empfänger hinaus, nicht für eine Rechnung, die nicht mehr offen ist, und nicht, wenn sich der offene Betrag oder die Stufe seit der Entscheidung geändert hat. Rückgängig storniert die Mahnung; die E-Mail lässt sich nicht zurückholen. Das Paket tut für ein Unternehmen nichts, bis An überfällige Rechnungen erinnern in seinen Automatisierungs-Einstellungen eingeschaltet ist, und Mahnregeln laden lädt dort die Startregeln als Entwürfe.
+- Ein Auslöser kann die Dokumente nennen, die mit der Zeit für eine Bewertung fällig werden (`Trigger.due`), etwa eine überfällige Rechnung; der Durchlauf sieht sich ihre offenen Entscheidungen gleich welchen Alters noch einmal an, auf demselben Weg wie jede offene Entscheidung ([Engine](docs/de/engine.md#dokumente-die-fällig-werden)).
 
 ## [0.11.4] - 2026-12-28
 

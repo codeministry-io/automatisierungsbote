@@ -6,6 +6,11 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Added
+
+- The receivables pack ("Forderungen") sends payment reminders and dunning letters for overdue Sales Invoices ([Receivables pack](docs/en/receivables.md)). Its record is ERPNext's own Dunning, made with ERPNext's `create_dunning`, submitted and sent by e-mail to the contact of the invoice with the Dunning as PDF and, where the rule asks for it, a copy of the invoice; the Dunning Type of each rule sets the fee and the interest rate, and the app books nothing itself. Three starter rules give the levels payment reminder (from the fifth day after the due date, without charges), first dunning letter and second dunning letter (each fourteen days after the level before, with the flat sum claimed once for an invoice and interest from the day after the first reminder, or from the due date where the rule says so). Checks keep a reminder from going out on its own when the bank data are stale, when an incoming payment nobody assigned could be the invoice's, when the company collects the invoice itself, or for a customer never reminded automatically; a reminder is never sent without a recipient, for an invoice that is no longer open, or when the outstanding amount or the level changed since the decision. Undo cancels the Dunning; the e-mail cannot be recalled. The pack does nothing for a company until Remind of Overdue Invoices is on in its Automation Company Settings, and Load Reminder Rules there loads the starter rules as drafts.
+- A trigger may name the documents that become due for an evaluation as time passes (`Trigger.due`), such as an overdue invoice; the sweep takes a second look at their open decisions whatever their age, through the same path as for any open decision ([Engine](docs/en/engine.md#documents-that-become-due)).
+
 ## [0.11.4] - 2026-12-28
 
 ### Fixed
