@@ -12,7 +12,7 @@ The values the site hands over are plain (`InvoiceValues`, `ReminderValues`, `Ba
 the facts by key and leaves out what is not known."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -153,6 +153,25 @@ def days_overdue(invoice: InvoiceValues, today: date) -> int | None:
 	a due date."""
 	dates = invoice.open_due_dates or ((invoice.due_date,) if invoice.due_date else ())
 	return (today - min(dates)).days if dates else None
+
+
+INVOICE_WAITING_FIELDS = ("docstatus", "outstanding_amount")
+REMINDER_WAITING_FIELDS = ("docstatus", "status")
+
+
+def invoice_waits(values: Mapping[str, object]) -> bool:
+	"""Whether a proposal about an invoice still waits for a person: the invoice is submitted and has an amount
+	outstanding. A reminder for an invoice paid meanwhile leaves the queue of open proposals."""
+	try:
+		outstanding = Decimal(str(values.get("outstanding_amount")))
+	except ArithmeticError:
+		return False
+	return values.get("docstatus") == 1 and outstanding.is_finite() and outstanding > 0
+
+
+def reminder_waits(values: Mapping[str, object]) -> bool:
+	"""Whether a proposal about a reminder still waits for a person: the reminder is submitted and unresolved."""
+	return values.get("docstatus") == 1 and values.get("status") == "Unresolved"
 
 
 def _ordered(reminders: Sequence[Reminder]) -> list[Reminder]:

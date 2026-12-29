@@ -14,8 +14,11 @@
 				"date_field": "posting_date",
 				"describe": null,
 				"identity": null,
-				"pending": null,
-				"pending_fields": [],
+				"pending": "invoice_waits",
+				"pending_fields": [
+					"docstatus",
+					"outstanding_amount"
+				],
 				"company_of": null,
 				"date_of": null,
 				"missed": "missed_invoices",
@@ -37,8 +40,11 @@
 				"date_field": "posting_date",
 				"describe": null,
 				"identity": null,
-				"pending": null,
-				"pending_fields": [],
+				"pending": "reminder_waits",
+				"pending_fields": [
+					"docstatus",
+					"status"
+				],
 				"company_of": null,
 				"date_of": null,
 				"missed": "missed_reminders",
