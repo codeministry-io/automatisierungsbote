@@ -8,7 +8,7 @@ Everything the core offers applies: rule versions, the modes Shadow, Proposal an
 
 ## What it does
 
-- ERPNext keeps the due dates of an invoice in the rows of its payment schedule and counts the level of a reminder per row. So does the pack: each row of a payment schedule that is overdue and has an amount outstanding is a case of its own, from the day after its due date until it has been reminded. An invoice with several instalments is reminded for its first instalment as soon as that one is overdue, and each later instalment gets its own first reminder when it is overdue in turn. An invoice without a payment schedule, such as an opening invoice, is a case as a whole.
+- ERPNext keeps the due dates of an invoice in the rows of its payment schedule and counts the level of a reminder per row. So does the pack: each row of a payment schedule that is overdue and has an amount outstanding is a case of its own, from the day after its due date until it has been reminded. An invoice with several instalments is reminded for its first instalment as soon as that one is overdue, and each later instalment gets its own first reminder when it is overdue in turn. An opening invoice without a payment schedule is a case as a whole; it is the only invoice without one that ERPNext's `create_dunning` reminds, so no other invoice without a schedule is a case.
 - Each unresolved reminder is a case of its own. The next level follows from the reminder before it, for the same rows, so that every row is reminded at most once per level, and an executed decision stays what the engine makes of any executed decision: nothing more is executed for that case.
 - The action makes the Dunning for the rows of the case, submits it and sends it by e-mail to the contact of the invoice, with the Dunning in its default print format attached and, where the rule asks for it, a copy of the invoice.
 - Once the rows are paid, no further level follows: the case is no longer open, and an unresolved Dunning whose invoice has nothing outstanding is no case. ERPNext leaves a Dunning unresolved while its charges are unpaid, even when the invoice is paid; the pack does not remind such charges.
@@ -17,7 +17,7 @@ Everything the core offers applies: rule versions, the modes Shadow, Proposal an
 
 The pack does nothing for a company until **Remind of Overdue Invoices** is on in the company's Automation Company Settings (section Receivables). While it is off, no invoice and no reminder of the company is a case, and the sweep finds none; a proposal that is still open is refused when a person confirms it, and nothing is sent.
 
-**Remind Invoices Due On or After** limits the pack to rows and invoices due on or after that day; it is filled with the day the pack is switched on, so that switching it on does not remind every unpaid invoice however old. An earlier day may be entered by hand.
+**Remind Invoices Due On or After** limits the pack to rows and invoices due on or after that day. Each time the pack is switched on, the day is set to that day, also when it is switched off and on again, so that switching it on does not remind every unpaid invoice however old, nor everything that fell due while it was off; a person may enter another day in the same save or later. Without a day nothing is a case, even with the switch on, as it may be after a write that skips the validation of the settings.
 
 1. Make the Dunning Types of the company: one **without fee and interest** for the payment reminder, and one with the flat sum and the interest rate for the dunning letters. A Dunning Type with a fee needs an income account.
 2. Make sure the outgoing e-mail account of the site works, or make an account for the reminders.
@@ -35,7 +35,9 @@ Besides the role Automatisierungsbote, the acting user of the company needs, thr
 A row does not become overdue by being saved, so a document event would never evaluate it at the right moment. The triggers of the pack therefore name, as a query, the documents that are due for a look on a day (`Trigger.due`, [Engine](engine.md#documents-that-become-due)):
 
 - **`receivables.instalment_overdue`** (Payment Schedule): the overdue rows with an amount outstanding of the company's submitted invoices that are no return and still have an amount outstanding, without a reminder yet.
-- **`receivables.invoice_overdue`** (Sales Invoice): the overdue invoices without a payment schedule and without a reminder.
+- **`receivables.invoice_overdue`** (Sales Invoice): the overdue opening invoices without a payment schedule and without a reminder.
+
+A proposal waits in the review queue while its case is open: for a row, while its invoice and the row itself still have an amount outstanding as ERPNext computes it, applying the payments of the invoice to the oldest rows first. The outstanding amount stored on a row is not enough, because ERPNext lowers it only for a payment that names its payment term.
 - **`receivables.reminder_unresolved`** (Dunning): the unresolved Dunnings of the company whose invoice still has an amount outstanding.
 
 All three keep to Remind Invoices Due On or After. The sweep evaluates such a document for the first time when it has no decision yet, and every sweep takes a second look at its decision while it is open: a decision on which no rule matched yet, such as a row overdue for two days, is evaluated again until the days of a rule have passed, and then recorded in the next generation. A Dunning that is about more than one invoice is no case; the pack never makes one.
@@ -88,6 +90,7 @@ The parameters of the action, edited in Edit Parameters:
 | Bank data at most so many days old | see the checks; 3 if empty |
 | Modes of payment the company collects itself | see the checks |
 | Customers never reminded automatically | see the checks |
+| Credits up to this amount are ignored | see the checks; 4.99 if empty, as the least outstanding amount of the starter rules |
 | Automatic at most so many days overdue | see the checks; empty: no limit |
 
 The default text of the payment reminder asks in a friendly tone to pay the outstanding amount, naming the invoice number, the amount and the date by which to pay; the dunning letters name the total of the Dunning with its charges. The recipient is the contact e-mail address of the invoice.
@@ -118,7 +121,7 @@ ERPNext works out the interest and the totals of a Dunning each time it is valid
 | `receivables.recipient_known`: the invoice names a contact e-mail address | `recipient_known`, `recipient_missing` | refuses also a person |
 | `receivables.first_reminder_without_charges`: a first reminder uses a Dunning Type without fee and interest | `first_reminder_without_charges`, `first_reminder_with_charges` | refuses also a person |
 | `receivables.bank_data_fresh`: every company bank account with bank rows has one no older than Bank data at most so many days old; the newest row of the stalest account counts, so a fresh secondary account never hides a stale main account, and an account without any row is left out | `bank_data_fresh`, `bank_data_stale` | bars automation |
-| `receivables.no_unassigned_payment`: no unreconciled incoming bank row of the company whose party is the customer, whose amount is the outstanding amount of the case or whose text or reference names the invoice; and no payment, credit note (a return without an invoice it returns against, or one that updates its own outstanding amount) or journal entry of the customer whose credit on the receivable account is not allocated, as the payment ledger shows it | `no_unassigned_payment`, `unassigned_payment` | bars automation |
+| `receivables.no_unassigned_payment`: no unreconciled incoming bank row of the company whose party is the customer, whose amount is the outstanding amount of the case or whose text or reference names the invoice; and no payment, credit note (a return without an invoice it returns against, or one that updates its own outstanding amount) or journal entry of the customer whose credit on the receivable account is not allocated, as the payment ledger shows it. A credit of at most Credits up to this amount are ignored does not count, nor a payment that names a Sales Order, which is an advance for that order. The reason names each credit that counts with its amount and date. | `no_unassigned_payment`, `unassigned_payment` | bars automation |
 | `receivables.not_collected_by_company`: no mode of payment of the case rows is one of Modes of payment the company collects itself, such as a direct debit | `not_collected_by_company`, `collected_by_company` | bars automation |
 | `receivables.customer_not_excluded`: the customer is not one of Customers never reminded automatically | `customer_not_excluded`, `customer_excluded` | bars automation |
 | `receivables.customer_enabled`: the customer is not disabled | `customer_enabled`, `customer_disabled` | bars automation |
@@ -127,7 +130,7 @@ ERPNext works out the interest and the totals of a Dunning each time it is valid
 
 A check whose input is not known fails with `input_missing`. A check that bars automation turns a certain result into a proposal; a person may confirm it and send the reminder despite it.
 
-When the reminder is sent, by the engine or by a person who confirms, the action reads the invoice again and refuses when the pack is switched off for the company, when the invoice is no longer submitted or has become a return, when the outstanding amount of the case is not the one the decision saw, or when the reminder level of the case rows has changed since; the decision then becomes a proposal with the reason, or the confirmation fails with it, and nothing is sent.
+When the reminder is sent, by the engine or by a person who confirms, the action reads the invoice again and refuses when the pack is switched off for the company, when the invoice is no longer submitted or has become a return, when the outstanding amount of the case is not the one the decision saw, when the reminder level of the case rows has changed since, or when the flat sum it would claim is not the one the review showed, such as for the second of two instalments whose dunning letters waited side by side, where the first one claimed the flat sum; the decision then becomes a proposal with the reason, or the confirmation fails with it, and nothing is sent; the next sweep evaluates the case again.
 
 ## Automatic and approval
 
@@ -141,7 +144,8 @@ Undo cancels the Dunning. **The e-mail cannot be recalled once it is sent**; the
 
 ## Limitations
 
-- One reminder per row. An invoice with several overdue instalments gets one e-mail for each, and a customer with several overdue invoices one for each invoice, because a decision of the engine is about one document. ERPNext's Dunning could list several, but sending one for all of them would need a decision about the customer, which the engine does not have.
+- One reminder per row. An invoice with several overdue instalments gets one e-mail and one chain of levels for each, also when two instalments fall due on the same day, and a customer with several overdue invoices one for each invoice, because a decision of the engine is about one document. ERPNext's Dunning could list several, but sending one for all of them would need a decision about the customer, which the engine does not have.
 - The payment deadline of a letter is not stored on the Dunning, which has no field for it; the next level counts from the date the reminder was sent.
 - A Dunning about several invoices, which a person made, is no case of the pack.
-- The case of a row of a payment schedule is a row of a child table; the form and the list of decisions describe it by its invoice and its due date.
+- The case of a row of a payment schedule is a row of a child table, which has no form of its own. The field Document of the decision names that row; the description of the document in the form and in the list of decisions names its invoice and its due date and links the invoice. How the review queue shows this has not been looked at in a browser.
+- Advances booked to a separate advance account are not seen by the credit check: with Book Advance Payments in Separate Party Account, ERPNext books them to an account of the type Payable for a customer, and the check reads the receivable account only. This follows from ERPNext's code and is not tested.

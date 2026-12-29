@@ -1,4 +1,4 @@
-<!-- translated from docs/en/receivables.md sha256 0f13c3f39ec273193e14d06d10745aa976143f29b96cfc37062f62f2235af0e1 -->
+<!-- translated from docs/en/receivables.md sha256 c849afd20a951d372580382861f4ef588b8a9de86879909a73c97592a9f8e936 -->
 # Paket Forderungen
 
 [English](../en/receivables.md)
@@ -9,7 +9,7 @@ Alles, was der Kern bietet, gilt: Regelversionen, die Modi Schatten, Vorschlag u
 
 ## Was es tut
 
-- ERPNext führt die Fälligkeiten einer Rechnung in den Zeilen ihres Zahlungsplans und zählt die Stufe einer Mahnung je Zeile. Das Paket ebenso: Jede Zeile eines Zahlungsplans, die überfällig ist und einen offenen Betrag hat, ist ein eigener Fall, vom Tag nach ihrer Fälligkeit, bis an sie erinnert wurde. An eine Rechnung mit mehreren Raten wird für ihre erste Rate erinnert, sobald diese überfällig ist, und jede spätere Rate bekommt ihre eigene Zahlungserinnerung, wenn sie ihrerseits überfällig ist. Eine Rechnung ohne Zahlungsplan, etwa eine Eröffnungsrechnung, ist als Ganzes ein Fall.
+- ERPNext führt die Fälligkeiten einer Rechnung in den Zeilen ihres Zahlungsplans und zählt die Stufe einer Mahnung je Zeile. Das Paket ebenso: Jede Zeile eines Zahlungsplans, die überfällig ist und einen offenen Betrag hat, ist ein eigener Fall, vom Tag nach ihrer Fälligkeit, bis an sie erinnert wurde. An eine Rechnung mit mehreren Raten wird für ihre erste Rate erinnert, sobald diese überfällig ist, und jede spätere Rate bekommt ihre eigene Zahlungserinnerung, wenn sie ihrerseits überfällig ist. Eine Eröffnungsrechnung ohne Zahlungsplan ist als Ganzes ein Fall; sie ist die einzige Rechnung ohne Zahlungsplan, an die `create_dunning` von ERPNext erinnert, daher ist keine andere Rechnung ohne Zahlungsplan ein Fall.
 - Jede offene Mahnung ist ein eigener Fall. Die nächste Stufe folgt aus der Mahnung davor, für dieselben Zeilen, sodass jede Zeile höchstens einmal je Stufe gemahnt wird, und eine ausgeführte Entscheidung bleibt, was die Engine aus jeder ausgeführten Entscheidung macht: Für diesen Fall wird nichts mehr ausgeführt.
 - Die Aktion erstellt die Mahnung für die Zeilen des Falls, bucht sie und schickt sie per E-Mail an den Kontakt der Rechnung, mit der Mahnung in ihrem Standard-Druckformat im Anhang und, wo die Regel es verlangt, einer Kopie der Rechnung.
 - Sobald die Zeilen bezahlt sind, folgt keine weitere Stufe: Der Fall ist nicht mehr offen, und eine offene Mahnung, deren Rechnung nichts mehr offen hat, ist kein Fall. ERPNext lässt eine Mahnung offen, solange ihre Kosten unbezahlt sind, auch wenn die Rechnung bezahlt ist; an solche Kosten erinnert das Paket nicht.
@@ -18,7 +18,7 @@ Alles, was der Kern bietet, gilt: Regelversionen, die Modi Schatten, Vorschlag u
 
 Das Paket tut für ein Unternehmen nichts, bis **An überfällige Rechnungen erinnern** in den Automatisierungs-Einstellungen des Unternehmens eingeschaltet ist (Abschnitt Forderungen). Solange es aus ist, ist keine Rechnung und keine Mahnung des Unternehmens ein Fall, und der Durchlauf findet keine; ein noch offener Vorschlag wird abgelehnt, wenn eine Person ihn bestätigt, und nichts wird verschickt.
 
-**An Rechnungen erinnern, fällig ab** beschränkt das Paket auf Zeilen und Rechnungen, die an oder nach diesem Tag fällig sind; das Feld wird mit dem Tag gefüllt, an dem das Paket eingeschaltet wird, damit das Einschalten nicht an jede unbezahlte Rechnung gleich welchen Alters erinnert. Ein früherer Tag kann von Hand eingetragen werden.
+**An Rechnungen erinnern, fällig ab** beschränkt das Paket auf Zeilen und Rechnungen, die an oder nach diesem Tag fällig sind. Jedes Mal, wenn das Paket eingeschaltet wird, wird der Tag auf diesen Tag gesetzt, auch wenn es aus- und wieder eingeschaltet wird, damit das Einschalten nicht an jede unbezahlte Rechnung gleich welchen Alters erinnert und auch nicht an alles, was fällig wurde, während es aus war; eine Person kann im selben Speichern oder später einen anderen Tag eintragen. Ohne Tag ist nichts ein Fall, auch bei eingeschaltetem Paket, wie es nach einem Schreiben vorkommen kann, das die Prüfung der Einstellungen umgeht.
 
 1. Legen Sie die Mahnarten des Unternehmens an: eine **ohne Gebühr und Zinsen** für die Zahlungserinnerung und eine mit Pauschale und Zinssatz für die Mahnungen. Eine Mahnart mit Gebühr braucht ein Ertragskonto.
 2. Stellen Sie sicher, dass das ausgehende E-Mail-Konto der Site funktioniert, oder legen Sie ein Konto für die Mahnungen an.
@@ -36,7 +36,9 @@ Neben der Rolle Automatisierungsbote braucht der handelnde Benutzer des Unterneh
 Eine Zeile wird nicht dadurch überfällig, dass sie gespeichert wird; ein Ereignis des Dokuments würde sie nie im richtigen Moment auswerten. Die Auslöser des Pakets nennen deshalb als Abfrage die Dokumente, die an einem Tag für einen Blick fällig sind (`Trigger.due`, [Engine](engine.md#dokumente-die-fällig-werden)):
 
 - **`receivables.instalment_overdue`** (Payment Schedule): die überfälligen Zeilen mit offenem Betrag der gebuchten Rechnungen des Unternehmens, die keine Gutschrift sind und noch einen offenen Betrag haben, noch ohne Mahnung.
-- **`receivables.invoice_overdue`** (Sales Invoice): die überfälligen Rechnungen ohne Zahlungsplan und ohne Mahnung.
+- **`receivables.invoice_overdue`** (Sales Invoice): die überfälligen Eröffnungsrechnungen ohne Zahlungsplan und ohne Mahnung.
+
+Ein Vorschlag wartet in der Prüfliste, solange sein Fall offen ist: für eine Zeile, solange ihre Rechnung und die Zeile selbst noch einen offenen Betrag haben, wie ERPNext ihn berechnet, indem es die Zahlungen der Rechnung zuerst den ältesten Zeilen zuordnet. Der an einer Zeile gespeicherte offene Betrag genügt nicht, denn ERPNext senkt ihn nur für eine Zahlung, die ihre Zahlungsbedingung nennt.
 - **`receivables.reminder_unresolved`** (Dunning): die offenen Mahnungen des Unternehmens, deren Rechnung noch einen offenen Betrag hat.
 
 Alle drei halten sich an An Rechnungen erinnern, fällig ab. Der Durchlauf wertet ein solches Dokument zum ersten Mal aus, wenn es noch keine Entscheidung hat, und jeder Durchlauf wirft einen zweiten Blick auf seine Entscheidung, solange sie offen ist: Eine Entscheidung, auf die noch keine Regel passte, etwa bei einer seit zwei Tagen überfälligen Zeile, wird erneut ausgewertet, bis die Tage einer Regel vergangen sind, und dann in der nächsten Generation erfasst. Eine Mahnung zu mehr als einer Rechnung ist kein Fall; das Paket erstellt nie eine.
@@ -89,6 +91,7 @@ Die Parameter der Aktion, bearbeitet mit Parameter bearbeiten:
 | Bankdaten höchstens so viele Tage alt | siehe die Prüfungen; 3, wenn leer |
 | Zahlungsarten, die das Unternehmen selbst einzieht | siehe die Prüfungen |
 | Kunden, die nie automatisch gemahnt werden | siehe die Prüfungen |
+| Gutschriften bis zu diesem Betrag werden nicht beachtet | siehe die Prüfungen; 4,99, wenn leer, wie der Mindestbetrag der Startregeln |
 | Automatisch höchstens so viele Tage überfällig | siehe die Prüfungen; leer: keine Grenze |
 
 Der Standardtext der Zahlungserinnerung bittet freundlich, den offenen Betrag zu zahlen, und nennt die Rechnungsnummer, den Betrag und das Datum, bis zu dem gezahlt werden soll; die Mahnungen nennen den Gesamtbetrag der Mahnung mit ihren Kosten. Empfänger ist die E-Mail-Adresse des Kontakts der Rechnung.
@@ -119,7 +122,7 @@ ERPNext berechnet Zinsen und Summen einer Mahnung bei jeder Validierung. Das Pak
 | `receivables.recipient_known`: Die Rechnung nennt eine E-Mail-Adresse eines Kontakts | `recipient_known`, `recipient_missing` | lehnt auch eine Person ab |
 | `receivables.first_reminder_without_charges`: Eine Zahlungserinnerung verwendet eine Mahnart ohne Gebühr und Zinsen | `first_reminder_without_charges`, `first_reminder_with_charges` | lehnt auch eine Person ab |
 | `receivables.bank_data_fresh`: Jedes Bankkonto des Unternehmens mit Bankbuchungen hat eine, die nicht älter ist als Bankdaten höchstens so viele Tage alt; es zählt die neueste Buchung des am wenigsten aktuellen Kontos, sodass ein aktuelles Nebenkonto nie ein veraltetes Hauptkonto verdeckt, und ein Konto ohne jede Buchung bleibt außen vor | `bank_data_fresh`, `bank_data_stale` | sperrt nur die Automatik |
-| `receivables.no_unassigned_payment`: kein nicht abgeglichener Zahlungseingang des Unternehmens, dessen Partei der Kunde ist, dessen Betrag der offene Betrag des Falls ist oder dessen Text oder Referenz die Rechnung nennt; und keine Zahlung, Gutschrift (eine Gutschrift ohne Rechnung, gegen die sie gebucht ist, oder eine, die ihren eigenen offenen Betrag führt) oder Buchung des Kunden, deren Haben auf dem Forderungskonto nicht zugeordnet ist, wie das Zahlungsbuch (Payment Ledger) es zeigt | `no_unassigned_payment`, `unassigned_payment` | sperrt nur die Automatik |
+| `receivables.no_unassigned_payment`: kein nicht abgeglichener Zahlungseingang des Unternehmens, dessen Partei der Kunde ist, dessen Betrag der offene Betrag des Falls ist oder dessen Text oder Referenz die Rechnung nennt; und keine Zahlung, Gutschrift (eine Gutschrift ohne Rechnung, gegen die sie gebucht ist, oder eine, die ihren eigenen offenen Betrag führt) oder Buchung des Kunden, deren Haben auf dem Forderungskonto nicht zugeordnet ist, wie das Zahlungsbuch (Payment Ledger) es zeigt. Eine Gutschrift von höchstens Gutschriften bis zu diesem Betrag werden nicht beachtet zählt nicht, auch keine Zahlung, die einen Kundenauftrag nennt und damit eine Anzahlung für diesen Auftrag ist. Der Grund nennt jede Gutschrift, die zählt, mit Betrag und Datum. | `no_unassigned_payment`, `unassigned_payment` | sperrt nur die Automatik |
 | `receivables.not_collected_by_company`: Keine Zahlungsart der Zeilen des Falls ist eine der Zahlungsarten, die das Unternehmen selbst einzieht, etwa eine Lastschrift | `not_collected_by_company`, `collected_by_company` | sperrt nur die Automatik |
 | `receivables.customer_not_excluded`: Der Kunde ist keiner der Kunden, die nie automatisch gemahnt werden | `customer_not_excluded`, `customer_excluded` | sperrt nur die Automatik |
 | `receivables.customer_enabled`: Der Kunde ist nicht deaktiviert | `customer_enabled`, `customer_disabled` | sperrt nur die Automatik |
@@ -128,7 +131,7 @@ ERPNext berechnet Zinsen und Summen einer Mahnung bei jeder Validierung. Das Pak
 
 Eine Prüfung, deren Eingabe nicht bekannt ist, scheitert mit `input_missing`. Eine Prüfung, die nur die Automatik sperrt, macht aus einem sicheren Ergebnis einen Vorschlag; eine Person darf ihn bestätigen und die Mahnung trotzdem verschicken.
 
-Wenn die Mahnung verschickt wird, von der Engine oder von einer Person, die bestätigt, liest die Aktion die Rechnung erneut und lehnt ab, wenn das Paket für das Unternehmen ausgeschaltet ist, wenn die Rechnung nicht mehr gebucht oder eine Gutschrift geworden ist, wenn der offene Betrag des Falls nicht der ist, den die Entscheidung gesehen hat, oder wenn sich die Mahnstufe der Zeilen des Falls seitdem geändert hat; die Entscheidung wird dann ein Vorschlag mit dem Grund, oder die Bestätigung scheitert mit ihm, und nichts wird verschickt.
+Wenn die Mahnung verschickt wird, von der Engine oder von einer Person, die bestätigt, liest die Aktion die Rechnung erneut und lehnt ab, wenn das Paket für das Unternehmen ausgeschaltet ist, wenn die Rechnung nicht mehr gebucht oder eine Gutschrift geworden ist, wenn der offene Betrag des Falls nicht der ist, den die Entscheidung gesehen hat, wenn sich die Mahnstufe der Zeilen des Falls seitdem geändert hat oder wenn die Pauschale, die sie fordern würde, nicht die ist, die die Prüfliste gezeigt hat, etwa bei der zweiten von zwei Raten, deren Mahnungen nebeneinander warteten und deren erste die Pauschale gefordert hat; die Entscheidung wird dann ein Vorschlag mit dem Grund, oder die Bestätigung scheitert mit ihm, und nichts wird verschickt; der nächste Durchlauf wertet den Fall erneut aus.
 
 ## Automatisch und Freigabe
 
@@ -142,7 +145,8 @@ Rückgängig machen storniert die Mahnung. **Eine verschickte E-Mail lässt sich
 
 ## Grenzen
 
-- Eine Mahnung je Zeile. Eine Rechnung mit mehreren überfälligen Raten bekommt für jede eine E-Mail und ein Kunde mit mehreren überfälligen Rechnungen eine je Rechnung, weil eine Entscheidung der Engine ein Dokument betrifft. Die Mahnung von ERPNext könnte mehrere auflisten, aber eine für alle zu verschicken bräuchte eine Entscheidung über den Kunden, die die Engine nicht hat.
+- Eine Mahnung je Zeile. Eine Rechnung mit mehreren überfälligen Raten bekommt für jede eine E-Mail und eine eigene Kette von Stufen, auch wenn zwei Raten am selben Tag fällig werden, und ein Kunde mit mehreren überfälligen Rechnungen eine je Rechnung, weil eine Entscheidung der Engine ein Dokument betrifft. Die Mahnung von ERPNext könnte mehrere auflisten, aber eine für alle zu verschicken bräuchte eine Entscheidung über den Kunden, die die Engine nicht hat.
 - Die Zahlungsfrist eines Schreibens wird nicht an der Mahnung gespeichert, die kein Feld dafür hat; die nächste Stufe zählt ab dem Datum, an dem die Mahnung verschickt wurde.
 - Eine Mahnung zu mehreren Rechnungen, die eine Person erstellt hat, ist kein Fall des Pakets.
-- Der Fall einer Zeile eines Zahlungsplans ist eine Zeile einer Untertabelle; das Formular und die Liste der Entscheidungen beschreiben ihn über seine Rechnung und seine Fälligkeit.
+- Der Fall einer Zeile eines Zahlungsplans ist eine Zeile einer Untertabelle, die kein eigenes Formular hat. Das Feld Dokument der Entscheidung nennt diese Zeile; die Beschreibung des Dokuments im Formular und in der Liste der Entscheidungen nennt ihre Rechnung und ihre Fälligkeit und verlinkt die Rechnung. Wie die Prüfliste das zeigt, wurde nicht im Browser angesehen.
+- Anzahlungen, die auf ein eigenes Anzahlungskonto gebucht werden, sieht die Prüfung der Gutschriften nicht: Mit Book Advance Payments in Separate Party Account bucht ERPNext sie für einen Kunden auf ein Konto vom Typ Payable, und die Prüfung liest nur das Forderungskonto. Das folgt aus dem Code von ERPNext und ist nicht getestet.
