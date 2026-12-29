@@ -984,6 +984,30 @@ class TriggerComputedScopeTest(TestCase):
 		self.assertEqual(trigger.company_in(_Document({"company": "Muster GmbH"})), "Muster GmbH")
 
 
+class TriggerDueTest(TestCase):
+	"""A trigger whose documents become due for an evaluation because time passes names them for each company and
+	day."""
+
+	def test_a_trigger_names_its_due_documents_by_a_function(self):
+		trigger = Trigger(
+			"invoice.overdue",
+			"Sales Invoice",
+			"on_submit",
+			applies,
+			due=lambda company, day: (f"{company}:{day}",),
+		)
+		self.assertEqual(trigger.due("Muster GmbH", "2027-02-01"), ("Muster GmbH:2027-02-01",))
+		self.assertIsNone(TRIGGER.due)
+
+	def test_the_function_of_due_documents_is_callable(self):
+		with self.assertRaises(InvalidEntry) as raised:
+			Trigger("invoice.overdue", "Sales Invoice", "on_submit", applies, due="text")
+		self.assertEqual(
+			str(raised.exception),
+			"the query of the due documents of the trigger 'invoice.overdue' is not callable",
+		)
+
+
 class _Document:
 	def __init__(self, values):
 		self.values = values
