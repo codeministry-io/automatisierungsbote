@@ -4,9 +4,8 @@ saved.
 
 The bank-side settings (transit account, fee account, transfer window, patterns of invoice numbers) exist only in
 Bankbote's Reconciliation Settings; the pack reads them as `bankbote.interface.bank_settings` answers them and keeps
-no copy. Without them nothing is certain (`bank_settings_found`). A pattern is taken only when it is in the safe
-subset of `core.pattern`; any other pattern is read as an empty one, which no invoice number matches, so a decision
-that needs it is not certain.
+no copy. Without them nothing is certain (`bank_settings_found`). Bankbote saves a pattern only in the family's
+safe subset, which `core.pattern` reads.
 
 Two fields hold JSON, because their entries need lists of their own:
 
@@ -28,7 +27,6 @@ from decimal import Decimal
 from enum import StrEnum
 
 from automatisierungsbote.core.names import is_name
-from automatisierungsbote.core.pattern import PatternError, compile_pattern
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.normalise import is_unknown, normalise_iban
 from automatisierungsbote.packs.accounting.reading import (
@@ -213,18 +211,6 @@ def _ibans(values: Iterable[str]) -> tuple[str, ...]:
 	return tuple(iban for iban in (normalise_iban(item) for item in values) if iban is not None)
 
 
-def _bank_pattern(value: object) -> str | None:
-	pattern = _text(value)
-	if pattern is None:
-		return None
-	try:
-		compile_pattern(pattern)
-		re.compile(pattern)
-	except PatternError, re.error:
-		return ""
-	return pattern
-
-
 def _window(bank: Mapping[str, object]) -> int | None:
 	window = bank.get("transfer_window_days")
 	if isinstance(window, bool) or not isinstance(window, int) or window < 0:
@@ -274,8 +260,8 @@ def read_settings(
 		transit_account=_text(bank.get("transit_account")),
 		window_days=_window(bank) if found else None,
 		max_automatic_amount=cap if cap is not None and cap > 0 else None,
-		sales_invoice_pattern=_bank_pattern(bank.get("sales_invoice_pattern")),
-		purchase_invoice_pattern=_bank_pattern(bank.get("purchase_invoice_pattern")),
+		sales_invoice_pattern=_text(bank.get("sales_invoice_pattern")),
+		purchase_invoice_pattern=_text(bank.get("purchase_invoice_pattern")),
 		fee_expense_account=_text(bank.get("fee_account")),
 		interest_income_account=_text(values.get("interest_income_account")),
 		own_banks=own_banks,
@@ -363,3 +349,37 @@ def bank_account_problems(
 	"""The Bank Accounts the settings name, by field with the company each belongs to as a company account, or
 	`None` when it is none."""
 	return tuple(Problem(name, TEXTS.BANK_ACCOUNT) for name, owner in bank_accounts if owner != company)
+
+
+MOVED_TO_BANKBOTE = {
+	"transit_account": "transit_account",
+	"fee_expense_account": "fee_account",
+	"transfer_window_days": "transfer_window_days",
+	"sales_invoice_pattern": "sales_invoice_pattern",
+	"purchase_invoice_pattern": "purchase_invoice_pattern",
+}
+"""The fields the Bank Posting Settings had that Bankbote's Reconciliation Settings hold, by their old name."""
+BANKBOTE_WINDOW = range(1, 32)
+BANKBOTE_DEFAULT_WINDOW = 5
+
+
+def bankbote_copy(
+	old: Mapping[str, object], current: Mapping[str, object]
+) -> tuple[dict[str, object], tuple[str, ...]]:
+	"""What the one-time copy writes into Bankbote's settings of a company from the values its Bank Posting Settings
+	kept: a value only into a field that is empty there (the transfer window only over Bankbote's default), and the
+	old fields whose value it does not copy because Bankbote's settings cannot hold it, so that the copy says so."""
+	changes: dict[str, object] = {}
+	skipped: list[str] = []
+	for name, target in MOVED_TO_BANKBOTE.items():
+		value = old.get(name)
+		if value in (None, ""):
+			continue
+		if target == "transfer_window_days":
+			if isinstance(value, bool) or not isinstance(value, int) or value not in BANKBOTE_WINDOW:
+				skipped.append(name)
+			elif current.get(target) in (None, 0, BANKBOTE_DEFAULT_WINDOW):
+				changes[target] = value
+		elif not current.get(target):
+			changes[target] = value
+	return changes, tuple(skipped)

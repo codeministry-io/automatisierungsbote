@@ -9,11 +9,18 @@ from collections.abc import Mapping
 
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 
+SETTLING_ROLES = frozenset({"liability", "account"})
+"""The roles of a line that pays or refunds a liability or a tax: the posted liabilities and the accounts a rule of the
+tax office names. Bankbote lets such a line book on a tax account of a tax template on the side that settles it and
+carry its party on a liability account; the pack's own check of tax lines decides which tax accounts it may name."""
+
 
 def _line(line: Mapping[str, object]) -> dict[str, object]:
 	found = {"account": line["account"], "debit": line["debit"], "credit": line["credit"]}
 	if line.get("party"):
 		found |= {"party_type": line["party_type"], "party": line["party"]}
+	if line.get("role") in SETTLING_ROLES:
+		found["settles"] = True
 	return found
 
 

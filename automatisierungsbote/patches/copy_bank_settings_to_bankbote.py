@@ -1,42 +1,49 @@
 """Copies the bank-side values a site kept in the Bank Posting Settings (transit account, fee account, transfer
 window, patterns of invoice numbers) into the empty fields of Bankbote's Reconciliation Settings of the same company,
-once; the fields are no longer part of the Bank Posting Settings. A company without Reconciliation Settings, or a site
-without Bankbote, gets nothing: the pack then says that it needs Bankbote."""
+once (`packs.accounting.settings.bankbote_copy`). The copy is saved through the Reconciliation Settings' own
+validation; a value they refuse, or a transfer window outside their range, is not copied and is named in the Error
+Log, so nothing is lost silently. A company without Reconciliation Settings, or a site without Bankbote, gets
+nothing: the pack then says that it needs Bankbote."""
 
 import frappe
 
+from automatisierungsbote.packs.accounting.settings import MOVED_TO_BANKBOTE, bankbote_copy
+
 OLD = "Bank Posting Settings"
 NEW = "Reconciliation Settings"
-FIELDS = {
-	"transit_account": "transit_account",
-	"fee_expense_account": "fee_account",
-	"transfer_window_days": "transfer_window_days",
-	"sales_invoice_pattern": "sales_invoice_pattern",
-	"purchase_invoice_pattern": "purchase_invoice_pattern",
-}
+TITLE = "Automatisierungsbote: bank settings not copied to Bankbote"
+
+
+def old_values() -> list[dict]:
+	"""The old fields of each Bank Posting Settings still in its table, by company."""
+	if not frappe.db.table_exists(OLD):
+		return []
+	columns = set(frappe.db.get_table_columns(OLD))
+	old = [field for field in MOVED_TO_BANKBOTE if field in columns]
+	if not old:
+		return []
+	selected = ", ".join(f"`{field}`" for field in old)
+	# nosemgrep -- the columns come from MOVED_TO_BANKBOTE and the table name is a constant
+	return frappe.db.sql(f"select `name`, {selected} from `tab{OLD}`", as_dict=True)  # noqa: S608
 
 
 def execute():
-	if "bankbote" not in frappe.get_installed_apps() or not frappe.db.table_exists(OLD):
+	if "bankbote" not in frappe.get_installed_apps():
 		return
-	columns = set(frappe.db.get_table_columns(OLD))
-	old = [field for field in FIELDS if field in columns]
-	if not old:
-		return
-	columns_sql = ", ".join(f"`{field}`" for field in old)
-	# nosemgrep -- the columns come from FIELDS and the table name is a constant
-	rows = frappe.db.sql(f"select `name`, {columns_sql} from `tab{OLD}`", as_dict=True)  # noqa: S608
-	for values in rows:
-		if not frappe.db.exists(NEW, values.name):
+	for values in old_values():
+		if not frappe.db.exists(NEW, values["name"]):
 			continue
-		current = frappe.db.get_value(NEW, values.name, list(FIELDS.values()), as_dict=True)
-		changes = {}
-		for field in old:
-			target, value = FIELDS[field], values[field]
-			if target == "transfer_window_days":
-				if isinstance(value, int) and 1 <= value <= 31 and current[target] in (None, 0, 5):
-					changes[target] = value
-			elif value and not current[target]:
-				changes[target] = value
+		document = frappe.get_doc(NEW, values["name"])
+		changes, skipped = bankbote_copy(values, document.as_dict())
+		problems = [
+			f"{field}: {values[field]!r} is outside what the Reconciliation Settings hold"
+			for field in skipped
+		]
 		if changes:
-			frappe.db.set_value(NEW, values.name, changes, update_modified=False)
+			document.update(changes)
+			try:
+				document.save(ignore_permissions=True)
+			except frappe.ValidationError as error:
+				problems.append(f"{', '.join(sorted(changes))}: {error}")
+		if problems:
+			frappe.log_error(title=TITLE, message=f"{values['name']}\n" + "\n".join(problems))

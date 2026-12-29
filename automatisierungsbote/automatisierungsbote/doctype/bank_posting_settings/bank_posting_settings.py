@@ -701,12 +701,13 @@ def create_starter_version(company: str, key: str) -> str:
 
 
 BANKBOTE_SETTINGS = {
-	"transit_account": "Transit Account",
-	"fee_expense_account": "Fee Expense Account",
-	"sales_invoice_pattern": "Pattern of Sales Invoice Numbers",
-	"purchase_invoice_pattern": "Pattern of Purchase Invoice Numbers",
+	"transit_account": messages.BANKBOTE_TRANSIT_ACCOUNT,
+	"fee_expense_account": messages.BANKBOTE_FEE_ACCOUNT,
+	"sales_invoice_pattern": messages.BANKBOTE_SALES_PATTERN,
+	"purchase_invoice_pattern": messages.BANKBOTE_PURCHASE_PATTERN,
 }
-"""The settings a starter rule may lack that are Bankbote's, by the name the pack gives them."""
+"""The settings a starter rule may lack that are Bankbote's, by the name the pack gives them, with the labels of
+Bankbote's form."""
 
 
 def _setting(meta, field: str, role: str | None) -> str:

@@ -349,6 +349,19 @@ def needs_bankbote(preview: Mapping[str, object]) -> dict[str, object]:
 	}
 
 
+def refused_by_bankbote(preview: Mapping[str, object], code: str) -> dict[str, object]:
+	"""The preview of a voucher Bankbote would not post now: not certain, with Bankbote's refusal code as the reason,
+	so that the row goes to a person and no automatic posting or hit rate counts a voucher that would fail. The voucher
+	stays in the preview for the person to see."""
+	failed = not_certain(reason(Code.BANKBOTE_REFUSED, refusal=code))
+	reasons = preview.get("reasons")
+	return {
+		**preview,
+		"status": failed.status.value,
+		"reasons": [*(reasons if isinstance(reasons, list) else []), *_reasons(failed)],
+	}
+
+
 def remark_template(parameters: Mapping[str, object]) -> object:
 	"""The template of the remark the rule gives, or the default."""
 	return parameters.get("remark", DEFAULT_REMARK)

@@ -1,4 +1,4 @@
-<!-- translated from README.md sha256 e7ad2f015595f49b67a5a82234ece1c906ecf9df6afe38b9d56522d3572f8f12 -->
+<!-- translated from README.md sha256 c478683322c95a90dd3ea63b58da8a826082d3bee814a6e9aed832257adab071 -->
 <div align="center">
 
 <img src="docs/bilder/automatisierungsbote-bote.svg" alt="Der Automatisierungsbote: eine Botenfigur in Grün mit Helm, Maske und Umhang, dem Zeichen von Automatisierungsbote auf der Brust und einer Karte mit einer sich verzweigenden Regel in der Hand" width="200">
@@ -121,6 +121,7 @@ Eine neue Regel beginnt im Modus Schatten, in dem sie nichts bucht und ihre Ents
 
 - Frappe 16 und ERPNext 16
 - Python 3.14
+- Für das Paket Buchhaltung: Bankbote ab 0.18.0 auf derselben Site (die erste Version mit `bankbote.interface` 1); der Kern und die anderen Pakete arbeiten ohne Bankbote
 
 ## Installation
 

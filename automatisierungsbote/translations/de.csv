@@ -353,7 +353,6 @@ Direction (deposit or withdrawal),Richtung (Eingang oder Ausgang)
 End-to-end reference,Ende-zu-Ende-Referenz
 Event Codes of Transfers,Ereigniscodes der Umbuchungen
 Event code of the payment service,Ereigniscode des Zahlungsdienstes
-Fee Expense Account,Aufwandskonto für Gebühren
 Fee row of the payment service,Gebührenzeile des Zahlungsdienstes
 Fees and Interest,Gebühren und Zinsen
 IBANs of the Payment Service,IBANs des Zahlungsdienstes
@@ -404,8 +403,6 @@ Party: {0},Partei: {0}
 Mandate reference,Mandatsreferenz
 Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung
 Own Banks of the Bank Accounts,Eigene Banken der Bankkonten
-Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern
-Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern
 Payment Service,Zahlungsdienst
 "Per Bank Account, the names and IBANs under which its own bank books fees and interest.","Je Bankkonto die Namen und IBANs, unter denen seine eigene Bank Gebühren und Zinsen bucht."
 Purpose code,Verwendungszweckcode
@@ -417,7 +414,6 @@ Stopped Counterparties,Gesperrte Gegenseiten
 The Bank Account that holds the balance of the payment service.,"Das Bankkonto, das das Guthaben des Zahlungsdienstes führt."
 The liability accounts by role and the payees of their liabilities.,Die Verbindlichkeitskonten nach Rolle und die Empfänger ihrer Verbindlichkeiten.
 Transaction type,Transaktionsart
-Transit Account,Geldtransitkonto
 {0} does not have the documented form.,{0} hat nicht die beschriebene Form.
 {0} holds an IBAN with wrong check digits: {1}.,{0} enthält eine IBAN mit falschen Prüfziffern: {1}.
 {0} must not be negative.,{0} darf nicht negativ sein.
@@ -515,7 +511,6 @@ Paid amount,Gezahlter Betrag
 Part of the row is allocated already.,Ein Teil der Zeile ist bereits zugeordnet.
 Party of the payment,Partei der Zahlung
 Party type of a line,Parteityp einer Zeile
-Pattern of invoice numbers,Muster der Rechnungsnummern
 Payment made,Zahlungsausgang
 Payment received,Zahlungseingang
 Payment type,Zahlungsart
@@ -785,7 +780,6 @@ One value of the fact {name},Ein Wert des Fakts {name}
 One value of the parameter {name},Ein Wert des Parameters {name}
 The fields {fields},Die Felder {fields}
 "Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows.","Es werden nur die ersten {0} Datensätze gezeigt: Grenzen Sie die Filter ein, um den Rest zu sehen, und addieren Sie diese Zeilen nicht."
-The Bank Posting Settings of {0} name no transit account.,Die Einstellungen für Bankbuchungen von {0} nennen kein Geldtransitkonto.
 Open leg,Offener Teil
 Open legs,Offene Teile
 Posted by hand or by something else,Von Hand oder anders gebucht
@@ -1932,4 +1926,15 @@ Reconciliation Settings,Abgleich-Einstellungen
 "The accounting pack needs Bankbote: the transit account, the bank fee account, the transfer window and the patterns of invoice numbers are its Reconciliation Settings, and it books every voucher. Without Bankbote no decision of the pack is certain and nothing is posted.","Das Buchhaltungspaket braucht Bankbote: Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern sind seine Abgleich-Einstellungen, und es bucht jeden Beleg. Ohne Bankbote ist keine Entscheidung des Pakets sicher und nichts wird gebucht."
 "The transit account, the bank fee account, the transfer window and the patterns of invoice numbers are set in Bankbote's Reconciliation Settings of the company, which the pack reads.","Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern werden in den Abgleich-Einstellungen des Unternehmens in Bankbote festgelegt, die das Paket liest."
 {0} in Bankbote's Reconciliation Settings,{0} in den Abgleich-Einstellungen von Bankbote
-Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen
+Bankbote would not post this voucher now ({refusal}); a person decides.,Bankbote würde diesen Beleg jetzt nicht buchen ({refusal}); ein Mensch entscheidet.
+Transit account in Bankbote's Reconciliation Settings,Geldtransitkonto in den Abgleich-Einstellungen von Bankbote
+Bank fee account in Bankbote's Reconciliation Settings,Bankgebührenkonto in den Abgleich-Einstellungen von Bankbote
+Transfer window in days in Bankbote's Reconciliation Settings,Zeitfenster für Umbuchungen in Tagen in den Abgleich-Einstellungen von Bankbote
+Pattern of invoice numbers in Bankbote's Reconciliation Settings,Muster der Rechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Pattern for sales invoice numbers in Bankbote's Reconciliation Settings,Muster für Ausgangsrechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Pattern for purchase invoice numbers in Bankbote's Reconciliation Settings,Muster für Eingangsrechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Transit account,Geldtransitkonto
+Bank fee account,Bankgebührenkonto
+Pattern for sales invoice numbers,Muster für Ausgangsrechnungsnummern
+Pattern for purchase invoice numbers,Muster für Eingangsrechnungsnummern
+Bankbote's Reconciliation Settings of {0} name no transit account.,Die Abgleich-Einstellungen von Bankbote für {0} nennen kein Geldtransitkonto.

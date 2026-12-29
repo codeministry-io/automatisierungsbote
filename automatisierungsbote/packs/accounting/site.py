@@ -53,8 +53,10 @@ from automatisierungsbote.packs.accounting.plans import (
 	SiteInvoice,
 	SiteState,
 	needs_bankbote,
+	refused_by_bankbote,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
+from automatisierungsbote.packs.accounting.results import Code
 from automatisierungsbote.packs.accounting.settings import (
 	AccountInfo,
 	BankPostingSettings,
@@ -72,6 +74,11 @@ SETTINGS_DOCTYPE = "Bank Posting Settings"
 BANKBOTE = "bankbote"
 BANK_SETTINGS = "bankbote.interface.bank_settings"
 BOOK_VOUCHER = "bankbote.interface.book_voucher"
+CHECK_VOUCHER = "bankbote.interface.check_voucher"
+DESCRIBE = "bankbote.interface.describe"
+INTERFACE = 1
+"""The version of Bankbote's interface the pack speaks."""
+NOT_PERMITTED = "not_permitted"
 BANK_TRANSACTION = "Bank Transaction"
 # A field that an app may add to Bank Transaction to reserve a voucher for the row.
 RESERVATION_FIELD = "reserved_voucher"
@@ -128,12 +135,43 @@ def transaction_values(name: str) -> dict[str, object]:
 
 
 def bankbote(function: str):
-	"""A function of Bankbote's interface, looked up now, or None when Bankbote is not installed."""
+	"""A function of Bankbote's interface, looked up now, or None when Bankbote is not installed, has no interface,
+	speaks another version of it or does not offer the function."""
 	import frappe
 
 	if BANKBOTE not in frappe.get_installed_apps():
 		return None
+	try:
+		described = frappe.get_attr(DESCRIBE)()
+	except AttributeError, ImportError:
+		return None
+	if not isinstance(described, dict) or described.get("interface") != INTERFACE:
+		return None
+	if function.rsplit(".", 1)[-1] not in (described.get("functions") or ()):
+		return None
 	return frappe.get_attr(function)
+
+
+def _bankbote_answer(function, spec: Mapping[str, object]) -> dict:
+	"""The answer of a function of Bankbote's interface for a spec; a permission error of Bankbote or ERPNext becomes
+	the refusal not_permitted."""
+	import frappe
+
+	try:
+		answer = function(spec)
+	except frappe.PermissionError:
+		return {"ok": False, "reason": NOT_PERMITTED}
+	return answer if isinstance(answer, dict) else {"ok": False, "reason": "answer_invalid"}
+
+
+def bankbote_refusal(voucher: Mapping[str, object]) -> str | None:
+	"""Bankbote's refusal code for the voucher of a preview as the site stands now, without booking anything; None
+	when Bankbote would book it, and bankbote_missing without Bankbote's interface."""
+	check = bankbote(CHECK_VOUCHER)
+	if check is None:
+		return Code.BANKBOTE_MISSING.value
+	answer = _bankbote_answer(check, vouchers.spec_of(voucher))
+	return None if answer.get("ok") is True else str(answer.get("reason") or "refused")
 
 
 def bank_settings(company: str) -> dict | None:
@@ -856,6 +894,12 @@ class Builder:
 		preview = BUILDERS[self.action](context, parameters)
 		if not context.settings.bank_settings_found:
 			return needs_bankbote(preview)
+		if isinstance(preview.get("voucher"), Mapping):
+			refusal = bankbote_refusal(preview["voucher"])
+			if refusal == Code.BANKBOTE_MISSING.value:
+				return needs_bankbote(preview)
+			if refusal is not None:
+				return refused_by_bankbote(preview, refusal)
 		if self.action == candidate_choice.CANDIDATE_CHOICE:
 			return candidate_choice.with_other_parties(preview, iban_parties(context.row.counterparty_iban))
 		if self.action == PARTY_PAYMENT:
@@ -990,11 +1034,10 @@ def _book(voucher: Mapping[str, object]) -> str:
 	"""The voucher posted and reconciled by Bankbote, which refuses unless it posted exactly the spec."""
 	book = bankbote(BOOK_VOUCHER)
 	if book is None:
-		raise Refused("the accounting pack needs Bankbote to post a voucher")
-	answer = book(vouchers.spec_of(voucher))
-	if not isinstance(answer, dict) or answer.get("ok") is not True:
-		message = answer.get("message") if isinstance(answer, dict) else None
-		raise Refused(f"Bankbote refused the voucher: {message}")
+		raise Refused(Code.BANKBOTE_MISSING.value)
+	answer = _bankbote_answer(book, vouchers.spec_of(voucher))
+	if answer.get("ok") is not True:
+		raise Refused(f"{Code.BANKBOTE_REFUSED.value}: {answer.get('reason') or 'refused'}")
 	found = answer["voucher"]
 	if found.get("doctype") != voucher["doctype"]:
 		raise Refused("Bankbote posted another kind of voucher than the preview")
