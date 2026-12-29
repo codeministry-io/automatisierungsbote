@@ -994,9 +994,9 @@ class TriggerDueTest(TestCase):
 			"Sales Invoice",
 			"on_submit",
 			applies,
-			due=lambda company, day: (f"{company}:{day}",),
+			due=lambda company, day: ("query", company, day),
 		)
-		self.assertEqual(trigger.due("Muster GmbH", "2027-02-01"), ("Muster GmbH:2027-02-01",))
+		self.assertEqual(trigger.due("Muster GmbH", "2027-02-01"), ("query", "Muster GmbH", "2027-02-01"))
 		self.assertIsNone(TRIGGER.due)
 
 	def test_the_function_of_due_documents_is_callable(self):
