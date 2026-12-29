@@ -19,7 +19,7 @@ from automatisierungsbote.core.display import (
 from automatisierungsbote.core.registry import ParameterType
 from automatisierungsbote.packs.receivables import facts as keys
 from automatisierungsbote.packs.receivables import plans
-from automatisierungsbote.packs.receivables.facts import DunningType, types_text
+from automatisierungsbote.packs.receivables.facts import Credit, DunningType, credits_text, types_text
 
 TYPES = types_text(
 	{
@@ -196,6 +196,36 @@ class BuildTest(TestCase):
 		self.assertEqual(plans.build({**FACTS, keys.DAYS_OVERDUE: 11, keys.BANK_AGE: 2}, RULE), later)
 
 
+class CreditsShownTest(TestCase):
+	CREDITS = credits_text(
+		[
+			Credit("ACC-PAY-2027-00001", Decimal("18.18"), date(2027, 2, 1)),
+			Credit("ACC-JV-2025-00007", Decimal("0.01"), date(2025, 3, 4)),
+			Credit("ACC-SINV-2027-00009", Decimal("4.99"), date(2027, 1, 9)),
+		]
+	)
+
+	def test_a_credit_counts_with_its_amount_and_date_and_a_small_one_does_not(self):
+		preview = plans.build({**FACTS, keys.POSSIBLE_PAYMENT_NAMES: self.CREDITS}, RULE)
+		self.assertEqual(preview["possible_payments"], "ACC-PAY-2027-00001 (18.18, 2027-02-01)")
+
+	def test_the_rule_sets_what_is_ignored(self):
+		preview = plans.build(
+			{**FACTS, keys.POSSIBLE_PAYMENT_NAMES: self.CREDITS}, {**RULE, "ignored_credit": Decimal(20)}
+		)
+		self.assertEqual(preview["possible_payments"], "")
+		every = plans.build(
+			{**FACTS, keys.POSSIBLE_PAYMENT_NAMES: self.CREDITS}, {**RULE, "ignored_credit": 0}
+		)
+		self.assertEqual(every["possible_payments"].count("("), 3)
+		for wrong in (True, -1, "5"):
+			with self.subTest(wrong=wrong):
+				found = plans.build(
+					{**FACTS, keys.POSSIBLE_PAYMENT_NAMES: self.CREDITS}, {**RULE, "ignored_credit": wrong}
+				)
+				self.assertEqual(found["possible_payments"], "ACC-PAY-2027-00001 (18.18, 2027-02-01)")
+
+
 class TextsTest(TestCase):
 	def test_every_level_has_its_texts_in_both_languages_and_the_last_ones_go_on(self):
 		for language in (plans.GERMAN, plans.ENGLISH):
@@ -266,6 +296,7 @@ class ParametersTest(TestCase):
 				("bank_days", ParameterType.NUMBER),
 				("collected_modes", ParameterType.LINKS),
 				("excluded_customers", ParameterType.LINKS),
+				("ignored_credit", ParameterType.NUMBER),
 				("max_automatic_days", ParameterType.NUMBER),
 			],
 		)

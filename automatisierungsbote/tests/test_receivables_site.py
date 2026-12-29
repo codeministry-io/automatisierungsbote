@@ -14,6 +14,7 @@ is never sent."""
 
 import json
 from dataclasses import replace
+from decimal import Decimal
 from typing import ClassVar
 from unittest import mock
 
@@ -24,6 +25,7 @@ from frappe.utils import add_days, flt, getdate, today
 from automatisierungsbote import decisions, engine, receivables_rules, site_registry
 from automatisierungsbote.guard import writing
 from automatisierungsbote.packs.receivables import site, starter
+from automatisierungsbote.records.values import restore
 from automatisierungsbote.tests import helpers
 from automatisierungsbote.tests.helpers import as_user, user
 from automatisierungsbote.tests.test_accounting_site import (
@@ -619,6 +621,125 @@ class PersonTest(ReceivablesTestCase):
 			receivables_rules._document(unbalanced, COMPANY, "ext").insert()
 
 
+class ReviewFixesTest(ReceivablesTestCase):
+	def test_a_proposal_for_an_instalment_leaves_the_queue_once_an_ordinary_payment_settles_it(self):
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		self.use("Proposal")
+		name = invoice(135.35)
+		self.sweep()
+		decision = latest_of_invoice(name)
+		self.assertIn(decision.name, [row.name for row in decisions.open_proposals(COMPANY, limit=1000)])
+		payment = get_payment_entry("Sales Invoice", name, bank_account=account("Giro"))
+		payment.reference_no = "EXAMPLE-PAYMENT-2"
+		payment.reference_date = today()
+		payment.insert()
+		payment.submit()
+		self.assertNotIn(decision.name, [row.name for row in decisions.open_proposals(COMPANY, limit=1000)])
+
+	def test_switching_the_pack_off_and_on_again_starts_from_that_day(self):
+		document = frappe.get_doc(SETTINGS, COMPANY)
+		document.receivables_enabled = 0
+		document.save(ignore_permissions=True)
+		document.receivables_from = days(-100)
+		document.save(ignore_permissions=True)
+		document.receivables_enabled = 1
+		document.save(ignore_permissions=True)
+		self.assertEqual(getdate(document.receivables_from), getdate(today()))
+		document.receivables_enabled = 0
+		document.save(ignore_permissions=True)
+		document.receivables_enabled = 1
+		document.receivables_from = days(-50)
+		document.save(ignore_permissions=True)
+		self.assertEqual(getdate(document.receivables_from), days(-50))
+		document.receivables_from = days(-60)
+		document.save(ignore_permissions=True)
+		self.assertEqual(getdate(document.receivables_from), days(-60))
+
+	def test_a_switch_without_a_start_day_makes_no_case(self):
+		self.settings(receivables_from=None)
+		name = invoice(137.37)
+		self.sweep()
+		self.assertIsNone(latest_of_invoice(name))
+
+	def test_only_an_opening_invoice_without_a_schedule_is_a_case_as_a_whole(self):
+		values = {
+			"doctype": "Sales Invoice",
+			"company": COMPANY,
+			"customer": CUSTOMER,
+			"docstatus": 1,
+			"outstanding_amount": 10,
+			"due_date": days(-10),
+			"payment_schedule": [],
+		}
+		self.assertFalse(site.invoice_applies(frappe.get_doc({**values, "is_opening": "No"})))
+		self.assertTrue(site.invoice_applies(frappe.get_doc({**values, "is_opening": "Yes"})))
+
+	def test_a_flat_sum_that_changed_since_the_proposal_is_refused_and_evaluated_again(self):
+		name = invoice(480, due=(-40, -38))
+		self.sweep()
+		first, second = reminders(name)
+		move_back(first.parent, 29)
+		move_back(second.parent, 29)
+		self.use("Proposal")
+		self.sweep()
+		waiting = [latest("Dunning", row.parent) for row in (first, second)]
+		self.assertEqual(
+			[restore(json.loads(item.preview))["flat_sum"] for item in waiting], [Decimal(40)] * 2
+		)
+		with as_user(user("manager")):
+			decisions.confirm(waiting[0].name)
+			with self.assertRaises(frappe.ValidationError):
+				decisions.confirm(waiting[1].name)
+		self.assertEqual(len(reminders(name)), 3)
+		self.sweep()
+		again = latest("Dunning", second.parent)
+		self.assertNotEqual(again.name, waiting[1].name)
+		self.assertEqual(restore(json.loads(again.preview))["flat_sum"], Decimal(0))
+
+	def test_a_small_credit_and_an_advance_for_an_order_do_not_hold_a_reminder(self):
+		from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+		party = customer("Example Ordering Customer")
+		frappe.get_doc(
+			{
+				"doctype": "Payment Entry",
+				"payment_type": "Receive",
+				"company": COMPANY,
+				"posting_date": today(),
+				"party_type": "Customer",
+				"party": party,
+				"paid_from": receivable(),
+				"paid_to": account("Giro"),
+				"paid_amount": 0.01,
+				"received_amount": 0.01,
+				"reference_no": "EXAMPLE-CENT",
+				"reference_date": today(),
+			}
+		).insert().submit()
+		order = frappe.get_doc(
+			{
+				"doctype": "Sales Order",
+				"company": COMPANY,
+				"customer": party,
+				"transaction_date": today(),
+				"delivery_date": days(30),
+				"currency": "EUR",
+				"selling_price_list": PRICE_LIST,
+				"items": [{"item_code": ITEM, "qty": 1, "rate": 50, "delivery_date": days(30)}],
+			}
+		).insert()
+		order.submit()
+		advance = get_payment_entry("Sales Order", order.name, bank_account=account("Giro"))
+		advance.reference_no = "EXAMPLE-ADVANCE-ORDER"
+		advance.reference_date = today()
+		advance.insert()
+		advance.submit()
+		name = invoice(138.38, party=party)
+		self.sweep()
+		self.assertEqual(latest_of_invoice(name).executed, 1, latest_of_invoice(name).reasons)
+
+
 class NearMissTest(ReceivablesTestCase):
 	"""Each case would be reminded automatically but for one thing; it stays with a person, nothing is sent."""
 
@@ -706,7 +827,10 @@ class NearMissTest(ReceivablesTestCase):
 				"reference_date": today(),
 			}
 		).insert().submit()
-		self.assert_not_sent(invoice(181.18, party=party), "receivables.no_unassigned_payment")
+		name = invoice(181.18, party=party)
+		self.assert_not_sent(name, "receivables.no_unassigned_payment")
+		shown = json.loads(latest_of_invoice(name).preview)["possible_payments"]
+		self.assertIn(f"18.18, {today()}", shown)
 
 	def test_an_invoice_the_company_collects_by_direct_debit(self):
 		self.assert_not_sent(invoice(191.19, mode=DIRECT_DEBIT), "receivables.not_collected_by_company")

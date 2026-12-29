@@ -81,7 +81,7 @@ class DeclarationsTest(TestCase):
 			(reminder.document_type, reminder.missed, reminder.due),
 			("Dunning", site.missed_reminders, site.due_reminders),
 		)
-		self.assertEqual((row.pending, row.pending_fields), (facts.row_waits, facts.ROW_WAITING_FIELDS))
+		self.assertEqual((row.pending, row.pending_fields), (site.row_waits, ("docstatus", "parent")))
 		self.assertEqual(
 			(invoice.pending, invoice.pending_fields), (facts.invoice_waits, facts.INVOICE_WAITING_FIELDS)
 		)

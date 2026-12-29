@@ -11,14 +11,17 @@ from automatisierungsbote.packs.receivables import facts
 from automatisierungsbote.packs.receivables.facts import (
 	BankValues,
 	CaseValues,
+	Credit,
 	DunningType,
 	InvoiceValues,
 	Reminder,
 	ScheduleRow,
 	case_due_dates,
 	case_outstanding,
+	credits_text,
 	first_reminders,
 	invoice_state,
+	read_credits,
 	read_types,
 	types_text,
 )
@@ -92,7 +95,9 @@ class FactsTest(TestCase):
 		found = facts.facts(
 			case(
 				invoice=invoice(recipient=" ap@example.com ", language="de", customer_disabled=True),
-				bank=BankValues(date(2027, 2, 27), ("ACC-BTN-2027-00003",)),
+				bank=BankValues(
+					date(2027, 2, 27), (Credit("ACC-BTN-2027-00003", Decimal("50.00"), date(2027, 2, 26)),)
+				),
 				default_type="Example Reminder",
 				dunning_types={"Example Reminder": DunningType(Decimal(0), Decimal(0))},
 			)
@@ -113,7 +118,7 @@ class FactsTest(TestCase):
 				facts.FLAT_SUM_PAID: Decimal(0),
 				facts.FLAT_SUM_OTHER_ROWS: Decimal(0),
 				facts.POSSIBLE_PAYMENTS: 1,
-				facts.POSSIBLE_PAYMENT_NAMES: "ACC-BTN-2027-00003",
+				facts.POSSIBLE_PAYMENT_NAMES: '[["ACC-BTN-2027-00003", "50.00", "2027-02-26"]]',
 				facts.LATER_REMINDER: False,
 				facts.DUE_DATE: JANUARY.due_date,
 				facts.DAYS_OVERDUE: 29,
@@ -141,7 +146,7 @@ class FactsTest(TestCase):
 		found = facts.facts(case(invoice=invoice(schedule=(), due_date=None, recipient="  "), rows=("",)))
 		for key in (facts.DAYS_OVERDUE, facts.DUE_DATE, facts.RECIPIENT, facts.BANK_DATE, facts.BANK_AGE):
 			self.assertNotIn(key, found)
-		self.assertEqual((found[facts.MODES], found[facts.POSSIBLE_PAYMENT_NAMES]), ("[]", ""))
+		self.assertEqual((found[facts.MODES], found[facts.POSSIBLE_PAYMENT_NAMES]), ("[]", "[]"))
 
 	def test_an_instalment_with_reminders_counts_from_the_latest(self):
 		found = facts.facts(case(reminders=(SECOND, FIRST, OTHER)))
@@ -201,10 +206,27 @@ class DunningTypesTest(TestCase):
 		)
 
 
+class CreditsTest(TestCase):
+	def test_the_credits_read_back_from_their_text(self):
+		credits = [Credit("ACC-PAY-2027-00001", Decimal("18.18"), date(2027, 2, 1))]
+		self.assertEqual(read_credits(credits_text(credits)), credits)
+
+	def test_what_does_not_read_is_left_out(self):
+		for text in (
+			None,
+			"not json",
+			"{}",
+			'[["A", "x", "2027-02-01"]]',
+			'[["A", "1"]]',
+			'[["A", "1", "soon"]]',
+		):
+			with self.subTest(text=text):
+				self.assertEqual(read_credits(text), [])
+
+
 class WaitingTest(TestCase):
-	def test_a_proposal_waits_while_its_invoice_or_its_row_is_open(self):
+	def test_a_proposal_waits_while_its_invoice_is_open(self):
 		self.assertTrue(facts.invoice_waits({"docstatus": 1, "outstanding_amount": 119.0}))
-		self.assertTrue(facts.row_waits({"docstatus": 1, "outstanding": 50.0}))
 		for values in (
 			{"docstatus": 1, "outstanding_amount": 0},
 			{"docstatus": 2, "outstanding_amount": 119.0},
@@ -213,7 +235,6 @@ class WaitingTest(TestCase):
 		):
 			with self.subTest(values=values):
 				self.assertFalse(facts.invoice_waits(values))
-		self.assertFalse(facts.row_waits({"docstatus": 1, "outstanding": 0}))
 
 	def test_a_proposal_waits_while_its_reminder_is_unresolved(self):
 		self.assertTrue(facts.reminder_waits({"docstatus": 1, "status": "Unresolved"}))
