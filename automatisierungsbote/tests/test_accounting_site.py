@@ -7,7 +7,6 @@ among them a wage tax liability of account type Tax; a second company uses ERPNe
 for the settings. All names are invented; every IBAN has bank code 12345678 and valid check digits."""
 
 import json
-import re
 from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal
@@ -266,11 +265,7 @@ def settings_values(**changes) -> dict:
 		"doctype": "Bank Posting Settings",
 		"company": COMPANY,
 		"start_date": add_days(DAY, -30),
-		"transit_account": account("Money in transit"),
-		"transfer_window_days": 5,
 		"max_automatic_amount": 5000,
-		"sales_invoice_pattern": r"ACC-SINV-\d{4}-\d{5}",
-		"fee_expense_account": account("Bank fees"),
 		"interest_income_account": account("Interest received"),
 		"own_banks": json.dumps({GIRO: {"names": [BANK], "ibans": [BANK_IBAN]}}),
 		"service_bank_account": SERVICE,
@@ -283,10 +278,44 @@ def settings_values(**changes) -> dict:
 	return values
 
 
+BANK_FIELDS = frozenset(
+	{
+		"transit_account",
+		"fee_account",
+		"transfer_window_days",
+		"sales_invoice_pattern",
+		"purchase_invoice_pattern",
+	}
+)
+"""The settings of the pack that are Bankbote's Reconciliation Settings."""
+
+
+def bank_settings_values(**changes) -> dict:
+	return {
+		"doctype": "Reconciliation Settings",
+		"company": COMPANY,
+		"enabled": 1,
+		"transit_account": account("Money in transit"),
+		"fee_account": account("Bank fees"),
+		"transfer_window_days": 5,
+		"sales_invoice_pattern": r"ACC-SINV-\d{4}-\d{5}",
+	} | changes
+
+
+def save_bank_settings(**changes) -> None:
+	"""Bankbote's Reconciliation Settings of the company, which hold the bank-side settings the pack reads."""
+	if frappe.db.exists("Reconciliation Settings", COMPANY):
+		frappe.delete_doc("Reconciliation Settings", COMPANY, force=True)
+	frappe.get_doc(bank_settings_values(**changes)).insert(ignore_permissions=True)
+
+
 def save_settings(**changes) -> None:
+	"""The Bank Posting Settings of the company with the changes, and Bankbote's settings with the changes of its
+	fields."""
+	save_bank_settings(**{key: value for key, value in changes.items() if key in BANK_FIELDS})
 	if frappe.db.exists("Bank Posting Settings", COMPANY):
 		frappe.delete_doc("Bank Posting Settings", COMPANY, force=True)
-	frappe.get_doc(settings_values(**changes)).insert()
+	frappe.get_doc(settings_values(**{k: v for k, v in changes.items() if k not in BANK_FIELDS})).insert()
 
 
 def transaction(bank_account: str, day, deposit=0, withdrawal=0, submit=True, **fields) -> str:
@@ -546,24 +575,6 @@ class InvoicePaymentTest(AccountingSiteTestCase):
 		).insert()
 		document.submit()
 		return document.name
-
-	def test_derive_from_my_invoices_proposes_a_pattern_from_their_numbers(self):
-		"""The names of the sales invoices and the suppliers' numbers of the purchase invoices, with the share the
-		pattern matches; nothing is saved."""
-		for index in range(5):
-			self.purchase_invoice(10, f"EXQ-2026-{index:04d}")
-		self.sales_invoice(10)
-		purchase = bank_posting_settings.derive_invoice_pattern(COMPANY, "purchase")
-		sales = bank_posting_settings.derive_invoice_pattern(COMPANY, "sales")
-		self.assertTrue(re.fullmatch(f"(?:{purchase['pattern']})", "EXQ-2026-0017", re.IGNORECASE))
-		self.assertGreaterEqual(purchase["total"], 5)
-		self.assertLessEqual(purchase["matched"], purchase["total"])
-		self.assertTrue(sales["pattern"])
-		self.assertTrue(sales["examples"])
-		with self.assertRaises(frappe.ValidationError):
-			bank_posting_settings.derive_invoice_pattern(COMPANY, "other")
-		with acting_as(CLERK), self.assertRaises(frappe.PermissionError):
-			bank_posting_settings.derive_invoice_pattern(COMPANY, "sales")
 
 	def purchase_invoice(self, amount, number) -> str:
 		document = frappe.get_doc(
@@ -1356,12 +1367,34 @@ class SettingsTest(AccountingSiteTestCase):
 		document = frappe.get_doc("Bank Posting Settings", COMPANY)
 		self.assertEqual(document.stopped_counterparties[0].iban, HOLDING_IBAN)
 
-	def test_the_transit_account_is_no_bank_account(self):
-		self.assertIn("Bank or Cash", self.refused(transit_account=account("Giro")))
-
 	def test_a_group_account_and_the_wrong_root_type(self):
-		self.assertIn("group account", self.refused(fee_expense_account=group("Indirect Expenses")))
+		self.assertIn("group account", self.refused(interest_income_account=group("Indirect Income")))
 		self.assertIn("wrong root type", self.refused(interest_income_account=account("Bank fees")))
+
+	def test_the_bank_side_settings_are_read_from_bankbote(self):
+		read = site.load_settings(COMPANY)
+		self.assertTrue(read.bank_settings_found)
+		self.assertEqual(
+			(read.transit_account, read.fee_expense_account, read.window_days, read.sales_invoice_pattern),
+			(account("Money in transit"), account("Bank fees"), 5, r"ACC-SINV-\d{4}-\d{5}"),
+		)
+		try:
+			save_bank_settings(transfer_window_days=9, purchase_invoice_pattern=r"RE-\d+")
+			read = site.load_settings(COMPANY)
+			self.assertEqual((read.window_days, read.purchase_invoice_pattern), (9, r"RE-\d+"))
+		finally:
+			save_bank_settings()
+
+	def test_without_bankbotes_settings_nothing_of_the_bank_side_is_known(self):
+		frappe.delete_doc("Reconciliation Settings", COMPANY, force=True)
+		try:
+			read = site.load_settings(COMPANY)
+			self.assertFalse(read.bank_settings_found)
+			self.assertIsNone(read.transit_account)
+			with mock.patch.object(site, "bankbote", return_value=None):
+				self.assertFalse(site.load_settings(COMPANY).bank_settings_found)
+		finally:
+			save_bank_settings()
 
 	def test_a_tax_account_only_as_a_liability_account(self):
 		for liability in (account("Wage and church tax payable"), account("Value added tax")):
@@ -1370,11 +1403,9 @@ class SettingsTest(AccountingSiteTestCase):
 					save_settings(liabilities=liabilities_setting(wage_tax=liability))
 				finally:
 					save_settings()
-		self.assertIn("tax account", self.refused(fee_expense_account=account("Trade tax")))
-		self.assertIn("tax account", self.refused(transit_account=account("Value added tax")))
+		self.assertIn("tax account", self.refused(interest_income_account=account("Trade tax")))
 
-	def test_patterns_ibans_and_bank_accounts(self):
-		self.assertIn("safe subset", self.refused(sales_invoice_pattern="(ACC)-\\d+"))
+	def test_ibans_and_bank_accounts(self):
 		self.assertIn(
 			"wrong check digits",
 			self.refused(stopped_counterparties=[{"iban": "DE18123456780000000001", "reason": "Other"}]),
@@ -2032,7 +2063,6 @@ class GermanChartTest(AccountingSiteTestCase):
 			[item.account for item in read.liability_accounts], [item["account"] for item in accounts]
 		)
 		for values, text in (
-			({"transit_account": chart_account("1776")}, "tax account"),
 			(
 				{
 					"liabilities": json.dumps(
@@ -2465,3 +2495,104 @@ class IndexTest(IntegrationTestCase):
 				self.assertFalse(
 					frappe.db.exists("Property Setter", {"doc_type": doctype, "property": "search_index"})
 				)
+
+
+class SameVoucherTest(AccountingSiteTestCase):
+	"""A voucher a person books in Bankbote's Reconciliation Workbench and the voucher a rule decides for the same row
+	are the same voucher, apart from the remark and the link to the decision: both go through Bankbote's builder."""
+
+	def shape(self, doctype: str, name: str) -> dict:
+		doc = frappe.get_doc(doctype, name)
+		if doctype == "Journal Entry":
+			fields = ("company", "voucher_type", "posting_date", "cheque_no", "cheque_date", "docstatus")
+			rows = sorted(
+				(
+					row.account,
+					exact(row.debit_in_account_currency),
+					exact(row.credit_in_account_currency),
+					row.party or "",
+					row.cost_center or "",
+				)
+				for row in doc.accounts
+			)
+		else:
+			fields = (
+				"company",
+				"payment_type",
+				"posting_date",
+				"party_type",
+				"party",
+				"paid_from",
+				"paid_to",
+				"paid_amount",
+				"reference_no",
+				"reference_date",
+				"bank_account",
+				"unallocated_amount",
+				"docstatus",
+			)
+			rows = sorted(
+				(
+					row.reference_doctype,
+					row.reference_name,
+					row.payment_term or "",
+					exact(row.allocated_amount),
+				)
+				for row in doc.references
+			)
+		return {
+			"fields": {field: doc.get(field) for field in fields},
+			"rows": rows,
+			"gl": ledger(doctype, name),
+		}
+
+	def by_hand(self, name: str, kind: str, choice: dict | None = None) -> dict:
+		"""What a person books for the row in Bankbote's workbench, taken back again."""
+		preview_of = frappe.get_attr("bankbote.reconciliation.api.preview")
+		post = frappe.get_attr("bankbote.reconciliation.api.post")
+		row = frappe.get_attr("bankbote.reconciliation.api.row")
+		frappe.db.savepoint("by_hand")
+		with acting_as(ACTOR):
+			shown = preview_of(name, kind, json.dumps(choice or {}))
+			self.assertNotIn("ok", shown, shown)
+			answer = post(
+				name, kind, json.dumps(choice or {}), shown["preview_digest"], row(name)["row_version"]
+			)
+		self.assertTrue(answer["ok"], answer)
+		found = self.shape(answer["voucher"]["doctype"], answer["voucher"]["name"])
+		frappe.db.rollback(save_point="by_hand")
+		self.assertEqual(transaction_state(name)[0], "Unreconciled")
+		return found
+
+	def test_a_bank_fee_by_hand_and_by_a_rule(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
+		)
+		hand = self.by_hand(name, "bank_fee")
+		_preview, out = self.run_action("bank.fee", name, **FEE)
+		self.assertEqual(self.shape("Journal Entry", out["name"]), hand)
+
+	def test_the_payment_of_a_sales_invoice_by_hand_and_by_a_rule(self):
+		invoice = InvoicePaymentTest.sales_invoice(self, 1190)
+		name = transaction(
+			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {invoice}"
+		)
+		hand = self.by_hand(
+			name, "pay_invoices", {"invoices": [{"doctype": "Sales Invoice", "name": invoice}]}
+		)
+		_preview, out = self.run_action("bank.invoice_payment", name)
+		self.assertEqual(self.shape("Payment Entry", out["name"]), hand)
+
+	def test_without_bankbote_nothing_is_certain_and_nothing_is_posted(self):
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
+		)
+		certain = self.preview("bank.fee", name, **FEE)
+		with mock.patch.object(site, "bankbote", return_value=None):
+			preview = self.preview("bank.fee", name, **FEE)
+			self.assertEqual(preview["status"], "not certain")
+			self.assertIsNone(preview["voucher"])
+			self.assertEqual(preview["reasons"][-1]["code"], "bankbote_missing")
+			with acting_as(ACTOR), self.assertRaises(site.Refused):
+				self.registry.action("bank.fee").execute(certain)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
