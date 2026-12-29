@@ -4,7 +4,7 @@
 
 Bankbote, the sister app that delivers bank statements into ERPNext, is meant to bring a reconciliation workbench: a page on which a person matches bank rows with vouchers. When Automatisierungsbote is installed on the same site, the workbench shows the open proposals of its rules beside its own candidates, lets a person confirm or reject them, and records in the decision log of this app what a person posted by hand. This page is the contract of that seam, interface version 1, as Automatisierungsbote provides it. It is written so that the consuming side and a fake provider for its tests can be built from it alone.
 
-Automatisierungsbote owns its rules, the engine, the decision log, the checks, confirm and reject, and the drafting of a rule from a decision. The workbench owns its page, its candidates and their ranking, and the posting and reconciling a person does by hand. Nothing of Bankbote is imported here, and Automatisierungsbote works the same without Bankbote.
+Automatisierungsbote owns its rules, the engine, the decision log, the checks, confirm and reject, and the drafting of a rule from a decision. The workbench owns its page, its candidates and their ranking, and the building, posting and reconciling of every voucher for a bank row, also those of the accounting pack, which it books through Bankbote's own interface ([Accounting pack](accounting.md#settings)). Nothing of Bankbote is imported here; the core and the other packs work the same without Bankbote, and the accounting pack says that it needs it.
 
 ## Finding the provider
 
