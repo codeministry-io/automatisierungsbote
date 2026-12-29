@@ -1046,6 +1046,7 @@ class StructuredFieldScenarioTest(ScenarioTestCase):
 	def setUpClass(cls):
 		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 
+		require_bankbote()
 		frappe.db.rollback()
 		cls.made_field = not frappe.db.exists("Custom Field", cls.FIELD)
 		if cls.made_field:

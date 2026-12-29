@@ -2548,9 +2548,16 @@ class WithoutBankboteTest(AccountingSiteTestCase):
 		name = transaction(
 			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
 		)
-		hold = frappe.get_attr("bankbote.reconciliation.api.hold")
-		with acting_as(ACTOR):
-			self.assertTrue(hold(name, "Ask first")["ok"])
+		frappe.get_doc(
+			{
+				"doctype": "ToDo",
+				"reference_type": "Bank Transaction",
+				"reference_name": name,
+				"allocated_to": "Administrator",
+				"description": "Ask first",
+				"status": "Open",
+			}
+		).insert(ignore_permissions=True)
 		preview = self.preview("bank.fee", name, **FEE)
 		self.assertEqual(preview["status"], "not certain")
 		self.assertEqual(
