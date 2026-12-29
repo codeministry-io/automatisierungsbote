@@ -22,7 +22,7 @@ A manager makes one Automation Company Settings document per company:
 2. Set the acting user and the day from which documents are evaluated, and turn on Evaluate Documents.
 3. Leave Allow Automatic Execution off until rules have proven themselves in shadow. While it is off, every rule of the company goes at most as far as a proposal.
 4. Allow model steps only with a Flow Model of Frappe's Flow module. A site without the Flow module offers no model, and model steps stay off. Which model is used, and with it where the facts a template sends go, is the operator's choice. A second model, optional, makes an answer count only when both models agree; the hit-rate gate then counts per set of models ([Model steps](model-steps.md#readings-and-a-second-model)).
-5. Turn on Remind of Overdue Invoices only for a company whose overdue Sales Invoices the receivables pack is to remind; the acting user then needs the rights of Accounts User on Dunning and the right to send e-mail ([Receivables pack](receivables.md#switching-it-on)).
+5. Turn on Remind of Overdue Invoices only for a company whose overdue Sales Invoices the receivables pack is to remind; the acting user then needs the permissions the pack names, which Accounts User has, and Remind Invoices Due On or After keeps older invoices out ([Receivables pack](receivables.md#what-the-acting-user-needs)).
 
 ## Rules
 

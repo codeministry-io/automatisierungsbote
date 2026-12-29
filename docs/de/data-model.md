@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 97c49672924d8daae8e04395f27b3061fd604b038a56b108e512029da0b2a0e9 -->
+<!-- translated from docs/en/data-model.md sha256 3574ad575acd310e2fb9e7f57aa0ad3eab85b141a60bd4f004955886a673c519 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -147,7 +147,7 @@ Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
 | Auswerten ab | Dokumente mit einem Datum vor diesem Tag werden nicht ausgewertet |
 | Automatische Ausführung erlauben | der Hauptschalter: Solange er aus ist, geht jede Regel des Unternehmens höchstens bis zu einem Vorschlag |
 | Handelnder Benutzer | der Benutzer, in dessen Namen die App Dokumente erzeugt; das Feld bietet nur die Benutzer an, die handeln dürfen |
-| An überfällige Rechnungen erinnern | ob überfällige Ausgangsrechnungen des Unternehmens Fälle des Pakets Forderungen sind ([Paket Forderungen](receivables.md#einschalten)) |
+| An überfällige Rechnungen erinnern, An Rechnungen erinnern, fällig ab | ob überfällige Ausgangsrechnungen des Unternehmens Fälle des Pakets Forderungen sind, und ab welcher Fälligkeit; der Tag wird mit dem Tag gefüllt, an dem das Paket eingeschaltet wird ([Paket Forderungen](receivables.md#einschalten)) |
 | Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden, gewählt aus der Liste der Modelle der Site |
 | Zweites Modell | optional: ein zweites Flow Model, dem jede Lesung ebenfalls gestellt wird, so dass eine Antwort nur zählt, wenn beide Modelle übereinstimmen; leer heißt ein Modell ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)) |
 | Modell-Einrichtung | optional, JSON: je Modellfrage die eigenen Anweisungen des Betreibers und ob sie die mitgelieferte Anleitung ergänzen oder ersetzen, die Abweichungen von den Standardwerten ihrer Bausteine und eine Version, die der Server beim Ändern der Einrichtung zählt; bearbeitet mit Modell-Einrichtung bearbeiten, was nur kann, wer die Einstellungen ändern darf ([Modellschritte](model-steps.md#der-kontext-einer-frage)) |

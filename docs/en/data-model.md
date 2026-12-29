@@ -146,7 +146,7 @@ One document per company, named by the company.
 | Evaluate From | documents dated before this day are not evaluated |
 | Allow Automatic Execution | the master switch: while it is off, every rule of the company goes at most as far as a proposal |
 | Acting User | the user under whose name the app creates documents; the field offers only the users who may act |
-| Remind of Overdue Invoices | whether overdue Sales Invoices of the company are cases of the receivables pack ([Receivables pack](receivables.md#switching-it-on)) |
+| Remind of Overdue Invoices, Remind Invoices Due On or After | whether overdue Sales Invoices of the company are cases of the receivables pack, and from which due date on; the day is filled with the day the pack is switched on ([Receivables pack](receivables.md#switching-it-on)) |
 | Allow Model Steps, Model | whether rules with a model step may be released, and the Flow Model they use, picked from the list of the site's models |
 | Second Model | optional: a second Flow Model that is asked every reading as well, so that an answer counts only when both models agree; empty means one model ([Model steps](model-steps.md#readings-and-a-second-model)) |
 | Model Setup | optional, JSON: per model question the own instructions of the operator and whether they add to or replace the built-in guidance, the deviations from the defaults of its blocks, and a version that the server counts when the setup changes; edited with Edit Model Setup, which only whoever may change the settings can use ([Model steps](model-steps.md#the-context-of-a-question)) |
