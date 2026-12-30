@@ -95,12 +95,33 @@ SENTENCES = {
 }
 """The sentences of the reasons, English source texts with the detail as `{detail}`."""
 
-TEXTS = (*TITLES.values(), *SENTENCES.values())
-"""Every English text of the checks, which the user interface translates."""
-
 
 ACTION_CODES = frozenset({"action_by_confirmation", "no_dispatch_rule"})
 DATE_CODES = frozenset({"bank_data_fresh", "bank_data_stale"})
+DISPATCH_CODES = {
+	"rule_sends_by_itself": "the rule sends every Dunning by itself when it is submitted, which would get around the decision of the level",
+	"another_rule_sends_by_itself": "another rule for Dunning sends every Dunning by itself when it is submitted",
+	"rule_disabled": "the rule is disabled",
+	"rule_other_doctype": "the rule sends another kind of document",
+	"rule_unknown": "Versandbote has no such rule",
+	"condition_error": "the condition of the rule cannot be evaluated",
+	"channel_unknown": "the channel of the rule is offered by no app of the site",
+	"template_not_html": "the e-mail template of the rule is not in HTML mode",
+	"template_other_doctype": "the e-mail template of the rule is meant for another kind of document",
+	"document_cancelled": "the Dunning is cancelled",
+	"document_draft": "the Dunning is not submitted",
+	"rule_does_not_apply": "the condition of the rule does not hold for the Dunning",
+	"no_recipient": "the Dunning names no recipient for the rule",
+	"recipient_invalid": "a recipient of the rule is no valid address",
+	"stored_file_missing": "the file the rule attaches is not stored yet",
+	"linked_document_cancelled": "a document the rule attaches is cancelled",
+}
+"""Versandbote's refusal codes of a rule (`check_rule`), worded; a code not listed is shown as it is."""
+STATUSES = ("Waiting", "Queued", "Sent", "Failed", "Unknown", "Not Sent")
+"""The states of a dispatch, which the user interface translates."""
+
+TEXTS = (*TITLES.values(), *SENTENCES.values(), *DISPATCH_CODES.values(), *STATUSES)
+"""Every English text of the checks, which the user interface translates."""
 """The reasons whose detail is a date, which the user interface formats."""
 """The reasons whose detail names actions of a level, which the user interface translates one by one."""
 
@@ -116,7 +137,30 @@ def explain(code: str, detail: str) -> Sentence | None:
 		return Sentence(text, {"detail": _date(detail)})
 	if code == "unassigned_payment":
 		return Sentence(text, {"detail": _credits(detail)})
+	if code == "dispatch_refused":
+		return Sentence(text, {"detail": _pairs(detail, _refusal)})
+	if code == "previous_not_sent":
+		return Sentence(text, {"detail": _pairs(detail, _state)})
 	return Sentence(text, {"detail": detail})
+
+
+def _refusal(name: str, code: str) -> Sentence:
+	return Sentence(
+		"{rule}: {why}",
+		{"rule": name, "why": Sentence(DISPATCH_CODES[code]) if code in DISPATCH_CODES else code},
+	)
+
+
+def _state(name: str, status: str) -> Sentence:
+	return Sentence("{dispatch}: {status}", {"dispatch": name, "status": Term(status)})
+
+
+def _pairs(detail: str, word: Callable[[str, str], Sentence]) -> object:
+	"""The pairs "name: code" a reason names, each worded; the text as it is where it does not read."""
+	pairs = [item.rpartition(": ") for item in detail.split(", ")]
+	if not all(name and separator and value for name, separator, value in pairs):
+		return detail
+	return [word(name, value) for name, _separator, value in pairs]
 
 
 def _date(detail: str) -> object:

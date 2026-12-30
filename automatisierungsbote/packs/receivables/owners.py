@@ -55,6 +55,8 @@ and `status`; asked of Versandbote."""
 RULE_TITLE = "rule_title"
 """`versandbote.api.rule_title(rule) -> str | None`: the title of a dispatch rule a person reads; asked of
 Versandbote."""
+RULE_UNKNOWN = "rule_unknown"
+"""The refusal of a rule Versandbote does not know; an earlier Versandbote raises for it instead of answering."""
 PER_CASE = "sales_invoice"
 """The argument of Forderungsbote's `due_reminders` that limits it to the cases of one invoice."""
 INTERFACES = {FORDERUNGSBOTE: 1, VERSANDBOTE: 1}
@@ -180,10 +182,28 @@ def rule_refusals(rules: Sequence[str], doctype: str, name: str | None = None) -
 	found = _offered(VERSANDBOTE, {RULE_CHECK: ("rule", "doctype", "name")})
 	if found is None:
 		return {}
+	import frappe
+
 	check = found[RULE_CHECK]
 	refusals = {}
 	for rule in rules:
-		refusal = check(rule=rule, doctype=doctype, name=name)
+		try:
+			refusal = check(rule=rule, doctype=doctype, name=name)
+		except frappe.DoesNotExistError:
+			refusal = RULE_UNKNOWN
 		if refusal:
 			refusals[rule] = str(refusal)
 	return refusals
+
+
+def send_takes_print_format() -> bool:
+	"""Whether Versandbote's `send` takes the print format of an action beside a rule: a Versandbote that describes
+	its interface does; an earlier one refuses any argument beside a rule."""
+	import frappe
+
+	if _described(VERSANDBOTE) is None:
+		return False
+	try:
+		return "print_format" in inspect.signature(frappe.get_attr(f"{VERSANDBOTE}.api.send")).parameters
+	except AttributeError, ImportError, TypeError, ValueError:
+		return False

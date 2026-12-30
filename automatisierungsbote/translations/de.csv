@@ -1976,3 +1976,24 @@ a repetition is at most {limit},eine Wiederholung ist höchstens {limit}
 {0} case tried again with the model provider,{0} Fall beim Modellanbieter erneut versucht
 {0} cases tried again with the model provider,{0} Fälle beim Modellanbieter erneut versucht
 The sweep of the company ran: {0}.,Der Durchlauf des Unternehmens ist gelaufen: {0}.
+Failed,Fehlgeschlagen
+Not Sent,Nicht versendet
+Queued,In Warteschlange
+Sent,Versendet
+Waiting,Wartet
+Versandbote has no such rule,Versandbote kennt diese Regel nicht
+a document the rule attaches is cancelled,"ein Dokument, das die Regel anhängt, ist storniert"
+a recipient of the rule is no valid address,ein Empfänger der Regel ist keine gültige Adresse
+another rule for Dunning sends every Dunning by itself when it is submitted,"eine andere Regel für Mahnungen verschickt jede Mahnung von selbst, wenn sie gebucht wird"
+the Dunning is cancelled,die Mahnung ist storniert
+the Dunning is not submitted,die Mahnung ist nicht gebucht
+the Dunning names no recipient for the rule,die Mahnung nennt keinen Empfänger für die Regel
+the channel of the rule is offered by no app of the site,den Kanal der Regel bietet keine App der Site an
+the condition of the rule cannot be evaluated,die Bedingung der Regel lässt sich nicht auswerten
+the condition of the rule does not hold for the Dunning,die Bedingung der Regel trifft auf die Mahnung nicht zu
+the e-mail template of the rule is meant for another kind of document,die E-Mail-Vorlage der Regel ist für eine andere Art von Dokument gedacht
+the e-mail template of the rule is not in HTML mode,die E-Mail-Vorlage der Regel ist nicht im HTML-Modus
+the file the rule attaches is not stored yet,"die Datei, die die Regel anhängt, ist noch nicht abgelegt"
+the rule is disabled,die Regel ist deaktiviert
+the rule sends another kind of document,die Regel verschickt eine andere Art von Dokument
+"the rule sends every Dunning by itself when it is submitted, which would get around the decision of the level","die Regel verschickt jede Mahnung von selbst, wenn sie gebucht wird, und umginge so die Entscheidung der Stufe"

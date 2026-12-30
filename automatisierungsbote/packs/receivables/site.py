@@ -20,6 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 from automatisierungsbote.packs.receivables import comparison, owners
+from automatisierungsbote.packs.receivables.checks import DISPATCH_CODES
 from automatisierungsbote.packs.receivables.comparison import Reminder
 from automatisierungsbote.packs.receivables.facts import (
 	APP_STATES,
@@ -598,12 +599,20 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 	_sendable(actions, preview["dunning_type"])
 	refusals = owners.rule_refusals([str(action[owners.RULE_FIELD]) for action in actions], DUNNING, name)
 	if refusals:
-		refused = ", ".join(f"{rule}: {code}" for rule, code in sorted(refusals.items()))
+		titles = {str(action[owners.RULE_FIELD]): action.get("dispatch_rule_title") for action in actions}
+		refused = ", ".join(
+			f"{titles.get(rule) or rule}: {_(DISPATCH_CODES[code]) if code in DISPATCH_CODES else code}"
+			for rule, code in sorted(refusals.items())
+		)
 		frappe.throw(_(messages.REMINDER_DISPATCH_REFUSED).format(refused))
 	sent = []
+	takes_print = owners.send_takes_print_format()
 	for action in actions:
 		rule = str(action[owners.RULE_FIELD])
-		record = dispatch["send"](doctype=DUNNING, name=name, rule=rule)
+		printed = (
+			{"print_format": action["print_format"]} if takes_print and action.get("print_format") else {}
+		)
+		record = dispatch["send"](doctype=DUNNING, name=name, rule=rule, **printed)
 		sent.append(
 			{
 				"dispatch": record.name,

@@ -279,4 +279,12 @@ class ChecksTest(TestCase):
 				detail = [Term("x")] if code in checks.ACTION_CODES else "x"
 				self.assertEqual((sentence.text, sentence.values), (text, {"detail": detail}))
 		self.assertIsNone(checks.explain("unknown", ""))
-		self.assertEqual(checks.TEXTS, (*checks.TITLES.values(), *checks.SENTENCES.values()))
+		self.assertEqual(
+			checks.TEXTS,
+			(
+				*checks.TITLES.values(),
+				*checks.SENTENCES.values(),
+				*checks.DISPATCH_CODES.values(),
+				*checks.STATUSES,
+			),
+		)
