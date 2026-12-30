@@ -417,8 +417,10 @@ class SchemeTest(SchemeTestCase):
 
 		proposal, second = self.confirm_next(first.name, SECOND_LETTER_DAY)
 		self.assertEqual(proposal.executed, 1)
-		self.assertEqual((second.dunning_type, flt(second.dunning_fee)), (level("2. Mahnung"), 0))
+		# The unpaid flat sum of the first letter is claimed again, never a second one beside it.
+		self.assertEqual((second.dunning_type, flt(second.dunning_fee)), (level("2. Mahnung"), 40))
 		self.assertGreaterEqual(flt(second.grand_total), 119 + 40)
+		self.assertLess(flt(second.grand_total), 119 + 80)
 		self.assertEqual([item.rule for item in dispatches(second.name)], [DISPATCH_RULE])
 		self.assertEqual(len(dunnings(name)), 3)
 
