@@ -521,8 +521,11 @@ CONCURRENT = "concurrent_change"
 raised as the deadlock it is, so that the engine evaluates the case again in a new transaction."""
 
 
-def _sendable(actions: list[dict], dunning_type: str) -> None:
-	"""Refuses a level without an action, or with an action that names no dispatch rule."""
+def _sendable(actions: list[dict], dunning_type: str, name: str | None = None) -> None:
+	"""Refuses a level without an action, with an action that names no dispatch rule, naming the rules on request
+	Versandbote offers for the level, or with a rule Versandbote would not send a Dunning by (the Dunning of that name,
+	once made). A rule refused because another rule sends every Dunning by itself on submit names that rule, which
+	would send the Dunning a second time."""
 	import frappe
 	from frappe import _
 
@@ -530,9 +533,35 @@ def _sendable(actions: list[dict], dunning_type: str) -> None:
 
 	if not actions:
 		frappe.throw(_(messages.REMINDER_NO_ACTION).format(dunning_type))
-	unnamed = [str(action.get("action") or "") for action in actions if not action.get(owners.RULE_FIELD)]
+	unnamed = ", ".join(
+		str(action.get("action") or "") for action in actions if not action.get(owners.RULE_FIELD)
+	)
 	if unnamed:
-		frappe.throw(_(messages.REMINDER_NO_RULE).format(", ".join(unnamed)))
+		offered = ", ".join(
+			str(option.get("label") or option.get("value")) for option in owners.rule_options(dunning_type)
+		)
+		if offered:
+			frappe.throw(_(messages.REMINDER_NO_RULE).format(unnamed, offered))
+		frappe.throw(_(messages.REMINDER_NO_RULE_OFFERED).format(unnamed))
+	refusals = owners.rule_refusals([str(action[owners.RULE_FIELD]) for action in actions], DUNNING, name)
+	if refusals:
+		titles = {str(action[owners.RULE_FIELD]): action.get("dispatch_rule_title") for action in actions}
+		refused = ", ".join(
+			_refused(rule, code, titles.get(rule) or rule, name) for rule, code in sorted(refusals.items())
+		)
+		frappe.throw(_(messages.REMINDER_DISPATCH_REFUSED).format(refused))
+
+
+def _refused(rule: str, code: str, title: str, name: str | None) -> str:
+	"""A refusal of Versandbote's check of a rule, worded, with the other rules that send the Dunning by themselves."""
+	from frappe import _
+
+	text = f"{title}: {_(DISPATCH_CODES[code]) if code in DISPATCH_CODES else code}"
+	if code != "another_rule_sends_by_itself":
+		return text
+	others = owners.rules_sending_by_itself(rule, DUNNING if name else None, name)
+	named = ", ".join(str(other.get("title") or other.get("name")) for other in others)
+	return f"{text} ({named})" if named else text
 
 
 def execute(preview: Mapping[str, Any]) -> dict[str, object]:
@@ -540,12 +569,13 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 	decision saw, and hands it to Versandbote by the dispatch rule of each action of its level.
 
 	Before anything is made it refuses when the pack is switched off for the company, without Forderungsbote or
-	Versandbote speaking their interfaces, and when the level has no action or an action names no dispatch rule. A
+	Versandbote speaking their interfaces, when the level has no action or an action names no dispatch rule, and when
+	Versandbote's check refuses a rule for Dunnings, such as one beside a rule that sends every Dunning on submit. A
 	preview computed for another day, and a refusal of Forderungsbote that says the case changed (`STALE`), raise
 	`CaseChanged`, so that the case is evaluated again; `concurrent_change`, after which the database has ended the
 	transaction, raises as a deadlock; any other refusal raises with its code. Once the Dunning is
-	made, Versandbote's check of each rule for it, where Versandbote offers one, refuses with its code, and the
-	Dunning is rolled back with the rest of the execution. A second execution for the same case and day finds the
+	made, Versandbote's check of each rule for it refuses with its code, and the Dunning is rolled back with the rest
+	of the execution. A second execution for the same case and day finds the
 	Dunning and the dispatches of the first."""
 	import frappe
 	from frappe import _
@@ -593,22 +623,11 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 		frappe.throw(_(messages.REMINDER_REFUSED).format(code, text))
 	forget_due_cases()
 	actions = [owners.plain(action) for action in owner["dunning_actions"](dunning=name)]
-	_sendable(actions, preview["dunning_type"])
-	refusals = owners.rule_refusals([str(action[owners.RULE_FIELD]) for action in actions], DUNNING, name)
-	if refusals:
-		titles = {str(action[owners.RULE_FIELD]): action.get("dispatch_rule_title") for action in actions}
-		refused = ", ".join(
-			f"{titles.get(rule) or rule}: {_(DISPATCH_CODES[code]) if code in DISPATCH_CODES else code}"
-			for rule, code in sorted(refusals.items())
-		)
-		frappe.throw(_(messages.REMINDER_DISPATCH_REFUSED).format(refused))
+	_sendable(actions, preview["dunning_type"], name)
 	sent = []
-	takes_print = owners.send_takes_print_format()
 	for action in actions:
 		rule = str(action[owners.RULE_FIELD])
-		printed = (
-			{"print_format": action["print_format"]} if takes_print and action.get("print_format") else {}
-		)
+		printed = {"print_format": action["print_format"]} if action.get("print_format") else {}
 		record = dispatch["send"](doctype=DUNNING, name=name, rule=rule, **printed)
 		sent.append(
 			{

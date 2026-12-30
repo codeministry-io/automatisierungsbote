@@ -236,8 +236,8 @@ def dunning_possible(facts: Mapping[str, object], preview: Mapping[str, object])
 
 
 def dispatch_ready(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""Passes when Versandbote is installed, the level has actions, each names a dispatch rule and Versandbote's check,
-	where it offers one, accepts each rule."""
+	"""Passes when Versandbote is installed, the level has actions, each names a dispatch rule and Versandbote's check
+	accepts each rule."""
 	actions = _actions(preview)
 	if actions is None:
 		return _missing(DISPATCH, "actions")

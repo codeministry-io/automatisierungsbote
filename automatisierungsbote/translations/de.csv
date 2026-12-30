@@ -1874,7 +1874,8 @@ Notes on the charges,Hinweise zu den Kosten
 Payment deadline,Zahlungsfrist
 Payment deadline of the Dunning,Zahlungsfrist der Mahnung
 The action {detail} of the level names no dispatch rule of Versandbote.,Die Aktion {detail} der Stufe nennt keine Versandregel von Versandbote.
-"The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent.","Die Aktionen {0} der Stufe nennen keine Versandregel von Versandbote, daher würde die Mahnung nicht verschickt."
+"The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Rules on request the level may name: {1}.","Die Aktionen {0} der Stufe nennen keine Versandregel von Versandbote, daher würde die Mahnung nicht verschickt. Regeln auf Anfrage, die die Stufe nennen kann: {1}."
+"The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Versandbote offers no rule on request for the level; make a dispatch rule for Dunning with the event Manual.","Die Aktionen {0} der Stufe nennen keine Versandregel von Versandbote, daher würde die Mahnung nicht verschickt. Versandbote bietet für die Stufe keine Regel auf Anfrage an; legen Sie eine Versandregel für Mahnungen mit dem Ereignis „Von Hand“ an."
 The bank data of a bank account of the company are older than allowed (its newest row: {detail}). Import the bank data of every account before Dunnings go out automatically.,"Die Bankdaten eines Bankkontos des Unternehmens sind älter als erlaubt (seine neueste Buchung: {detail}). Importieren Sie die Bankdaten jedes Kontos, bevor Mahnungen automatisch hinausgehen."
 The customer is disabled; a person decides whether the Dunning goes out.,"Der Kunde ist deaktiviert; eine Person entscheidet, ob die Mahnung hinausgeht."
 The customer may be dunned automatically,Der Kunde darf automatisch gemahnt werden

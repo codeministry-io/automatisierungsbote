@@ -365,9 +365,8 @@ REMINDER_REFUSED = "Forderungsbote refuses the Dunning ({0}): {1} Evaluate the c
 REMINDER_NO_ACTION = (
 	"The level {0} has no action, so the Dunning would not be sent. Add an action to the Dunning Type."
 )
-REMINDER_NO_RULE = (
-	"The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent."
-)
+REMINDER_NO_RULE = "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Rules on request the level may name: {1}."
+REMINDER_NO_RULE_OFFERED = "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Versandbote offers no rule on request for the level; make a dispatch rule for Dunning with the event Manual."
 REMINDER_DISPATCHED = "Handed to Versandbote: {0}."
 
 TEXTS = tuple(
