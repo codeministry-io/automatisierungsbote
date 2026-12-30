@@ -1,7 +1,5 @@
 """Steps of the CI job around the Frappe tests: the parts of the app on the site after a migrate, a decision and the
-engine's scheduled sweep that are still on the site when the app is removed, the site after the app is removed, and,
-on the job with Forderungsbote and Versandbote, the field that stands in for the dispatch rule of an action of a
-dunning level.
+engine's scheduled sweep that are still on the site when the app is removed, and the site after the app is removed.
 
 bench execute runs only methods of installed apps, so the steps run from the directory sites of the bench as
 `../env/bin/python -m automatisierungsbote.tests.ci <site> <step>`. A step fails with an AssertionError."""
@@ -164,29 +162,6 @@ def check_the_site_without_the_app():
 	assert ("Sidebar", MODULE) not in [(item.get("link_type"), item.get("link_to")) for item in rail]
 
 
-def stand_in_for_the_dispatch_rule_of_an_action():
-	"""The field `dispatch_rule` of Forderungsbote's `Dunning Type Action`, which the receivables pack reads the dispatch
-	rule of an action from (packs/receivables/owners.py) and which Forderungsbote does not have yet: made before the
-	Frappe tests, so that the tests of the receivables pack walk the scheme as it is meant once Forderungsbote has it."""
-	from frappe.custom.doctype.custom_field.custom_field import create_custom_field
-
-	from automatisierungsbote.packs.receivables import owners
-
-	assert "forderungsbote" in frappe.get_installed_apps()
-	if not frappe.get_meta(owners.ACTION_DOCTYPE).has_field(owners.RULE_FIELD):
-		create_custom_field(
-			owners.ACTION_DOCTYPE,
-			{
-				"fieldname": owners.RULE_FIELD,
-				"label": "Dispatch Rule",
-				"fieldtype": "Data",
-				"insert_after": "execution",
-			},
-		)
-	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a step of its own before the tests
-	assert frappe.get_meta(owners.ACTION_DOCTYPE).has_field(owners.RULE_FIELD)
-
-
 def main(site: str, step: str):
 	frappe.init(site)
 	frappe.connect()
@@ -195,7 +170,6 @@ def main(site: str, step: str):
 			"check_the_site_with_the_app": check_the_site_with_the_app,
 			"leave_a_decision_on_the_site": leave_a_decision_on_the_site,
 			"check_the_site_without_the_app": check_the_site_without_the_app,
-			"stand_in_for_the_dispatch_rule_of_an_action": stand_in_for_the_dispatch_rule_of_an_action,
 		}[step]()
 	finally:
 		frappe.destroy()
