@@ -1,11 +1,11 @@
-<!-- translated from CHANGELOG.md sha256 43910d935674c6e8ea7c82908dfaaadb3bb762e5e7e87d7012db30431dacc11f -->
+<!-- translated from CHANGELOG.md sha256 e0b8008c556db47e0879ee7b17205bf0ea71a4224dd7f90f28c7769544cb493f -->
 # Änderungen
 
 [English](CHANGELOG.md)
 
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-30
 
 ### Hinzugefügt
 
@@ -16,7 +16,6 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Ein Auslöser kann als Abfrage wie die des Durchlaufs die Dokumente nennen, die mit der Zeit für eine Bewertung fällig werden (`Trigger.due`), etwa eine überfällige Rechnung; der Durchlauf sieht sich die an, deren jüngste Entscheidung offen ist, gleich welchen Alters, auf demselben Weg wie jede offene Entscheidung, wartet nach einer gescheiterten Auswertung einen Tag und wählt die offenen Entscheidungen vor seiner Grenze, sodass behandelte keinen Platz belegen ([Engine](docs/de/engine.md#dokumente-die-fällig-werden)).
 - Eine Regel, deren Texte mit Platzhaltern einen Platzhalter nennen, den ihre Aktion nicht anbietet, oder eine Klammer haben, die zu keinem gehört, wird beim Speichern abgelehnt, wie das Formular ihrer Parameter es schon tut.
 
-### Geändert
 ### Geändert
 
 - Ein Muster der sicheren Teilmenge wird mit einem Code und seinen Angaben zurückgewiesen, wie Bankbote es zurückweist (die gemeinsamen Fälle bei Bankbote eb56aa2, mit ihren Codes), und das Formular einer Regel gibt die Zurückweisung in der Sprache des Benutzers wieder statt als englischen Satz; was die Teilmenge nimmt, zurückweist und findet, bleibt gleich.
