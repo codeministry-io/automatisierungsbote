@@ -9,8 +9,8 @@ from unittest import TestCase
 from automatisierungsbote.core.decision import Decision, ModelCall, Subject
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
-from automatisierungsbote.core.recheck import SWEEP_REASON, differs, rechecked, substance
-from automatisierungsbote.core.results import CheckResult, Reason
+from automatisierungsbote.core.recheck import OF_THE_DAY, SWEEP_REASON, differs, rechecked, substance
+from automatisierungsbote.core.results import CaseChanged, CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 
 FEES = RuleRef("bank.fees", 2, "a" * 64)
@@ -82,6 +82,22 @@ class DiffersTest(TestCase):
 		):
 			with self.subTest(changed=label):
 				self.assertIs(differs(STORED, decision(**changes)), False)
+
+	def test_what_a_preview_computes_for_the_day_is_no_change(self):
+		stored = decision(
+			preview=PREVIEW | {OF_THE_DAY: {"day": date(2026, 11, 3), "total": Decimal("7.51")}}
+		)
+		later = decision(preview=PREVIEW | {OF_THE_DAY: {"day": date(2026, 11, 8), "total": Decimal("7.56")}})
+		self.assertIs(differs(stored.canonical_json(), later), False)
+		self.assertIs(differs(stored.canonical_json(), decision(preview=voucher(party="Example"))), True)
+		self.assertIs(differs(STORED, later), False)
+
+	def test_a_case_that_changed_since_its_decision_carries_its_code(self):
+		changed = CaseChanged("outstanding_changed", "What is outstanding is 100 now, not 119.")
+		self.assertEqual(
+			(changed.code, str(changed)), ("outstanding_changed", "What is outstanding is 100 now, not 119.")
+		)
+		self.assertEqual(CaseChanged("computed_for_another_day").code, "computed_for_another_day")
 
 	def test_the_reason_of_the_sweep_itself_is_no_change(self):
 		self.assertIs(differs(rechecked(decision()).canonical_json(), decision()), False)
