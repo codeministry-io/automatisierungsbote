@@ -860,7 +860,8 @@ def _evaluate_again(doc, changed: CaseChanged) -> None:
 	new proposal with its new figures."""
 	from automatisierungsbote import engine
 
-	engine._schedule_again(site_registry.registry(), doc)
+	with _as(acting_user(doc.company)):
+		engine._schedule_again(site_registry.registry(), doc)
 	frappe.msgprint(_(messages.CASE_CHANGED).format(changed.code, str(changed)), indicator="orange")
 
 
