@@ -159,18 +159,18 @@ def _bankbote_answer(function, spec: Mapping[str, object]) -> dict:
 
 	try:
 		answer = function(spec)
-	except frappe.PermissionError:
-		return {"ok": False, "reason": NOT_PERMITTED}
+	except frappe.PermissionError as error:
+		return {"ok": False, "reason": NOT_PERMITTED, "message": " ".join(str(error).split())}
 	return answer if isinstance(answer, dict) else {"ok": False, "reason": "answer_invalid"}
 
 
-def bankbote_refusal(voucher: Mapping[str, object]) -> str | None:
+def bankbote_refusal(voucher: Mapping[str, object], action: object) -> str | None:
 	"""Bankbote's refusal code for the voucher of a preview as the site stands now, without booking anything; None
 	when Bankbote would book it, and bankbote_missing without Bankbote's interface."""
 	check = bankbote(CHECK_VOUCHER)
 	if check is None:
 		return Code.BANKBOTE_MISSING.value
-	answer = _bankbote_answer(check, vouchers.spec_of(voucher))
+	answer = _bankbote_answer(check, vouchers.spec_of(voucher, action))
 	return None if answer.get("ok") is True else str(answer.get("reason") or "refused")
 
 
@@ -907,7 +907,7 @@ class Builder:
 		if not context.settings.bank_settings_found:
 			return needs_bankbote(preview)
 		if _would_post(preview):
-			refusal = bankbote_refusal(preview["voucher"])
+			refusal = bankbote_refusal(preview["voucher"], preview.get("action"))
 			if refusal == Code.BANKBOTE_MISSING.value:
 				return needs_bankbote(preview)
 			if refusal is not None:
@@ -1042,14 +1042,15 @@ def _verify_currency(voucher: Mapping[str, object]) -> None:
 		raise Refused("the party account and the bank account are not in the currency of the row")
 
 
-def _book(voucher: Mapping[str, object]) -> str:
+def _book(voucher: Mapping[str, object], action: object) -> str:
 	"""The voucher posted and reconciled by Bankbote, which refuses unless it posted exactly the spec."""
 	book = bankbote(BOOK_VOUCHER)
 	if book is None:
 		raise Refused(Code.BANKBOTE_MISSING.value)
-	answer = _bankbote_answer(book, vouchers.spec_of(voucher))
+	answer = _bankbote_answer(book, vouchers.spec_of(voucher, action))
 	if answer.get("ok") is not True:
-		raise Refused(f"{Code.BANKBOTE_REFUSED.value}: {answer.get('reason') or 'refused'}")
+		text = f"{Code.BANKBOTE_REFUSED.value}: {answer.get('reason') or 'refused'}"
+		raise Refused(f"{text}: {answer['message']}" if answer.get("message") else text)
 	found = answer["voucher"]
 	if found.get("doctype") != voucher["doctype"]:
 		raise Refused("Bankbote posted another kind of voucher than the preview")
@@ -1078,7 +1079,7 @@ def execute(preview: Mapping[str, object]) -> dict[str, object]:
 		_verify_currency(voucher)
 	elif voucher["doctype"] == PAYMENT_ENTRY:
 		_verify_payer(voucher)
-	name = _book(voucher)
+	name = _book(voucher, preview.get("action"))
 	if voucher["doctype"] == JOURNAL_ENTRY:
 		posted = [
 			{

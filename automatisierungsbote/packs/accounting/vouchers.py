@@ -9,29 +9,34 @@ from collections.abc import Mapping
 
 from automatisierungsbote.packs.accounting.plans import JOURNAL_ENTRY, PAYMENT_ENTRY
 
-SETTLING_ROLES = frozenset({"liability", "account"})
-"""The roles of a line that pays or refunds a liability or a tax: the posted liabilities and the accounts a rule of the
-tax office names. Bankbote lets such a line book on a tax account of a tax template on the side that settles it and
-carry its party on a liability account; the pack's own check of tax lines decides which tax accounts it may name."""
+SETTLING = {
+	"bank.tax_payment": frozenset({"account", "liability"}),
+	"bank.liability_payment": frozenset({"liability"}),
+}
+"""By action, the roles of the lines that pay or refund a tax or a liability: the tax accounts of a payment to the tax
+office and the posted liabilities. Bankbote lets such a line book on a tax account of a tax template on the side that
+settles it and carry its party on a liability account; the pack's own check of tax lines decides which tax accounts
+a rule may name. No other action declares a settlement."""
 
 
-def _line(line: Mapping[str, object]) -> dict[str, object]:
+def _line(line: Mapping[str, object], settling: frozenset[str]) -> dict[str, object]:
 	found = {"account": line["account"], "debit": line["debit"], "credit": line["credit"]}
 	if line.get("party"):
 		found |= {"party_type": line["party_type"], "party": line["party"]}
-	if line.get("role") in SETTLING_ROLES:
+	if line.get("role") in settling:
 		found["settles"] = True
 	return found
 
 
-def spec_of(voucher: Mapping[str, object]) -> dict[str, object]:
+def spec_of(voucher: Mapping[str, object], action: object = None) -> dict[str, object]:
 	"""The spec of a voucher of the pack: a Bank Entry with its lines, a payment to a party with the invoices it
-	allocates (those with an amount) and the rest it leaves with the party, or the payment of one invoice."""
+	allocates (those with an amount) and the rest it leaves with the party, or the payment of one invoice. The lines of
+	the action's settling roles (SETTLING) declare that they settle their account."""
 	common = {"doctype": voucher["doctype"], "bank_transaction": voucher["bank_transaction"]}
 	if voucher["doctype"] == JOURNAL_ENTRY:
 		return common | {
 			"remark": voucher["user_remark"],
-			"lines": [_line(line) for line in voucher["lines"]],
+			"lines": [_line(line, SETTLING.get(action, frozenset())) for line in voucher["lines"]],
 		}
 	if "references" in voucher:
 		references = [
