@@ -42,8 +42,10 @@ RULE_CHECK = "check_rule"
 """`versandbote.api.check_rule(rule, doctype, name=None) -> str | None`: the refusal code `send` would give, nothing
 created; it raises for none of its inputs."""
 SENDING_BY_ITSELF = "rules_sending_by_itself"
-"""`versandbote.api.rules_sending_by_itself(rule, doctype=None, name=None) -> [{"name", "title"}]`: the other rules
-that send the documents of a rule by themselves on submit, the detail of `another_rule_sends_by_itself`."""
+"""`versandbote.api.rules_sending_by_itself(rule, doctype=None, name=None, *, ignore_permissions=False) ->
+[{"name", "title"}]`: the other rules that send the documents of a rule by themselves on submit, the detail of
+`another_rule_sends_by_itself`; for a document the person may not read it answers none unless asked with
+`ignore_permissions`."""
 DISPATCHES = "dispatches"
 """`versandbote.api.dispatches(doctype, name) -> list[dict]`: the dispatches of a document, each with `name`, `rule`
 and `status`."""
@@ -55,7 +57,7 @@ may name, with their titles."""
 DISPATCH_FUNCTIONS = {
 	"send": ("doctype", "name", "rule", "print_format"),
 	RULE_CHECK: ("rule", "doctype", "name"),
-	SENDING_BY_ITSELF: ("rule", "doctype", "name"),
+	SENDING_BY_ITSELF: ("rule", "doctype", "name", "ignore_permissions"),
 	DISPATCHES: ("doctype", "name"),
 	RULE_TITLE: ("rule",),
 	RULE_OPTIONS: ("dunning_type",),
@@ -159,9 +161,14 @@ def rule_options(dunning_type: str) -> list[dict]:
 
 def rules_sending_by_itself(rule: str, doctype: str | None = None, name: str | None = None) -> list[dict]:
 	"""The other rules that send the documents of the rule by themselves on submit, each with `name` and `title`, as
-	Versandbote names them (for that document, where named)."""
+	Versandbote names them (for that document, where named). The pack has decided to send the document, so the rules
+	are asked also where the person of the run may not read it, and the refusal names the rule to change."""
 	found = versandbote()
-	answer = found[SENDING_BY_ITSELF](rule=rule, doctype=doctype, name=name) if found else None
+	answer = (
+		found[SENDING_BY_ITSELF](rule=rule, doctype=doctype, name=name, ignore_permissions=True)
+		if found
+		else None
+	)
 	return [dict(item) for item in answer or () if isinstance(item, Mapping)]
 
 
