@@ -79,6 +79,7 @@ class ChecksTest(TestCase):
 				"",
 			),
 			(checks.POSSIBLE, {"refusal": "rows_differ"}, "dunning_refused", "rows_differ"),
+			(checks.POSSIBLE, {"refusal": "letter_outdated"}, "letter_outdated", ""),
 			(
 				checks.POSSIBLE,
 				{OF_THE_DAY: {**DAY, "interest_problem": "The rate of 2026-07-01 is not known."}},

@@ -545,6 +545,24 @@ class SchemeTest(SchemeTestCase):
 			):
 				site.execute(restore(json.loads(decision.preview)))
 
+	def test_a_letter_edited_by_hand_that_no_longer_fits_its_claim_waits_in_the_review_queue(self):
+		with self.on(POSTED):
+			name = invoice(119)
+
+		def outdated(*args, **kwargs):
+			from forderungsbote.dunning_levels import refuse
+
+			refuse("letter_outdated", "The letter text was edited by hand.")
+
+		with self.on(REMINDER_DAY), mock.patch("forderungsbote.api.make_dunning", side_effect=outdated):
+			self.sweep()
+		decision = latest("Payment Schedule", row_of(name))
+		self.assertEqual((decision.outcome, decision.executed), ("Proposal", 0))
+		reasons = {item["code"]: item["detail"] for item in json.loads(decision.reasons)}
+		self.assertIn("letter_outdated", reasons["execution_failed"])
+		self.assertIn("Letter Checked", reasons["execution_failed"])
+		self.assertEqual(dunnings(name), [])
+
 	def test_a_confirmation_on_a_later_day_shows_the_figures_of_that_day_first(self):
 		with self.on(POSTED):
 			name = invoice(119)
