@@ -1,4 +1,4 @@
-<!-- translated from docs/en/receivables.md sha256 5eac2874035c4982cee2a2f71804f08321a8299498792c3ecf42554c283becef -->
+<!-- translated from docs/en/receivables.md sha256 63c307e300aeffdf2fc8dbeaaa51bf3f90d5929d270ca06e648503b56090fa8e -->
 # Paket Forderungen
 
 [English](../en/receivables.md)
@@ -129,7 +129,7 @@ Wenn eine Entscheidung ausgeführt wird, von der Engine oder von einer Person, d
 
 Eine zweite Ausführung für denselben Fall am selben Tag findet die Mahnung, die die erste erstellt hat, und Versandbote findet den Versand nach derselben Regel; nichts wird zweimal erstellt oder verschickt. Eine Stufe mit einer automatischen und einer Aktion nach Bestätigung wird ein Vorschlag, und ihn zu bestätigen führt alle ihre Aktionen aus.
 
-Im Modus Vorschlag zeigt die Prüfliste den Kunden und seine Art, die erreichte Stufe, den offenen Betrag, was Forderungsbote für den als „Berechnet für“ genannten Tag berechnet hat (die Pauschale, jeden Zinszeitraum mit Tagen, Zinssatz und Betrag, die Zinsen, den Gesamtbetrag, die Zahlungsfrist, die Hinweise auf nicht übernommene Kosten und warum Zinsen nicht berechnet werden können), den Empfänger der Rechnung und jede Aktion der Stufe mit ihrer Ausführung und ihrer Versandregel. Was für den Tag berechnet ist, gehört nicht zum Gehalt der Entscheidung, daher bekommt ein offener Vorschlag, dessen Fall gleich bleibt, nicht jeden Tag eine neue Generation; an einem späteren Tag bestätigt, wird er zuerst neu bewertet. Die Texte der Schreiben sind die Mahntexte (Dunning Letter Text) der Stufe in ERPNext, die E-Mail-Texte die der Versandregel in Versandbote.
+Im Modus Vorschlag zeigt die Prüfliste den Kunden und seine Art, die erreichte Stufe, den offenen Betrag, was Forderungsbote für den als „Berechnet für“ genannten Tag berechnet hat (die Pauschale, jeden Zinszeitraum mit Tagen, Zinssatz und Betrag, die Zinsen, den Gesamtbetrag, die Zahlungsfrist, die Hinweise auf nicht übernommene Kosten und warum Zinsen nicht berechnet werden können), den Empfänger der Rechnung und jede Aktion der Stufe mit ihrer Ausführung und ihrer Versandregel, unter dem Titel, den Versandbote der Regel gibt, wo es einen anbietet (`versandbote.api.rule_title`, bei Versandbote erbeten), und sonst unter ihrem Namen; der Vermerk an der Entscheidung nennt die Regel ebenso. Zahlen werden im Format der Sprache des Benutzers gezeigt und die Werte von Auswahlfeldern (Art des Kunden, Aktion, Ausführung) in ihren Worten. Was für den Tag berechnet ist, gehört nicht zum Gehalt der Entscheidung, daher bekommt ein offener Vorschlag, dessen Fall gleich bleibt, nicht jeden Tag eine neue Generation; an einem späteren Tag bestätigt, wird er zuerst neu bewertet. Die Texte der Schreiben sind die Mahntexte (Dunning Letter Text) der Stufe in ERPNext, die E-Mail-Texte die der Versandregel in Versandbote.
 
 ## Die Prüfungen
 
