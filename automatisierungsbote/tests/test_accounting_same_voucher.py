@@ -12,6 +12,7 @@ from decimal import Decimal
 import frappe
 from frappe.tests.classes.context_managers import freeze_time
 
+from automatisierungsbote.tests import test_accounting_site as site_tests
 from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ACTOR,
@@ -32,8 +33,6 @@ from automatisierungsbote.tests.test_accounting_site import (
 	SUPPLIER_IBAN,
 	TAX_OFFICE_IBAN,
 	AccountingSiteTestCase,
-	InvoicePaymentTest,
-	LiabilityPaymentTest,
 	account,
 	acting_as,
 	employee,
@@ -341,7 +340,7 @@ class SameVoucherTest(AccountingSiteTestCase):
 	def test_a_liability_with_a_party_on_a_payable_account(self):
 		person = employee()
 		save_settings(start_date=date(2027, 1, 1), liabilities=liabilities_setting(person))
-		LiabilityPaymentTest.post_liability(
+		site_tests.LiabilityPaymentTest.post_liability(
 			self, account("Net wages payable"), 2000, "Employee", person, INVOICE_DAY
 		)
 		name = transaction(GIRO, DAY, withdrawal=2000, bank_party_iban=EMPLOYEE_IBAN, description="Wages")
@@ -351,7 +350,7 @@ class SameVoucherTest(AccountingSiteTestCase):
 	def test_wage_tax_on_a_liability_account_of_type_tax(self):
 		wage_tax = account("Wage and church tax payable")
 		save_settings(start_date=date(2027, 1, 1), liabilities=liabilities_setting(wage_tax=wage_tax))
-		LiabilityPaymentTest.post_liability(self, wage_tax, 640, day=INVOICE_DAY)
+		site_tests.LiabilityPaymentTest.post_liability(self, wage_tax, 640, day=INVOICE_DAY)
 		name = transaction(
 			GIRO, DAY, withdrawal=640, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
 		)
@@ -366,7 +365,9 @@ class SameVoucherTest(AccountingSiteTestCase):
 		setting = json.loads(liabilities_setting())
 		setting["payees"][0]["party"] = tax_office
 		save_settings(start_date=date(2027, 1, 1), liabilities=json.dumps(setting))
-		LiabilityPaymentTest.post_liability(self, wage_tax, 310, "Supplier", tax_office, INVOICE_DAY)
+		site_tests.LiabilityPaymentTest.post_liability(
+			self, wage_tax, 310, "Supplier", tax_office, INVOICE_DAY
+		)
 		name = transaction(
 			GIRO, DAY, withdrawal=310, bank_party_iban=TAX_OFFICE_IBAN, description="Lohnsteuer"
 		)
@@ -389,7 +390,7 @@ class SameVoucherTest(AccountingSiteTestCase):
 	# Payment Entries
 
 	def test_a_sales_invoice(self):
-		number = InvoicePaymentTest.sales_invoice(self, 1190)
+		number = site_tests.InvoicePaymentTest.sales_invoice(self, 1190)
 		name = transaction(
 			GIRO, DAY, deposit=1190, bank_party_iban=CUSTOMER_IBAN, description=f"Payment {number}"
 		)
@@ -445,7 +446,7 @@ class SameVoucherTest(AccountingSiteTestCase):
 		self.assert_same(found, hand, main)
 
 	def test_a_purchase_invoice_paid_to_the_supplier(self):
-		number = InvoicePaymentTest.purchase_invoice(self, 119, "INV-2027-88")
+		number = site_tests.InvoicePaymentTest.purchase_invoice(self, 119, "INV-2027-88")
 		name = transaction(
 			GIRO, DAY, withdrawal=119, bank_party_iban=SUPPLIER_IBAN, description="INV-2027-88"
 		)
