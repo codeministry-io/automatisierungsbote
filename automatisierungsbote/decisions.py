@@ -73,7 +73,7 @@ from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.names import key_suffix
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import RegistryError, Suggestion
-from automatisierungsbote.core.results import CheckResult, Comparison, Reason
+from automatisierungsbote.core.results import CaseChanged, CheckResult, Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.guard import writing
 from automatisierungsbote.records.decisions import (
@@ -846,7 +846,23 @@ def confirm(decision: str, remedies: str | None = None) -> None:
 		frappe.throw(_(messages.REMEDIES_INVALID))
 	rule, action = _rule_and_action(doc, released=True)
 	parameter_links.refuse_execution(action.parameters, rule.name, doc.company)
-	_execute(doc, rule, action, restore(json.loads(doc.preview)), chosen, review=REVIEWS[Review.CONFIRMED])
+	try:
+		_execute(
+			doc, rule, action, restore(json.loads(doc.preview)), chosen, review=REVIEWS[Review.CONFIRMED]
+		)
+	except CaseChanged as changed:
+		_evaluate_again(doc, changed)
+
+
+def _evaluate_again(doc, changed: CaseChanged) -> None:
+	"""A confirmation whose case changed since the proposal: nothing is executed, the case is evaluated again in a new
+	generation as the acting user of the company, as the sweep schedules it, and the person is told so, to confirm the
+	new proposal with its new figures."""
+	from automatisierungsbote import engine
+
+	with _as(acting_user(doc.company)):
+		engine._schedule_again(site_registry.registry(), doc)
+	frappe.msgprint(_(messages.CASE_CHANGED).format(changed.code, str(changed)), indicator="orange")
 
 
 @frappe.whitelist(methods=["POST"])

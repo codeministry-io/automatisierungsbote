@@ -13,6 +13,17 @@ class InvalidResult(ValueError):
 	"""A reason or check result that is not well formed."""
 
 
+class CaseChanged(Exception):
+	"""An execution an action refuses because its case is no longer as the decision saw it, such as an amount paid
+	since or a preview computed for another day, with a plain code. The engine records the decision again as a
+	proposal with the reason `case_changed`, which the sweep looks at again like any open decision, and a person's
+	confirmation has the case evaluated again instead of executing it."""
+
+	def __init__(self, code: str, detail: str = "") -> None:
+		super().__init__(detail or code)
+		self.code = code
+
+
 @dataclass(frozen=True)
 class Reason:
 	"""Why something was decided: a plain code for logs and statistics, and a detail for the reviewer."""

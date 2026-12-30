@@ -1,4 +1,4 @@
-"""The comparison of a shadow decision of the receivables pack with what a person did: a reminder of the level agrees,
+"""The comparison of a shadow decision of the receivables pack with what a person did: a Dunning of the level agrees,
 an invoice settled without one disagrees, anything else waits."""
 
 from datetime import date
@@ -7,7 +7,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.results import Agreement
 from automatisierungsbote.packs.receivables import comparison
-from automatisierungsbote.packs.receivables.facts import Reminder
+from automatisierungsbote.packs.receivables.comparison import Reminder
 
 PREVIEW = {"invoice": "ACC-SINV-2027-00042", "level": 2, "rows": ["ps-1"]}
 FIRST = Reminder("DUNN-02-27-00001", date(2027, 2, 1), "2027-02-01 09:00:00", 1, ("ps-1",))

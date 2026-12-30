@@ -87,7 +87,7 @@ from automatisierungsbote.core.outcome import Outcome
 from automatisierungsbote.core.questions import TIMEOUT_LIMIT
 from automatisierungsbote.core.recheck import differs, rechecked
 from automatisierungsbote.core.registry import MAX_READINGS, Action, Kind, Registry, RegistryError, Trigger
-from automatisierungsbote.core.results import Comparison, Reason
+from automatisierungsbote.core.results import CaseChanged, Comparison, Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types
 from automatisierungsbote.core.setups import parse as parse_setups
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
@@ -965,7 +965,7 @@ def _execute(
 			drop_callbacks()
 			_drop_messages(count)
 			_log("execution_failed", subject=key, generation=decision.generation, error=type(error).__name__)
-			failed = withheld(decision, Reason("execution_failed", _detail(error)))
+			failed = withheld(decision, _failure(error))
 			return decisions.record(failed, company=company), failed
 
 
@@ -978,6 +978,14 @@ def _submitted(record: str, reference: object, work: _Draft | None) -> None:
 		decisions.note_draft((doctype, name), record, messages.DRAFT_NOTE)
 	if work is not None and work.holder:
 		decisions.forget_draft(work.holder)
+
+
+def _failure(error: Exception) -> Reason:
+	"""The reason of an execution that failed: `case_changed` with the code of the action where its case changed since
+	the decision, which the sweep looks at again; `execution_failed` otherwise, which waits for a person."""
+	if isinstance(error, CaseChanged):
+		return Reason("case_changed", f"{error.code}: {' '.join(strip_html(str(error)).split())}"[:500])
+	return Reason("execution_failed", _detail(error))
 
 
 def _detail(error: Exception) -> str:

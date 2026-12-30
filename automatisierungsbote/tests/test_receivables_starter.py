@@ -1,6 +1,7 @@
 """The starter rules of the receivables pack: three levels, the first for an instalment and for an invoice without a
-payment schedule, each reading only facts the pack provides and compiling against them, never for a trivial amount,
-and the first sending on its own only for a case not overdue for long."""
+payment schedule, each saying only what is a decision (the number of the level Forderungsbote finds due and the least
+amount), reading only facts the pack provides and compiling against them, and the first sending on its own only for a
+case not overdue for long."""
 
 from unittest import TestCase
 
@@ -10,8 +11,11 @@ from automatisierungsbote.packs import receivables
 from automatisierungsbote.packs.receivables import facts, starter
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 
-OPEN = (facts.STATE, "equals", "open")
 ENOUGH = (facts.OUTSTANDING, "greater than", "4.99")
+
+
+def level(number: int) -> list[tuple[str, str, str]]:
+	return [(facts.NEXT_LEVEL, "equals", str(number)), ENOUGH]
 
 
 class StarterTest(TestCase):
@@ -26,38 +30,18 @@ class StarterTest(TestCase):
 				("second_dunning", facts.REMINDER_TRIGGER, "receivables.second_dunning.ext"),
 			],
 		)
-		first = [OPEN, ENOUGH, (facts.LEVEL, "equals", "0"), (facts.DAYS_OVERDUE, "greater than", "4")]
 		self.assertEqual(
 			[[(row.fact, row.operator, row.value) for row in rule.conditions] for rule in rules],
-			[
-				first,
-				first,
-				[
-					OPEN,
-					ENOUGH,
-					(facts.LEVEL, "equals", "1"),
-					(facts.DAYS_SINCE_REMINDER, "greater than", "13"),
-				],
-				[
-					OPEN,
-					ENOUGH,
-					(facts.LEVEL, "equals", "2"),
-					(facts.DAYS_SINCE_REMINDER, "greater than", "13"),
-				],
-			],
+			[level(1), level(1), level(2), level(3)],
 		)
 		self.assertEqual(
 			[dict(rule.parameters) for rule in rules],
-			[
-				{"payment_days": 14, "attach_invoice": True, "max_automatic_days": 60},
-				{"payment_days": 14, "attach_invoice": True, "max_automatic_days": 60},
-				{"payment_days": 14, "attach_invoice": True},
-				{"payment_days": 14, "attach_invoice": True},
-			],
+			[{"max_automatic_days": 60}, {"max_automatic_days": 60}, {}, {}],
 		)
 		for rule in rules:
-			self.assertNotIn("dunning_type", rule.parameters)
 			self.assertEqual(rule.action, "receivables.send_reminder")
+			for gone in ("dunning_type", "payment_days", "subject", "message", "collected_modes"):
+				self.assertNotIn(gone, rule.parameters)
 		self.assertEqual(starter.TEXTS, tuple(starter.TITLES.values()))
 
 	def test_every_condition_compiles_against_the_facts_of_its_trigger(self):

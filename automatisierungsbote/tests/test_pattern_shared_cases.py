@@ -4,6 +4,7 @@ the numbers a pattern finds in a text, as the rules find invoice numbers and the
 Bankbote's settings refuse a pattern outside the subset, and its workbench matches with a matcher of its own; a case
 that one of them reads differently fails the test of that repository."""
 
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -20,7 +21,26 @@ from automatisierungsbote.core.pattern import (
 	worded,
 )
 
-CASES = json.loads(Path(__file__).with_name("safe_pattern_cases.json").read_text(encoding="utf-8"))
+SHARED = Path(__file__).with_name("safe_pattern_cases.json")
+SOURCE = json.loads(Path(__file__).with_name("safe_pattern_cases.source.json").read_text(encoding="utf-8"))
+CASES = json.loads(SHARED.read_text(encoding="utf-8"))
+
+
+class SameFileTest(TestCase):
+	def test_the_file_is_the_one_bankbote_keeps(self):
+		self.assertEqual(
+			hashlib.sha256(SHARED.read_bytes()).hexdigest(),
+			SOURCE["sha256"],
+			"safe_pattern_cases.json is the shared file of the app family and changes only as Bankbote's copy does: "
+			f"copy {SOURCE['path']} of {SOURCE['repository']} unchanged from the commit that changed it, then write "
+			"that commit and the file's SHA-256 (sha256sum) into safe_pattern_cases.source.json; a case that is "
+			"needed here goes into Bankbote's copy first.",
+		)
+		self.assertEqual(
+			(SOURCE["repository"], SOURCE["path"]),
+			("encircle360-oss/bankbote", "bankbote/tests/safe_pattern_cases.json"),
+		)
+		self.assertRegex(SOURCE["commit"], "^[0-9a-f]{40}$")
 
 
 class SharedCasesTest(TestCase):

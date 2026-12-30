@@ -1,16 +1,18 @@
-"""The receivables pack: payment reminders and dunning letters for overdue Sales Invoices, as ERPNext Dunnings sent by
-e-mail.
+"""The receivables pack: decides which dunning levels of overdue Sales Invoices are made and sent, and with which
+facts they must hold. It owns no dunning: Forderungsbote finds the claims due for a level and makes the Dunning with
+its charges, Versandbote sends it by a dispatch rule and keeps the record of each dispatch; both are looked up at call
+time (`owners`).
 
-An overdue row of a payment schedule is a case (`facts.ROW_TRIGGER`), as is an overdue invoice without a payment
-schedule (`facts.INVOICE_TRIGGER`) and each unresolved reminder (`facts.REMINDER_TRIGGER`), so that the first reminder
-of each instalment follows from its row and each later level from the reminder before it. They become cases because
-time passes, not because a document is saved: their triggers name the documents that are due for a look
-(`Trigger.due`), which the sweep evaluates again, and the first evaluation of the sweep (`Trigger.missed`). The pack
-does nothing for a company until its Automation Company Settings switch it on, and only for invoices due on or after
-the day they name (`site.switched_on`).
+Every case Forderungsbote finds due is decided on one document (`facts.subject_of`): the earliest row of a payment
+schedule that has reached no level (`facts.ROW_TRIGGER`), an opening invoice without a schedule
+(`facts.INVOICE_TRIGGER`), or the latest Dunning of rows due for their next level (`facts.REMINDER_TRIGGER`). They
+become cases because time passes, not because a document is saved: their triggers name the documents that decide a
+case due (`Trigger.due`), which the sweep evaluates again, and the first evaluation of the sweep (`Trigger.missed`).
+The pack does nothing for a company until its Automation Company Settings switch it on, and only for cases due on or
+after the day they name (`site.switched_on`).
 
-The facts, the preview, the checks, the charges and the comparison are pure (`facts`, `plans`, `checks`, `charges`,
-`comparison`); `site` reads and writes the site and imports Frappe only inside its functions."""
+The facts, the preview, the checks and the comparison are pure (`facts`, `plans`, `checks`, `comparison`); `site`
+reads and writes the site and imports Frappe only inside its functions."""
 
 from automatisierungsbote.core.registry import Action, Comparer, FactProvider, Registry, Trigger
 from automatisierungsbote.packs.receivables import checks, comparison, facts, plans, site
@@ -23,7 +25,7 @@ REMINDER_COMPARER = "receivables.reminder_followed"
 
 
 def declarations() -> tuple[object, ...]:
-	"""The three triggers, their facts, the action that sends a reminder, its checks and the comparers."""
+	"""The three triggers, their facts, the action that makes and sends the Dunning, its checks and the comparers."""
 	return (
 		Trigger(
 			facts.ROW_TRIGGER,

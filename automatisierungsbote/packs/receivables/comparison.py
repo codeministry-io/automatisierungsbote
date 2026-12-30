@@ -1,21 +1,36 @@
 """What a person did with a case the rules only measured, without Frappe: the comparison of a shadow decision of the
-receivables pack with the reminders of its invoice.
+receivables pack with the Dunnings of its invoice.
 
-A reminder of the proposed level or a higher one for the case rows, which a person made, agrees with the decision. A
-case settled before any such reminder disagrees: the rule would have reminded a customer whom the person did not
-remind. Anything else waits."""
+A Dunning of the proposed level or a higher one for the case rows, which a person made, agrees with the decision; the
+level of a Dunning is the level of its Dunning Type in Forderungsbote. A case settled before any such Dunning
+disagrees: the rule would have dunned a customer whom the person did not dun. Anything else waits."""
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from automatisierungsbote.core.display import Sentence
 from automatisierungsbote.core.results import Agreement, Comparison, Reason
-from automatisierungsbote.packs.receivables.facts import WHOLE_INVOICE, Reminder
+from automatisierungsbote.packs.receivables.facts import WHOLE_INVOICE
+
+
+@dataclass(frozen=True)
+class Reminder:
+	"""A submitted Dunning of the invoice: its name, its date, when it was made, the level of its Dunning Type and the
+	rows of the payment schedule it names (`""` for an invoice without one)."""
+
+	name: str
+	posting_date: date
+	creation: str
+	level: int
+	rows: tuple[str, ...] = (WHOLE_INVOICE,)
+
 
 SENTENCES = {
-	"reminded": "A person sent a reminder of this level.",
-	"settled_without_reminder": "The invoice was settled before a person sent a reminder of this level.",
-	"not_reminded_yet": "Nobody has sent a reminder of this level yet.",
+	"reminded": "A person made a Dunning of this level.",
+	"settled_without_reminder": "The invoice was settled before a person made a Dunning of this level.",
+	"not_reminded_yet": "Nobody has made a Dunning of this level yet.",
 }
 TEXTS = tuple(SENTENCES.values())
 
@@ -27,7 +42,7 @@ def explain(code: str) -> Sentence | None:
 
 
 def judge(preview: Mapping[str, object], reminders: Iterable[Reminder], outstanding: Decimal) -> Comparison:
-	"""The comparison of the preview of a reminder with the reminders of its invoice and what is still outstanding on
+	"""The comparison of the preview of a Dunning with the Dunnings of its invoice and what is still outstanding on
 	the case rows."""
 	level, invoice = preview.get("level"), preview.get("invoice")
 	if not isinstance(level, int) or not isinstance(invoice, str):

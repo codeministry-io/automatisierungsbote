@@ -408,6 +408,33 @@ frappe.ui.form.on("Automation Company Settings", {
 					freeze: true,
 				}).then(({ message }) => frappe.msgprint(message.message));
 			});
+			frm.add_custom_button(__("Sweep Now"), () => {
+				frappe.call({
+					method: "automatisierungsbote.engine.run_sweep",
+					args: { company: frm.doc.company },
+					freeze: true,
+				}).then(({ message }) => {
+					const counts = [
+						message.enqueued === 1
+							? __("{0} document scheduled for its first evaluation", [message.enqueued])
+							: __("{0} documents scheduled for their first evaluation", [message.enqueued]),
+						message.rechecked === 1
+							? __("{0} open decision looked at again", [message.rechecked])
+							: __("{0} open decisions looked at again", [message.rechecked]),
+						__("{0} of them recorded anew", [message.changed]),
+						message.evaluated_again === 1
+							? __("{0} document scheduled again after a change of mode", [message.evaluated_again])
+							: __("{0} documents scheduled again after a change of mode", [message.evaluated_again]),
+						message.compared === 1
+							? __("{0} decision compared or settled by its draft", [message.compared])
+							: __("{0} decisions compared or settled by their draft", [message.compared]),
+						message.retried === 1
+							? __("{0} case tried again with the model provider", [message.retried])
+							: __("{0} cases tried again with the model provider", [message.retried]),
+					];
+					frappe.msgprint(__("The sweep of the company ran: {0}.", [counts.join(", ")]));
+				});
+			});
 			frm.add_custom_button(__("Try the Model Provider Again"), () => {
 				frappe.call({
 					method: "automatisierungsbote.engine.retry_model_provider",

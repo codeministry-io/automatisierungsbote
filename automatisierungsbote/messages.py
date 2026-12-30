@@ -344,18 +344,30 @@ TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start
 DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 
+CASE_CHANGED = "The case changed since this proposal ({0}: {1}), so nothing was executed. It is evaluated again; confirm the new proposal with its new figures."
+
 # The receivables pack (packs/receivables/site.py, receivables_rules.py).
-REMINDER_RULES_LOADED = "{0} rules for payment reminders were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released. Choose the Dunning Type of each before you release it."
-REMINDER_INVOICE_CHANGED = (
-	"The invoice {0} is no longer as it was when the reminder was decided: {1}. Evaluate it again."
+REMINDER_RULES_LOADED = "{0} rules for dunning levels were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
+REMINDER_SWITCHED_OFF = "Dunning is switched off for the company {0}, so nothing is made or sent."
+REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not available ({0}), so no Dunning is made."
+REMINDER_NO_VERSANDBOTE = "Versandbote is not available ({0}), so no Dunning is made that could not be sent."
+REMINDER_ANOTHER_DAY = "The proposal was computed for {0}, and it is {1} now."
+REMINDER_HELD = {
+	"letter_outdated": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand and no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.",
+	"letter_incomplete": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text lacks a value its level prints. Open the draft, complete its words or render the letter again, save it, then evaluate the case again.",
+	"draft_edited": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand. Open the draft, check it and submit it there, or delete it; then evaluate the case again.",
+	"draft_other_date": "Forderungsbote holds the draft Dunning of this case back ({0}): it is dated another day. Open it and submit or delete it; then evaluate the case again.",
+}
+REMINDER_DISPATCH_REFUSED = (
+	"Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made."
 )
-REMINDER_NOT_SUBMITTED = "it is not submitted or is a return"
-REMINDER_OUTSTANDING_CHANGED = "the outstanding amount is {0} instead of {1}"
-REMINDER_FLAT_SUM_CHANGED = "the flat sum to claim is {0} instead of {1}"
-REMINDER_LEVEL_CHANGED = "it has reached reminder level {0} instead of {1}"
-REMINDER_FIRST_WITH_CHARGES = "A first reminder claims no fee and no interest, but the Dunning Type {0} has them. Choose a Dunning Type without charges for the first level."
-REMINDER_SWITCHED_OFF = "Reminders are switched off for the company {0}, so nothing is sent."
-REMINDER_TYPE_OF_OTHER_COMPANY = "The Dunning Type {0} belongs to another company."
+REMINDER_REFUSED = "Forderungsbote refuses the Dunning ({0}): {1} Evaluate the case again."
+REMINDER_NO_ACTION = (
+	"The level {0} has no action, so the Dunning would not be sent. Add an action to the Dunning Type."
+)
+REMINDER_NO_RULE = "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Rules on request the level may name: {1}."
+REMINDER_NO_RULE_OFFERED = "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Versandbote offers no rule on request for the level; make a dispatch rule for Dunning with the event Manual."
+REMINDER_DISPATCHED = "Handed to Versandbote: {0}."
 
 TEXTS = tuple(
 	text

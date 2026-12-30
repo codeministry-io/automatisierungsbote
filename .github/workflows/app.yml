@@ -2,7 +2,7 @@ name: App
 
 # The tests without a bench with their coverage gate, the Frappe semgrep rules, and the tests in a real Frappe 16
 # and ERPNext 16 site: install on a fresh site, migrate twice, run the Frappe tests, remove the app and check the
-# site without it.
+# site without it, once on a site with the sister apps Bankbote, Forderungsbote and Versandbote and once without any.
 on:
   push:
     branches: [main]
@@ -126,24 +126,37 @@ jobs:
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
-      - name: Make a site with ERPNext and Bankbote
-        # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher. Bankbote is
-        # pinned to a commit of its main branch, so that a later change there cannot break this job unseen.
+      - name: Make a site with ERPNext, Bankbote, Forderungsbote and Versandbote
+        # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher; the
+        # receivables pack has Forderungsbote make the Dunnings and Versandbote send them. Each sister app is pinned
+        # to a commit of its main branch, so that a later change there cannot break this job unseen.
         working-directory: /home/runner/frappe-bench
         env:
           CI: 'Yes'
           BANKBOTE_BRANCH: main
           BANKBOTE_COMMIT: fc8954bd112b8aaa5ba609125ba2d14e4522ff44
+          FORDERUNGSBOTE_BRANCH: main
+          FORDERUNGSBOTE_COMMIT: a73a891e393364a5fac61577e7861be5cbf2c56d
+          VERSANDBOTE_BRANCH: main
+          VERSANDBOTE_COMMIT: 3605a84d4adc13786fc00f7a5fb8b584832624eb
         run: |
           bench get-app erpnext --branch version-16
           bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
           git -C apps/bankbote fetch --quiet --depth 1 https://github.com/encircle360-oss/bankbote "$BANKBOTE_COMMIT"
           git -C apps/bankbote checkout --quiet "$BANKBOTE_COMMIT"
+          bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch "$FORDERUNGSBOTE_BRANCH" --skip-assets
+          git -C apps/forderungsbote fetch --quiet --depth 1 https://github.com/encircle360-oss/forderungsbote "$FORDERUNGSBOTE_COMMIT"
+          git -C apps/forderungsbote checkout --quiet "$FORDERUNGSBOTE_COMMIT"
+          bench get-app versandbote https://github.com/encircle360-oss/versandbote --branch "$VERSANDBOTE_BRANCH" --skip-assets
+          git -C apps/versandbote fetch --quiet --depth 1 https://github.com/encircle360-oss/versandbote "$VERSANDBOTE_COMMIT"
+          git -C apps/versandbote checkout --quiet "$VERSANDBOTE_COMMIT"
           bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
           bench --site test_site install-app erpnext
           bench --site test_site install-app bankbote
+          bench --site test_site install-app forderungsbote
+          bench --site test_site install-app versandbote
 
       - name: Install the app and migrate twice
         # Each part of the app exists once after the install and after each migrate.
@@ -172,9 +185,11 @@ jobs:
           (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
 
-  frappe-without-bankbote:
-    name: Frappe site without Bankbote (ERPNext v16)
-    # The core and the packs other than accounting work without Bankbote; the tests of the accounting pack skip.
+  frappe-without-sister-apps:
+    name: Frappe site without the sister apps (ERPNext v16)
+    # Without Bankbote, Forderungsbote and Versandbote: the core and the documents pack work; the tests of the
+    # accounting pack and the scheme of the receivables pack skip, and test_receivables_without_sister_apps.py proves
+    # the receivables pack without them on the site.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

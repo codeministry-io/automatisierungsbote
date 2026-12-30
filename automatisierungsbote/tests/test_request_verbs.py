@@ -254,3 +254,14 @@ class VerbsTest(TestCase):
 			found = [call for call in self.calls if call["file"] == file and short(call["method"]) == name]
 			with self.subTest(file=file, method=name):
 				self.assertEqual({call["verb"] for call in found}, {"GET"})
+
+	def test_the_settings_of_a_company_offer_the_sweep_of_the_company(self):
+		script = (
+			APP
+			/ "automatisierungsbote"
+			/ "doctype"
+			/ "automation_company_settings"
+			/ "automation_company_settings.js"
+		).read_text(encoding="utf-8")
+		self.assertIn('__("Sweep Now")', script)
+		self.assertIn('method: "automatisierungsbote.engine.run_sweep"', script)

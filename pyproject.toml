@@ -16,7 +16,7 @@ dynamic = ["version"]
 # Each pin is exact and equal to requirements-dev.txt, where the check of the dependencies reads it, and
 # resolves beside the pins of Frappe 16.67 and 16.68.
 dependencies = [
-    "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@8bd305dcaf736716451f29d172d5b234ce9ff8f6",
+    "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@7db4efd82eb9c015d7df4061997b484184a60a4a",
     "litellm==1.103.2",
     "pypdfium2==5.15.2",
 ]
@@ -187,7 +187,6 @@ testpaths = [
     "automatisierungsbote/tests/test_receivables_facts.py",
     "automatisierungsbote/tests/test_receivables_plans.py",
     "automatisierungsbote/tests/test_receivables_checks.py",
-    "automatisierungsbote/tests/test_receivables_charges.py",
     "automatisierungsbote/tests/test_receivables_comparison.py",
     "automatisierungsbote/tests/test_receivables_starter.py",
     "automatisierungsbote/tests/test_receivables_registry.py",
@@ -220,7 +219,7 @@ source = [
 ]
 branch = true
 # The adapters of the packs to the site need Frappe; their tests run on a bench (test_accounting_site.py,
-# test_documents_site.py, test_documents_intake_site.py, test_receivables_site.py).
+# test_documents_site.py, test_documents_intake_site.py, test_receivables_site.py, test_receivables_without_sister_apps.py).
 omit = [
     "automatisierungsbote/packs/accounting/site.py",
     "automatisierungsbote/packs/accounting/candidates_site.py",
@@ -229,6 +228,7 @@ omit = [
     "automatisierungsbote/packs/documents/actions_site.py",
     "automatisierungsbote/packs/documents/intake_site.py",
     "automatisierungsbote/packs/receivables/site.py",
+    "automatisierungsbote/packs/receivables/owners.py",
 ]
 
 [tool.coverage.report]
