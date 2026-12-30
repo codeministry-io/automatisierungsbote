@@ -352,7 +352,12 @@ REMINDER_SWITCHED_OFF = "Dunning is switched off for the company {0}, so nothing
 REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not available ({0}), so no Dunning is made."
 REMINDER_NO_VERSANDBOTE = "Versandbote is not available ({0}), so no Dunning is made that could not be sent."
 REMINDER_ANOTHER_DAY = "The proposal was computed for {0}, and it is {1} now."
-REMINDER_LETTER_OUTDATED = "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand and no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again."
+REMINDER_HELD = {
+	"letter_outdated": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand and no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.",
+	"letter_incomplete": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text lacks a value its level prints. Open the draft, complete its words or render the letter again, save it, then evaluate the case again.",
+	"draft_edited": "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand. Open the draft, check it and submit it there, or delete it; then evaluate the case again.",
+	"draft_other_date": "Forderungsbote holds the draft Dunning of this case back ({0}): it is dated another day. Open it and submit or delete it; then evaluate the case again.",
+}
 REMINDER_DISPATCH_REFUSED = (
 	"Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made."
 )

@@ -36,8 +36,9 @@ POSSIBLE = "receivables.dunning_possible"
 DISPATCH = "receivables.dispatch_ready"
 AUTOMATIC = "receivables.sent_automatically"
 DISPATCHED = "receivables.previous_dunning_dispatched"
-LETTER_OUTDATED = "letter_outdated"
-"""Forderungsbote's refusal of a draft Dunning whose letter text a person edited and whose claim changed since."""
+HELD = frozenset({"letter_outdated", "letter_incomplete", "draft_edited", "draft_other_date"})
+"""Forderungsbote's refusals of a draft Dunning that a person has to look at: its letter text was edited by hand and
+no longer follows the claim, lacks a value its level prints, was edited by hand, or the draft is dated another day."""
 BANK_FRESH = "receivables.bank_data_fresh"
 NO_PAYMENT = "receivables.no_unassigned_payment"
 NOT_COLLECTED = "receivables.not_collected_by_company"
@@ -65,6 +66,9 @@ SENTENCES = {
 	"forderungsbote_other_interface": "Forderungsbote is installed but speaks another interface than this app, so no Dunning is made. Install versions of both that fit.",
 	"dunning_refused": "Forderungsbote would not make the Dunning ({detail}).",
 	"letter_outdated": "The draft Dunning of this case has a letter text edited by hand that no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.",
+	"letter_incomplete": "The letter text of the draft Dunning of this case lacks a value its level prints. Open the draft, complete its words or render the letter again, save it, then evaluate the case again.",
+	"draft_edited": "The letter text of the draft Dunning of this case was edited by hand. Open the draft, check it and submit it there, or delete it; then evaluate the case again.",
+	"draft_other_date": "A draft Dunning of this case is dated another day. Open it and submit or delete it; then evaluate the case again.",
 	"interest_unknown": "Forderungsbote cannot compute the interest: {detail}",
 	"dispatch_ready": "Versandbote sends the Dunning by the rules {detail}.",
 	"versandbote_missing": "Versandbote is not installed, so the Dunning cannot be sent.",
@@ -101,6 +105,8 @@ DATE_CODES = frozenset({"bank_data_fresh", "bank_data_stale"})
 DISPATCH_CODES = {
 	"rule_sends_by_itself": "the rule sends every Dunning by itself when it is submitted, which would get around the decision of the level",
 	"another_rule_sends_by_itself": "another rule for Dunning sends every Dunning by itself when it is submitted",
+	"document_unknown": "Versandbote does not find the Dunning",
+	"not_permitted": "the acting user may not send the Dunning by the rule",
 	"rule_disabled": "the rule is disabled",
 	"rule_other_doctype": "the rule sends another kind of document",
 	"rule_unknown": "Versandbote has no such rule",
@@ -216,8 +222,8 @@ def dunning_possible(facts: Mapping[str, object], preview: Mapping[str, object])
 	if preview.get("claims_app") is not True:
 		return CheckResult(POSSIBLE, False, Reason(_absent("forderungsbote", preview.get("claims_status"))))
 	refusal = preview.get("refusal")
-	if refusal == LETTER_OUTDATED:
-		return CheckResult(POSSIBLE, False, Reason(LETTER_OUTDATED))
+	if refusal in HELD:
+		return CheckResult(POSSIBLE, False, Reason(str(refusal)))
 	if isinstance(refusal, str) and refusal:
 		return CheckResult(POSSIBLE, False, Reason("dunning_refused", refusal))
 	day = computed(preview)
