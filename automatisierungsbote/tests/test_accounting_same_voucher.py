@@ -121,7 +121,7 @@ def shape(doctype: str, name: str) -> dict:
 	return {
 		"fields": {field: doc.get(field) for field in fields},
 		"rows": rows,
-		"gl": ledger(doctype, name),
+		"gl": sorted(ledger(doctype, name)),
 		"reconciled": reconciled,
 	}
 
