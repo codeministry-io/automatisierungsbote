@@ -49,17 +49,19 @@ class WithoutSisterAppsTest(IntegrationTestCase):
 					"year_end_date": "2026-12-31",
 				}
 			).insert()
-		frappe.db.set_value(
-			SETTINGS,
-			COMPANY,
-			{
-				"evaluation_enabled": 1,
-				"evaluate_from": "2026-01-01",
-				"acting_user": ACTOR,
-				"receivables_enabled": 1,
-				"receivables_from": "2026-01-01",
-			},
-		)
+		values = {
+			"evaluation_enabled": 1,
+			"evaluate_from": "2026-01-01",
+			"acting_user": ACTOR,
+			"receivables_enabled": 1,
+			"receivables_from": "2026-01-01",
+		}
+		if frappe.db.exists(SETTINGS, COMPANY):
+			frappe.db.set_value(SETTINGS, COMPANY, values)
+		else:
+			frappe.get_doc({"doctype": SETTINGS, "company": COMPANY, **values}).insert(
+				ignore_permissions=True
+			)
 		with as_user(user("manager")):
 			receivables_rules.load_starter_rules(COMPANY)
 			for rule in starter.starter_rules():

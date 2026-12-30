@@ -55,6 +55,7 @@ EMAIL_ACCOUNT = "Example Dunning Letters"
 TEMPLATE = "Example Dunning Letter by E-Mail"
 PRINT_FORMAT = "Example Dunning Letter"
 DISPATCH_RULE = "Example Dunning by E-Mail"
+"""The title of the dispatch rule; Versandbote names the rule itself."""
 CONSUMER = "Example Private Customer"
 EXCLUDED = "Example Excluded Customer"
 POSTED = "2026-02-01"
@@ -183,9 +184,9 @@ def pay(name: str, amount: float, reference: str) -> None:
 	payment.submit()
 
 
-def set_up_dispatch() -> None:
+def set_up_dispatch() -> str:
 	"""An outgoing e-mail account, an e-mail template, a print format of Dunning and the dispatch rule every level's
-	action names."""
+	action names; returns the name of the rule."""
 	if not frappe.db.exists("Email Account", EMAIL_ACCOUNT):
 		document = frappe.get_doc(
 			{
@@ -223,21 +224,25 @@ def set_up_dispatch() -> None:
 			"html": "<p>{{ doc.name }}</p>",
 		},
 	)
-	frappe.get_doc(
-		{
-			"doctype": "Dispatch Rule",
-			"title": DISPATCH_RULE,
-			"document_type": "Dunning",
-			"event": "Manual",
-			"company": COMPANY,
-			"channel": "email",
-			"recipient_source": "Contact of the Document",
-			"sender_account": EMAIL_ACCOUNT,
-			"email_template": TEMPLATE,
-			"attachment_source": "Print Format",
-			"print_format": PRINT_FORMAT,
-		}
-	).insert(ignore_permissions=True)
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Dispatch Rule",
+				"title": DISPATCH_RULE,
+				"document_type": "Dunning",
+				"event": "Manual",
+				"company": COMPANY,
+				"channel": "email",
+				"recipient_source": "Contact of the Document",
+				"sender_account": EMAIL_ACCOUNT,
+				"email_template": TEMPLATE,
+				"attachment_source": "Print Format",
+				"print_format": PRINT_FORMAT,
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
 
 
 class SchemeTestCase(IntegrationTestCase):
@@ -264,11 +269,9 @@ class SchemeTestCase(IntegrationTestCase):
 		assert frappe.get_meta(owners.ACTION_DOCTYPE).has_field(owners.RULE_FIELD), (
 			"the CI step stand_in_for_the_dispatch_rule_of_an_action gives the actions their dispatch rule"
 		)
-		set_up_dispatch()
+		cls.rule = set_up_dispatch()
 		for title in LEVELS:
-			frappe.db.set_value(
-				owners.ACTION_DOCTYPE, {"parent": level(title)}, owners.RULE_FIELD, DISPATCH_RULE
-			)
+			frappe.db.set_value(owners.ACTION_DOCTYPE, {"parent": level(title)}, owners.RULE_FIELD, cls.rule)
 		customer(CONSUMER, customer_type="Individual")
 		customer(EXCLUDED)
 		values = {
@@ -381,7 +384,7 @@ class SchemeTest(SchemeTestCase):
 		)
 		self.assertEqual(getdate(reminder.payment_deadline), getdate("2026-03-23"))
 		(sent,) = dispatches(reminder.name)
-		self.assertEqual((sent.rule, sent.channel, sent.status), (DISPATCH_RULE, "email", "Queued"))
+		self.assertEqual((sent.rule, sent.channel, sent.status), (self.rule, "email", "Queued"))
 		self.assertTrue(
 			frappe.db.exists("Email Queue", {"reference_doctype": "Dunning", "reference_name": reminder.name})
 		)
@@ -413,7 +416,7 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual(flt(first.grand_total), flt(preview["grand_total"]))
 		self.assertTrue(first.interest_periods)
 		self.assertEqual({flt(period.spread) for period in first.interest_periods}, {9})
-		self.assertEqual([item.rule for item in dispatches(first.name)], [DISPATCH_RULE])
+		self.assertEqual([item.rule for item in dispatches(first.name)], [self.rule])
 
 		proposal, second = self.confirm_next(first.name, SECOND_LETTER_DAY)
 		self.assertEqual(proposal.executed, 1)
@@ -421,7 +424,7 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual((second.dunning_type, flt(second.dunning_fee)), (level("2. Mahnung"), 40))
 		self.assertGreaterEqual(flt(second.grand_total), 119 + 40)
 		self.assertLess(flt(second.grand_total), 119 + 80)
-		self.assertEqual([item.rule for item in dispatches(second.name)], [DISPATCH_RULE])
+		self.assertEqual([item.rule for item in dispatches(second.name)], [self.rule])
 		self.assertEqual(len(dunnings(name)), 3)
 
 	def test_a_consumer_gets_the_consumer_levels_without_flat_sum(self):
@@ -605,7 +608,7 @@ class DescribedInterfaceTest(SchemeTestCase):
 		with mock.patch.object(owners, "_offered", return_value=lambda dunning_type: {"dunning_level": 1}):
 			self.assertEqual(
 				[action["dispatch_rule"] for action in owners.level_actions(level("Zahlungserinnerung"))],
-				[DISPATCH_RULE],
+				[self.rule],
 			)
 
 	def test_check_rule_is_asked_where_versandbote_offers_it(self):
