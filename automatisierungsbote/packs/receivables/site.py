@@ -439,7 +439,7 @@ def provide(document: Any) -> dict[str, object]:
 	case = case_for(due_cases(invoice.company, today), document.doctype, document.name)
 	if case is None:
 		return facts(CaseValues(party, today))
-	actions = owners.level_actions(case.dunning_type)
+	actions = owners.level_actions(owner, case.dunning_type)
 	rules = [str(action["dispatch_rule"]) for action in actions if action.get("dispatch_rule")]
 	refusals = owners.rule_refusals(rules, DUNNING) if owners.versandbote() is not None else None
 	return facts(
@@ -510,7 +510,7 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 	except frappe.ValidationError as error:
 		frappe.throw(_(messages.REMINDER_REFUSED).format(_refusal(error), " ".join(str(error).split())))
 	forget_due_cases()
-	actions = owners.with_rules(preview["dunning_type"], owner["dunning_actions"](dunning=name))
+	actions = [owners.plain(action) for action in owner["dunning_actions"](dunning=name)]
 	if not actions:
 		frappe.throw(_(messages.REMINDER_NO_ACTION).format(preview["dunning_type"]))
 	unnamed = [str(action.get("action") or "") for action in actions if not action.get(owners.RULE_FIELD)]
