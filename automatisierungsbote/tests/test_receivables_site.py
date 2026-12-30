@@ -28,7 +28,7 @@ from automatisierungsbote.guard import writing
 from automatisierungsbote.packs.receivables import owners, site, starter
 from automatisierungsbote.records.values import restore
 from automatisierungsbote.tests import helpers
-from automatisierungsbote.tests.helpers import as_user, user
+from automatisierungsbote.tests.helpers import as_user, make_user, user
 from automatisierungsbote.tests.test_accounting_site import (
 	ACTOR,
 	COMPANY,
@@ -928,6 +928,29 @@ class RulesOfVersandboteTest(SchemeTestCase):
 		self.assertIn(ON_SUBMIT, str(refused.exception))
 		self.assertEqual(dunnings(name), [])
 		self.assertFalse(frappe.db.exists("Dispatch", {"document_type": "Dunning", "rule": other}))
+
+	def test_a_run_under_a_user_who_may_not_read_the_dunning_still_names_the_rule_that_sends_by_itself(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		reminder = self.remind(name)
+		other = self.rule_on_submit()
+		restricted = make_user("automatisierungsbote-other-customer@example.com", ["Accounts User"])
+		permission = frappe.get_doc(
+			{"doctype": "User Permission", "user": restricted, "allow": "Customer", "for_value": CONSUMER}
+		).insert(ignore_permissions=True)
+		self.addCleanup(
+			frappe.delete_doc, "User Permission", permission.name, ignore_permissions=True, force=True
+		)
+		with as_user(restricted):
+			self.assertFalse(frappe.has_permission("Dunning", "read", reminder.name))
+			self.assertEqual(
+				owners.rules_sending_by_itself(self.rule, "Dunning", reminder.name),
+				[{"name": other, "title": ON_SUBMIT}],
+			)
+			self.assertIn(
+				ON_SUBMIT,
+				site._refused(self.rule, "another_rule_sends_by_itself", DISPATCH_RULE, reminder.name),
+			)
 
 	def test_a_level_whose_rule_sends_on_submit_is_not_made(self):
 		with self.on(POSTED):
