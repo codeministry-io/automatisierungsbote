@@ -17,9 +17,10 @@ Everything the core offers applies: rule versions, the modes Shadow, Proposal an
 
 - **Forderungsbote** (`encircle360-oss/forderungsbote`) on the same site, with its interface of dunning by level (`forderungsbote.api.due_reminders`, `preview_dunning`, `make_dunning`, `dunning_actions`). The levels are Dunning Types with a level number; Load German Levels on the list of Dunning Types loads the agreed German scheme: a payment reminder five days after the due date, automatic, without charges, fourteen days to pay; a first dunning letter after that period with the flat sum of 40 euros and interest for businesses, a consumer variant without flat sum; a second letter likewise, the flat sum claimed once in total; the letters by confirmation.
 - **Versandbote** (`encircle360-oss/versandbote`) on the same site, with `versandbote.api.send`, and a dispatch rule for Dunning with the event Manual for each action of a level: it says to whom, from which account, with which e-mail template and which attachment the Dunning is sent.
+- **What the pack asks of the sister apps that is not in their interfaces yet**, each used where the app offers it: Forderungsbote's cases of one invoice (`due_reminders(..., sales_invoice=...)`; until then the company's whole due list is read once per request or job and the invoice's cases taken from it), its declaration that a row is collected by the creditor (the key `collected_by_creditor` of a case; until then its `collected_by_sepa_direct_debit` counts), Versandbote's check of a rule without sending (`check_rule`) and its dispatches of a document with their status (`versandbote.api.dispatches(doctype, name)`; until then nobody can say whether the latest Dunning of a case was sent, and the next letter waits for a person).
 - **The dispatch rule of an action.** The pack sends a Dunning only by a dispatch rule, never through a bare channel, because Versandbote sends through a channel only with a subject and a text that the caller writes, which the pack does not have. The rule of an action is `dispatch_rule` of Forderungsbote's `Dunning Type Action`, as `dunning_level` (before the Dunning exists) and `dunning_actions` answer it; Load German Levels takes the rule of each level. Without a rule no decision of the pack is certain (`no_dispatch_rule`). Where Versandbote offers a check of a rule without sending (`versandbote.api.check_rule(rule, doctype, name=None)`, the refusal code `send` would give), the pack asks it when it decides; until Versandbote offers it, Versandbote checks the rule only when it sends.
 
-The pack looks both apps up at call time: an app counts as present when it is installed and its `api.describe()` names the interface number the pack speaks (1) and every function the pack calls. Versandbote does not offer `describe()` yet; until it does, it counts as present when it offers `send` with the arguments the pack passes. Neither is imported when the app is imported.
+The pack looks both apps up at call time: an app counts as present when it is installed and its `api.describe()` names the interface number the pack speaks (1) and every function the pack calls; an app that is installed but speaks another interface is named as such (`forderungsbote_other_interface`, `versandbote_other_interface`), not as missing. Versandbote does not offer `describe()` yet; until it does, it counts as present when it offers `send` with the arguments the pack passes. Neither is imported when the app is imported.
 
 ## Switching it on
 
@@ -46,29 +47,32 @@ A claim does not become due by being saved, so a document event would never eval
 - **`receivables.invoice_overdue`** (Sales Invoice): an opening invoice without a payment schedule that is due as a whole.
 - **`receivables.reminder_unresolved`** (Dunning): the latest Dunning of rows due for their next level.
 
-All three keep to Remind Invoices Due On or After. The sweep evaluates such a document for the first time when it has no decision yet, and every sweep takes a second look at its decision while it is open. A proposal waits in the review queue while its case is open: for a row, while its invoice and the row itself still have an amount outstanding as ERPNext computes it. The answer of Forderungsbote is read once per request or job and forgotten when a Dunning is made.
+All three keep to Remind Invoices Due On or After. The sweep evaluates such a document for the first time when it has no decision yet, and every sweep takes a second look at its decision while it is open. A proposal waits in the review queue while its case is open: for a row, while its invoice and the row itself still have an amount outstanding as ERPNext computes it. The filters of the triggers and the facts of a case ask Forderungsbote for the cases of the one invoice where it answers for one invoice; only the sweep's queries read the company's whole list. What it answers is kept for the request or job and forgotten when a Dunning is made or undone.
 
 ## Facts
 
 | Fact | Meaning |
 |---|---|
 | `receivables.invoice`, `receivables.case_rows` | the invoice and the rows of its payment schedule the case is about |
-| `receivables.customer`, `receivables.customer_name`, `receivables.customer_disabled` | the customer, its name and whether it is disabled |
-| `receivables.recipient` | the contact e-mail address of the invoice |
+| `receivables.customer`, `receivables.customer_name`, `receivables.customer_disabled`, `receivables.customer_type` | the customer, its name, whether it is disabled, and its type in ERPNext (company, individual, partnership) |
+| `receivables.language`, `receivables.modes_of_payment` | the language of the invoice and the modes of payment of the case rows |
+| `receivables.recipient` | the contact e-mail address of the invoice; for rules only, since the dispatch rule decides the recipients |
 | `receivables.bank_data_date`, `receivables.bank_data_age` | the date of the newest bank row of the company bank account whose newest row is the oldest, and its age in days |
 | `receivables.possible_payments`, `receivables.possible_payment_names` | the credits nobody has assigned that could be this invoice's payment (see the checks) |
-| `receivables.forderungsbote_installed`, `receivables.versandbote_installed` | whether the sister apps answer |
+| `receivables.forderungsbote_installed`, `receivables.versandbote_installed`, `receivables.forderungsbote_status`, `receivables.versandbote_status` | whether each sister app speaks the interface of this app, and its state: present, missing, or installed with another interface |
+| `receivables.evaluated_on` | the day of the evaluation, for which Forderungsbote computed the charges |
 | `receivables.due_date`, `receivables.days_overdue` | the earliest due date of the case, from Forderungsbote, and the days since it |
 | `receivables.outstanding`, `receivables.currency` | what Forderungsbote counts as outstanding on the case, in the currency of the receivable account |
 | `receivables.reminder_level`, `receivables.next_level`, `receivables.dunning_type` | the level reached, the number of the level due and its Dunning Type |
 | `receivables.customer_kind` | Business or Consumer, as Forderungsbote reads the customer |
-| `receivables.collected_by_direct_debit` | whether Forderungsbote says a row of the case is collected by SEPA direct debit |
+| `receivables.collected_by_direct_debit` | whether Forderungsbote says a row of the case is collected by the creditor, such as by SEPA direct debit |
 | `receivables.due_since`, `receivables.last_reminder`, `receivables.days_since_reminder` | the day the level became due, the latest Dunning of the case and the days since it |
-| `receivables.flat_sum`, `receivables.interest`, `receivables.total`, `receivables.payment_deadline`, `receivables.interest_periods`, `receivables.charges_note`, `receivables.interest_problem` | what Forderungsbote's `preview_dunning` computes for the Dunning |
+| `receivables.previous_dispatches` | the dispatches of the latest Dunning with their status, where Versandbote can say |
+| `receivables.flat_sum`, `receivables.interest`, `receivables.total`, `receivables.payment_deadline`, `receivables.interest_periods`, `receivables.charges_note`, `receivables.interest_problem` | what Forderungsbote's `preview_dunning` computes for the Dunning on the day of the evaluation |
 | `receivables.refusal` | the code with which Forderungsbote would not make the Dunning |
 | `receivables.level_actions`, `receivables.dispatch_refusals` | the actions of the level with the dispatch rule each names, and why Versandbote would not send by a rule, where it offers a check |
 
-Without Forderungsbote only the facts of the invoice, the customer and the bank are known; a document that decides no case due now has no facts of the claim.
+Without Forderungsbote only the facts of the invoice, the customer, the bank and the state of the sister apps are known; a document that decides no case due now has no facts of the claim. Facts of the earlier pack that have no meaning any more: the state of the invoice (Forderungsbote names only open cases and holds back written-off ones), the date of the first reminder and whether a later reminder exists (Forderungsbote decides the start of default and groups by the latest Dunning), the default Dunning Type and the Dunning Types with fee and rate (the level is Forderungsbote's), and the flat sums claimed and paid before (Forderungsbote computes the flat sum).
 
 ## The levels
 
@@ -92,39 +96,59 @@ The parameters of the action, edited in Edit Parameters:
 | Credits up to this amount are ignored | see the checks; 4.99 if empty, as the least outstanding amount of the starter rules |
 | Automatic at most so many days overdue | see the checks; empty: no limit |
 
+### What moved out of the rule
+
+The rule decides whether and in which mode; what a letter claims and how it is sent is set where it belongs, once per level or per dispatch rule instead of once per automation rule:
+
+| Was a parameter of the rule | Is now configured in |
+|---|---|
+| Dunning Type to use | the level itself: Forderungsbote finds the level due for the case, and the business and consumer variants are Dunning Types of their own |
+| Payment deadline in days | Days to Pay of the level (Forderungsbote's Dunning Type) |
+| Interest from the due date | Start of Default of the level (Forderungsbote's Dunning Type), with its rate series and spread |
+| Sender of the e-mail | Sender Account of the dispatch rule (Versandbote) |
+| Blind copy to | BCC of the dispatch rule (Versandbote) |
+| Subject and text of the e-mail | the e-mail template of the dispatch rule (Versandbote); the letter itself is the Dunning Letter Text of the level in ERPNext |
+| Attach a copy of the invoice | the attachment of the dispatch rule (Versandbote; attaching files of linked documents such as the invoice is being added there) |
+| Modes of payment the company collects itself | the declaration on the mode of payment in Forderungsbote (today "collected by SEPA direct debit"; a broader "collected by the creditor" is being added there), read as `receivables.collected_by_direct_debit` |
+
 ## What is made and sent
 
 When a decision is executed, by the engine or by a person who confirms, the pack:
 
-1. refuses when the pack is switched off for the company, when Forderungsbote or Versandbote is missing;
-2. has Forderungsbote make and submit the Dunning of the case rows at the level of the decision, dated today, with the outstanding amount and the level reached of the decision (`make_dunning` with `expected_outstanding` and `expected_level_reached`). Forderungsbote refuses a case that changed since, with its code (`outstanding_changed`, `level_changed`, `level_not_due`, `rows_differ`, `rate_unknown`, `draft_exists`, `booked_after_date` and the others its interface names). The refusal becomes the reason of the decision: the decision of the engine is recorded again as a proposal with `execution_failed` and the code, a person's confirmation fails with it, nothing is made, and nothing is tried again by itself; Evaluate Again decides the case anew;
-3. hands the Dunning to Versandbote by the dispatch rule of each action of its level (`dunning_actions` and the dispatch rule of each). A level without an action, or an action without a dispatch rule, is refused, and the Dunning is not kept. A failure of the channel is Versandbote's: it records the dispatch as Failed with its reason and offers Send Again;
-4. notes each dispatch, with its rule and status, on the decision.
+1. refuses when the pack is switched off for the company, or when Forderungsbote or Versandbote is missing or speaks another interface;
+2. treats a preview computed for another day as a changed case (below);
+3. reads the actions of the level and refuses a level without an action, or with an action that names no dispatch rule, before anything is made;
+4. has Forderungsbote make and submit the Dunning of the case rows at the level of the decision, dated today, with the outstanding amount and the level reached of the decision (`make_dunning` with `expected_outstanding` and `expected_level_reached`);
+5. asks Versandbote's check of each rule for the Dunning just made, where Versandbote offers it, and refuses with its code; the Dunning is then rolled back with the rest of the execution;
+6. hands the Dunning to Versandbote by the dispatch rule of each action of its level (`versandbote.api.send`); a failure that raises rolls the Dunning back, while a failure of the channel is Versandbote's: it records the dispatch as Failed with its reason and offers Send Again, and the next level waits for a person (check `receivables.previous_dunning_dispatched`);
+7. notes each dispatch, with its rule and status, on the decision.
 
-A second execution for the same case on the same day finds the Dunning the first made, and Versandbote finds the dispatch by the same rule; nothing is made or sent twice.
+**A case that changed since the decision** is evaluated again instead of being executed: a preview computed for another day, and the refusals of Forderungsbote that say so (`outstanding_changed`, `level_changed`, `level_not_due`, `rows_differ`, `draft_exists`, `booked_after_date`). The engine records the decision again as a proposal with the reason `case_changed` and the code, which the sweep looks at again like any open decision, so that the case is dunned once it is due again; a person's confirmation executes nothing, has the case evaluated again and says so, and the person confirms the new proposal with its new figures. Any other refusal of Forderungsbote (such as `rate_unknown` or `wrong_kind`) is recorded with `execution_failed` and its code and waits for a person.
 
-In the mode Proposal, the review queue shows what Forderungsbote computes for the Dunning on the day of the evaluation: the customer and its kind, the level reached, the outstanding amount, the flat sum, each interest period with its days, rate and amount, the interest, the total, the payment deadline, the notes on charges not carried forward and why interest cannot be computed, the recipient, and each action of the level with how it runs and its dispatch rule. The charges and the deadline depend on the day, so a waiting proposal is evaluated again on a later day and the newer one supersedes it. The letter texts are the Dunning Letter Texts of the level in ERPNext, the e-mail texts those of the dispatch rule in Versandbote.
+A second execution for the same case on the same day finds the Dunning the first made, and Versandbote finds the dispatch by the same rule; nothing is made or sent twice. A level with an automatic and a by-confirmation action becomes one proposal, and confirming it runs all its actions.
+
+In the mode Proposal, the review queue shows the customer and its kind, the level reached, the outstanding amount, what Forderungsbote computed for the day named as "Computed for" (the flat sum, each interest period with its days, rate and amount, the interest, the total, the payment deadline, the notes on charges not carried forward and why interest cannot be computed), the recipient of the invoice, and each action of the level with how it runs and its dispatch rule. What is computed for the day is no part of the substance of the decision, so an open proposal whose case stays the same gets no new generation every day; confirmed on a later day, it is evaluated again first. The letter texts are the Dunning Letter Texts of the level in ERPNext, the e-mail texts those of the dispatch rule in Versandbote.
 
 ## The checks
 
 | Check | Reason codes | Class |
 |---|---|---|
-| `receivables.dunning_possible`: Forderungsbote is installed, would make the Dunning of the case (`preview_dunning`) and can compute its interest | `dunning_possible`, `forderungsbote_missing`, `dunning_refused` (with Forderungsbote's code), `interest_unknown` | refuses also a person |
-| `receivables.dispatch_ready`: Versandbote is installed, the level has actions, each names a dispatch rule, and Versandbote's check of each rule passes where it offers one | `dispatch_ready`, `versandbote_missing`, `no_action`, `no_dispatch_rule`, `dispatch_refused` | refuses also a person |
-| `receivables.recipient_known`: the invoice names a contact e-mail address | `recipient_known`, `recipient_missing` | refuses also a person |
+| `receivables.dunning_possible`: Forderungsbote speaks the interface of this app, would make the Dunning of the case (`preview_dunning`, which refuses what `make_dunning` refuses) and can compute its interest | `dunning_possible`, `forderungsbote_missing`, `forderungsbote_other_interface`, `dunning_refused` (with Forderungsbote's code), `interest_unknown` | refuses also a person |
+| `receivables.dispatch_ready`: Versandbote speaks the interface of this app, the level has actions, each names a dispatch rule, and Versandbote's check of each rule passes where it offers one (it refuses, for example, a rule that sends by itself on submit, which would get around "By Confirmation") | `dispatch_ready`, `versandbote_missing`, `versandbote_other_interface`, `no_action`, `no_dispatch_rule`, `dispatch_refused` (with Versandbote's code) | refuses also a person |
 | `receivables.sent_automatically`: every action of the level runs automatically; one marked "By Confirmation", or one that says nothing, waits for a person | `actions_automatic`, `action_by_confirmation` | bars automation |
+| `receivables.previous_dunning_dispatched`: the case has no earlier Dunning, or Versandbote reports every dispatch of its latest Dunning sent; a dispatch that waits, is queued, failed or was not sent, a Dunning never handed to dispatch, and a Versandbote that cannot say leave the next letter to a person, who sees why in the review queue | `no_previous_dunning`, `previous_sent`, `previous_not_sent`, `previous_not_dispatched`, `dispatch_state_unknown` | bars automation |
 | `receivables.bank_data_fresh`: every company bank account with bank rows has one no older than Bank data at most so many days old; the newest row of the stalest account counts, so a fresh secondary account never hides a stale main account, and an account without any row is left out | `bank_data_fresh`, `bank_data_stale` | bars automation |
 | `receivables.no_unassigned_payment`: no unreconciled incoming bank row of the company whose party is the customer, whose amount is the outstanding amount of the case or whose text or reference names the invoice; and no payment, credit note or journal entry of the customer whose credit on the receivable account is not allocated, as the payment ledger shows it. A credit of at most Credits up to this amount are ignored does not count, nor a payment that names a Sales Order, which is an advance for that order. The reason names each credit that counts with its amount and date. | `no_unassigned_payment`, `unassigned_payment` | bars automation |
-| `receivables.not_collected_by_company`: Forderungsbote says no row of the case is collected by SEPA direct debit | `not_collected_by_company`, `collected_by_company` | bars automation |
+| `receivables.not_collected_by_company`: Forderungsbote says no row of the case is collected by the creditor, such as by SEPA direct debit | `not_collected_by_company`, `collected_by_company` | bars automation |
 | `receivables.customer_not_excluded`: the customer is not one of Customers never dunned automatically | `customer_not_excluded`, `customer_excluded` | bars automation |
 | `receivables.customer_enabled`: the customer is not disabled | `customer_enabled`, `customer_disabled` | bars automation |
 | `receivables.within_automatic_days`: the case is overdue for no longer than Automatic at most so many days overdue | `within_automatic_days`, `overdue_too_long` | bars automation |
 
-A check whose input is not known fails with `input_missing`. A check that bars automation turns a certain result into a proposal; a person may confirm it and make and send the Dunning despite it. What Forderungsbote enforces itself is not checked again: that the invoice is submitted, open and no return, that a later Dunning of the rows does not exist, that a first reminder claims no charges and that a consumer is charged no flat sum and no more than the consumer spread.
+A check whose input is not known fails with `input_missing`. A check that bars automation turns a certain result into a proposal; a person may confirm it and make and send the Dunning despite it. What Forderungsbote enforces itself is not checked again: that the invoice is submitted, open and no return, that a later Dunning of the rows does not exist, that no charges are claimed before the customer is in default (the German preset's payment reminder claims nothing), and that a consumer is charged no flat sum and no more than the consumer spread. The recipients are the dispatch rule's (the contact of the Dunning, a field or fixed addresses); Versandbote checks them when it sends.
 
 ## Automatic and approval
 
-A rule in the mode Automatic makes and sends its Dunning without a person when the case is certain, every check passed and the company's Allow Automatic Execution is on. A level whose action Forderungsbote marks "By Confirmation" is never made by a rule on its own, whatever the mode of the rule: the check `receivables.sent_automatically` turns it into a proposal that a person confirms. In the German scheme the payment reminder runs automatically and the dunning letters by confirmation.
+A rule in the mode Automatic makes and sends its Dunning without a person when the case is certain, every check passed and the company's Allow Automatic Execution is on. A level whose action Forderungsbote marks "By Confirmation" is never made by a rule on its own, whatever the mode of the rule: the check `receivables.sent_automatically` turns it into a proposal that a person confirms. In the German scheme the payment reminder runs automatically and the dunning letters by confirmation. A level with one automatic and one by-confirmation action becomes one proposal, and confirming it runs all its actions.
 
 As for every rule, Automatic is reached from Shadow only through the hit-rate gate: the comparers of the pack count a shadow decision as agreed when a person made a Dunning of that level or a higher one for the case rows (the level of a Dunning is the level of its Dunning Type in Forderungsbote), and as disagreed when the case was settled before a person did.
 
@@ -134,7 +158,7 @@ A shadow decision is certain only where the Dunning would really be made and sen
 
 ## Without the sister apps
 
-Without Forderungsbote nothing is known of a claim: the sweep finds no case, a document evaluated anyway (Evaluate Again, a Dunning a person submits) has only the facts of the invoice, the customer and the bank, the rules that test a fact of the claim are not evaluated and the decision names the facts not known, and `execute` refuses: nothing is made. Without Versandbote the decision is not certain (`versandbote_missing`), and `execute` refuses before a Dunning is made, so that no Dunning is made that could not be sent. The core and the other packs work without either app; a CI job runs them on a site without the sister apps, and a site test there proves this path.
+Without Forderungsbote nothing is known of a claim: the sweep finds no case, a document evaluated anyway (Evaluate Again, a Dunning a person submits) has only the facts of the invoice, the customer and the bank, the rules that test a fact of the claim are not evaluated and the decision names the facts not known, and `execute` refuses: nothing is made. A Forderungsbote that is installed but speaks another interface is treated the same and named as such. Without Versandbote the decision is not certain (`versandbote_missing`), and `execute` refuses before a Dunning is made, so that no Dunning is made that could not be sent. The core and the other packs work without either app; a CI job runs them on a site without the sister apps, and a site test there proves this path.
 
 ## Undo
 
