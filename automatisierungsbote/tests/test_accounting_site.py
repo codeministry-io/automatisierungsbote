@@ -2567,3 +2567,58 @@ class WithoutBankboteTest(AccountingSiteTestCase):
 		with acting_as(ACTOR), self.assertRaises(site.Refused):
 			self.registry.action("bank.fee").execute(preview)
 		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
+
+
+class CopyToBankboteTest(AccountingSiteTestCase):
+	"""The one-time copy of the old bank-side values into Bankbote's settings, field by field through their own
+	validation."""
+
+	def test_a_value_bankbote_refuses_keeps_none_of_the_others_from_being_copied(self):
+		patch = frappe.get_module("automatisierungsbote.patches.copy_bank_settings_to_bankbote")
+		save_bank_settings(transit_account=None, transfer_window_days=5)
+		try:
+			copied, refused = patch.copy_company(
+				{
+					"name": COMPANY,
+					"transit_account": account("Giro"),
+					"transfer_window_days": 9,
+					"fee_expense_account": account("Bank fees"),
+					"sales_invoice_pattern": None,
+					"purchase_invoice_pattern": "(RE)-\\d+",
+				}
+			)
+			self.assertEqual(copied, ["transfer_window_days"])
+			self.assertEqual(
+				[item.split(" ", 1)[0] for item in refused], ["transit_account", "purchase_invoice_pattern"]
+			)
+			self.assertEqual(
+				frappe.db.get_value("Reconciliation Settings", COMPANY, "transfer_window_days"), 9
+			)
+			self.assertFalse(frappe.db.get_value("Reconciliation Settings", COMPANY, "transit_account"))
+		finally:
+			save_bank_settings()
+
+
+class NoBankboteSiteTest(IntegrationTestCase):
+	"""On a site without Bankbote, as the leg of the CI without it has: the pack says that it needs Bankbote and posts
+	nothing. Skipped where Bankbote is installed."""
+
+	@classmethod
+	def setUpClass(cls):
+		if "bankbote" in frappe.get_installed_apps():
+			raise unittest.SkipTest("runs only on a site without Bankbote")
+		super().setUpClass()
+		set_up_the_company()
+		frappe.get_doc(settings_values()).insert()
+		cls.registry = build(PACKS)
+
+	def test_without_bankbote_the_pack_says_so_and_posts_nothing(self):
+		name = transaction(GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee")
+		document = frappe.get_doc("Bank Transaction", name)
+		facts = self.registry.fact_provider("bank.transaction").provide(document)
+		preview = self.registry.action("bank.fee").build(facts, {"rule": RULE, **FEE})
+		self.assertEqual((preview["status"], preview["voucher"]), ("not certain", None))
+		self.assertEqual(preview["reasons"][-1]["code"], "bankbote_missing")
+		self.assertIsNone(site.bankbote(site.BOOK_VOUCHER))
+		self.assertFalse(site.load_settings(COMPANY).bank_settings_found)
+		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))

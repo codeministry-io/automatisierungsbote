@@ -40,7 +40,7 @@ class SpecTest(TestCase):
 			],
 		}
 		self.assertEqual(
-			spec_of(voucher),
+			spec_of(voucher, "bank.liability_payment"),
 			{
 				"doctype": "Journal Entry",
 				"bank_transaction": ROW,
@@ -76,7 +76,8 @@ class SpecTest(TestCase):
 			],
 		}
 		self.assertEqual(
-			[line.get("settles", False) for line in spec_of(voucher)["lines"]], [True, False, False]
+			[line.get("settles", False) for line in spec_of(voucher, "bank.tax_payment")["lines"]],
+			[True, False, False],
 		)
 
 	def test_the_payment_of_one_invoice_leaves_an_overpayment_with_the_party(self):

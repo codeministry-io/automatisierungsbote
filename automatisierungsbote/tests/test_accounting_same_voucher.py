@@ -126,7 +126,9 @@ def shape(doctype: str, name: str) -> dict:
 	}
 
 
-class SameVoucherTest(AccountingSiteTestCase):
+class SameVoucherCase(AccountingSiteTestCase):
+	"""What the comparisons share; it holds no tests of its own."""
+
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
@@ -315,6 +317,8 @@ class SameVoucherTest(AccountingSiteTestCase):
 		for other in others:
 			self.assertEqual(rule, other)
 
+
+class SameVoucherTest(SameVoucherCase):
 	# Bank Entries
 
 	def test_a_bank_fee(self):
@@ -481,3 +485,89 @@ class SameVoucherTest(AccountingSiteTestCase):
 		parameters = {"allow_on_account": True}
 		main = self.by_party_payment(name, "bank.party_payment", **parameters)
 		self.assert_same(self.rule("bank.party_payment", name, **parameters), main)
+
+
+class TaxPaymentSameVoucherTest(SameVoucherCase):
+	"""The payment to and the refund from the tax office, the one voucher whose lines declare settlements: the same
+	voucher as the pack's own builder made, also where one VAT account is the account of the tax templates."""
+
+	ACTION = "bank.tax_payment"
+	TEXT = "StNr 000/000/00000 Lohnsteuer 12/2026 300,00 Umsatzsteuer 12/2026 700,00 Säumniszuschläge 7,00"
+
+	def accounts(self, **changes) -> dict:
+		return {
+			"wage_tax_account": make_account("Wage tax direct", "Current Liabilities", "Liability"),
+			"vat_prepayment_account": account("Value added tax"),
+			"vat_prior_year_account": account("Value added tax"),
+			"vat_earlier_years_account": make_account("VAT earlier years", "Duties and Taxes", "Liability"),
+			"trade_tax_account": account("Trade tax"),
+			"late_payment_charge_account": make_account(
+				"Late payment charges", "Indirect Expenses", "Expense"
+			),
+			**changes,
+		}
+
+	def one_vat_account_of_the_templates(self) -> None:
+		frappe.get_doc(
+			{
+				"doctype": "Sales Taxes and Charges Template",
+				"title": "Example VAT 19",
+				"company": COMPANY,
+				"taxes": [
+					{
+						"charge_type": "On Net Total",
+						"account_head": account("Value added tax"),
+						"description": "VAT 19 %",
+						"rate": 19,
+					}
+				],
+			}
+		).insert()
+
+	def payment(self) -> str:
+		return transaction(GIRO, DAY, withdrawal=1007, bank_party_iban=TAX_OFFICE_IBAN, description=self.TEXT)
+
+	def refund(self) -> str:
+		return transaction(
+			GIRO,
+			DAY,
+			deposit=75,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Erstattung Umsatzsteuer 2026 75,00",
+		)
+
+	def compare(self, name: str, **parameters) -> None:
+		main = self.by_bank_entry(name, self.ACTION, **parameters)
+		self.assert_same(self.rule(self.ACTION, name, **parameters), main)
+
+	def test_a_vat_prepayment_with_a_late_payment_charge_and_wage_tax(self):
+		self.compare(self.payment(), **self.accounts())
+
+	def test_a_refund_from_the_tax_office(self):
+		self.compare(self.refund(), **self.accounts())
+
+	def test_the_same_where_one_vat_account_is_the_account_of_the_tax_templates(self):
+		self.one_vat_account_of_the_templates()
+		self.compare(self.payment(), **self.accounts())
+		self.compare(self.refund(), **self.accounts())
+
+	def test_wage_tax_posted_with_the_tax_office_as_its_party(self):
+		tax_office = "Example Tax Office"
+		party_with_iban("Supplier", tax_office, iban(31))
+		payroll = make_account("Wage tax of the payroll", "Current Liabilities", "Liability")
+		liabilities = {
+			"accounts": [{"role": "wage_tax", "account": payroll}],
+			"payees": [{"roles": ["wage_tax"], "ibans": [TAX_OFFICE_IBAN], "party": tax_office}],
+		}
+		save_settings(start_date=date(2027, 1, 1), liabilities=json.dumps(liabilities))
+		site_tests.LiabilityPaymentTest.post_liability(
+			self, payroll, 320, "Supplier", tax_office, date(2026, 12, 31)
+		)
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=1000,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Lohnsteuer 12/2026 320,00 Umsatzsteuer 12/2026 680,00",
+		)
+		self.compare(name, **self.accounts(wage_tax_account=payroll))
