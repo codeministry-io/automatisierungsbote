@@ -198,7 +198,7 @@ class ClassifyTest(TestCase):
 			intake.classify("re.xml", b"<other/>"), (intake.UNREADABLE_DATA, einvoice.NOT_AN_EINVOICE)
 		)
 		self.assertEqual(
-			intake.classify("re.xml", b"not xml at all"), (intake.UNREADABLE_DATA, einvoice.NOT_AN_EINVOICE)
+			intake.classify("re.xml", b"not xml at all"), (intake.UNREADABLE_DATA, einvoice.NOT_XML)
 		)
 
 	def test_an_xml_without_content_is_unreadable_data(self):
