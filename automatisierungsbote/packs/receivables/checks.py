@@ -33,6 +33,8 @@ POSSIBLE = "receivables.dunning_possible"
 DISPATCH = "receivables.dispatch_ready"
 AUTOMATIC = "receivables.sent_automatically"
 DISPATCHED = "receivables.previous_dunning_dispatched"
+LETTER_OUTDATED = "letter_outdated"
+"""Forderungsbote's refusal of a draft Dunning whose letter text a person edited and whose claim changed since."""
 BANK_FRESH = "receivables.bank_data_fresh"
 NO_PAYMENT = "receivables.no_unassigned_payment"
 NOT_COLLECTED = "receivables.not_collected_by_company"
@@ -59,6 +61,7 @@ SENTENCES = {
 	"forderungsbote_missing": "Forderungsbote is not installed, so nothing is known of the claim and no Dunning is made.",
 	"forderungsbote_other_interface": "Forderungsbote is installed but speaks another interface than this app, so no Dunning is made. Install versions of both that fit.",
 	"dunning_refused": "Forderungsbote would not make the Dunning ({detail}).",
+	"letter_outdated": "The draft Dunning of this case has a letter text edited by hand that no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.",
 	"interest_unknown": "Forderungsbote cannot compute the interest: {detail}",
 	"dispatch_ready": "Versandbote sends the Dunning by the rules {detail}.",
 	"versandbote_missing": "Versandbote is not installed, so the Dunning cannot be sent.",
@@ -136,6 +139,8 @@ def dunning_possible(facts: Mapping[str, object], preview: Mapping[str, object])
 	if preview.get("claims_app") is not True:
 		return CheckResult(POSSIBLE, False, Reason(_absent("forderungsbote", preview.get("claims_status"))))
 	refusal = preview.get("refusal")
+	if refusal == LETTER_OUTDATED:
+		return CheckResult(POSSIBLE, False, Reason(LETTER_OUTDATED))
 	if isinstance(refusal, str) and refusal:
 		return CheckResult(POSSIBLE, False, Reason("dunning_refused", refusal))
 	day = computed(preview)

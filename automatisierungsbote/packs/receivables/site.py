@@ -515,6 +515,9 @@ STALE = frozenset(
 	}
 )
 """The refusals of Forderungsbote that say the case changed since the decision, which is then evaluated again."""
+LETTER_OUTDATED = "letter_outdated"
+"""Forderungsbote's refusal to submit a draft whose letter text a person edited and whose claim changed since: it
+waits for a person, who checks the letter."""
 CONCURRENT = "concurrent_change"
 """Forderungsbote's refusal where the database ended the whole transaction for a Dunning made at the same moment;
 raised as the deadlock it is, so that the engine evaluates the case again in a new transaction."""
@@ -587,6 +590,8 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 		if code in STALE:
 			forget_due_cases()
 			raise CaseChanged(code, text) from None
+		if code == LETTER_OUTDATED:
+			frappe.throw(_(messages.REMINDER_LETTER_OUTDATED).format(code))
 		frappe.throw(_(messages.REMINDER_REFUSED).format(code, text))
 	forget_due_cases()
 	actions = [owners.plain(action) for action in owner["dunning_actions"](dunning=name)]

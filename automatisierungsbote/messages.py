@@ -352,6 +352,7 @@ REMINDER_SWITCHED_OFF = "Dunning is switched off for the company {0}, so nothing
 REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not available ({0}), so no Dunning is made."
 REMINDER_NO_VERSANDBOTE = "Versandbote is not available ({0}), so no Dunning is made that could not be sent."
 REMINDER_ANOTHER_DAY = "The proposal was computed for {0}, and it is {1} now."
+REMINDER_LETTER_OUTDATED = "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand and no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again."
 REMINDER_DISPATCH_REFUSED = (
 	"Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made."
 )
