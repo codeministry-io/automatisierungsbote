@@ -129,16 +129,16 @@ jobs:
       - name: Make a site with ERPNext, Bankbote, Forderungsbote and Versandbote
         # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher; the
         # receivables pack has Forderungsbote make the Dunnings and Versandbote send them. Each sister app is pinned
-        # to a commit of its main branch, so that a later change there cannot break this job unseen.
+        # to the commit of its release tag, so that a later change there cannot break this job unseen.
         working-directory: /home/runner/frappe-bench
         env:
           CI: 'Yes'
-          BANKBOTE_BRANCH: main
-          BANKBOTE_COMMIT: fc8954bd112b8aaa5ba609125ba2d14e4522ff44
-          FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: a73a891e393364a5fac61577e7861be5cbf2c56d
-          VERSANDBOTE_BRANCH: main
-          VERSANDBOTE_COMMIT: 3605a84d4adc13786fc00f7a5fb8b584832624eb
+          BANKBOTE_BRANCH: v0.18.0
+          BANKBOTE_COMMIT: cf4dce3aec1bea7814e8f9b75af3598d9426cc15
+          FORDERUNGSBOTE_BRANCH: v0.1.0
+          FORDERUNGSBOTE_COMMIT: 1279dc047b96fcb7b6195b68c2cba465caaf4b51
+          VERSANDBOTE_BRANCH: v0.1.0
+          VERSANDBOTE_COMMIT: 37e50c8cef3e2f11594d7af9b2e84e7a64379751
         run: |
           bench get-app erpnext --branch version-16
           bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
