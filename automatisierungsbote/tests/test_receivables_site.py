@@ -200,8 +200,16 @@ def pay(name: str, amount: float, reference: str) -> None:
 def rendered_print(doctype: str, name: str, **arguments) -> dict:
 	"""What frappe.attach_print returns, in place of a PDF renderer, which the bench of the tests has no print styles
 	for: a small PDF per document under the name Frappe gives it."""
-	text = f"{doctype} {name} {arguments.get('print_format')}".encode()
-	return {"fname": pdf_name(name), "fcontent": b"%PDF-1.4\n%" + text + b"\n%%EOF\n"}
+	from io import BytesIO
+
+	from pypdf import PdfWriter
+
+	writer = PdfWriter()
+	writer.add_blank_page(width=595, height=842)
+	writer.add_metadata({"/Title": f"{doctype} {name} {arguments.get('print_format')}"})
+	output = BytesIO()
+	writer.write(output)
+	return {"fname": pdf_name(name), "fcontent": output.getvalue()}
 
 
 def pdf_name(name: str) -> str:
