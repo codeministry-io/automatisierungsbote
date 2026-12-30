@@ -12,6 +12,18 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A trigger may name, as a query like that of the sweep, the documents that become due for an evaluation as time passes (`Trigger.due`), such as an overdue invoice; the sweep takes a second look at those whose latest decision is open, whatever their age, through the same path as for any open decision, waits a day after a failed evaluation, and chooses the open decisions before its limit, so that handled ones take no place ([Engine](docs/en/engine.md#documents-that-become-due)).
 - A rule whose texts with placeholders name a placeholder its action does not offer, or have a brace that is not part of one, is refused when it is saved, as the form of its parameters already refuses it.
 
+### Changed
+
+- The documents pack reads e-invoices with einvoice-parser, the e-invoice library of the app family, which the app now declares as a dependency (at one commit until the library has a release; the update of the bench or `bench setup requirements` installs it with git from GitHub). The structure of a document and its words stay as they are, payment means code 3 included, which the pack still reads as a direct debit; what reads differently ([Architecture](docs/en/architecture.md#reading-documents)):
+  - A PDF that only restricts printing or copying is read; before, it was refused as encrypted. A PDF that needs a password stays refused.
+  - Bytes that are neither XML nor a PDF, XML nested deeper than 256 elements and XML in a declared encoding the parser cannot read are `not_xml`; before, they were `not_an_einvoice`, and such an encoding raised an error. A value that is no bytes is `too_large` instead of an error. XML in UTF-16 is read, and a DOCTYPE in it refused.
+  - The root is recognised by its full namespace: an `Invoice` or `CrossIndustryInvoice` in another namespace is `not_an_einvoice`, where before it was read.
+  - The early payment discount comes from the first discount term, which in a Cross Industry Invoice may be a structured one (`ApplicableTradePaymentDiscountTerms`); `discount_amount` and `discount_date` are filled where the e-invoice gives them. A `#SKONTO#` line without its closing `#` still reads, and the lines are split in time linear in the text.
+  - Texts have their whitespace collapsed, and the terms keep their lines without empty ones. `customer_number` and the payee's `identifier` leave out a SEPA creditor identifier, the UBL `bank_name` is read, the UBL creditor identifier is the first SEPA one of the payee or the seller, and the VAT total of a foreign-currency invoice is the one in the document currency.
+  - Of several e-invoices in one PDF, the first that reads without findings, or with findings about details only (dates, countries, a reduced profile, many lines), is taken. An embedded file is decoded only with Flate, RunLength, ASCIIHex, ASCII85 or an identity Crypt filter, or with LZW when the file declares its size; any other filter, and LZW without a declared size, is `unreadable_pdf`. Before, the PDF library also decoded LZW without a declared size and the image filters (DCT, JPX, CCITTFax, JBIG2); no decoder now runs that could start a program or write a file.
+  - A failure of the reader that it does not foresee shows as the reason `internal_error`.
+- The invented bank accounts of the tests of the documents pack carry the bank code 12345678, as every other test account does.
+
 ## [0.11.4] - 2026-12-28
 
 ### Fixed
