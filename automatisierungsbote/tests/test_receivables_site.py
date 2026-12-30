@@ -804,6 +804,46 @@ class DescribedInterfaceTest(SchemeTestCase):
 		)
 		self.assertEqual(owners.level_actions({"dunning_level": lambda dunning_type: None}, "x"), [])
 
+	def test_an_unknown_rule_that_versandbote_raises_for_counts_as_rule_unknown(self):
+		def raising(rule, doctype, name=None):
+			raise frappe.DoesNotExistError(f"Dispatch Rule {rule} not found")
+
+		with mock.patch.object(owners, "_offered", return_value={owners.RULE_CHECK: raising}):
+			self.assertEqual(owners.rule_refusals(["gone"], "Dunning"), {"gone": "rule_unknown"})
+
+	def test_the_print_format_of_an_action_is_passed_where_versandbote_takes_it_with_a_rule(self):
+		from types import SimpleNamespace
+
+		with self.on(POSTED):
+			name = invoice(119)
+		described = {
+			"interface": 1,
+			"functions": ["send", "check_rule", "dispatches", "rule_title", "describe"],
+		}
+		real = owners._described
+
+		def as_described(app):
+			return described if app == owners.VERSANDBOTE else real(app)
+
+		with self.on(REMINDER_DAY):
+			self.use("Proposal")
+			self.sweep()
+			preview = restore(json.loads(latest("Payment Schedule", row_of(name)).preview))
+			action = owners.level_actions(owners.forderungsbote(), preview["dunning_type"])[0]
+			with (
+				mock.patch.object(owners, "_described", side_effect=as_described),
+				mock.patch.object(owners, "rule_refusals", return_value={}),
+				mock.patch.object(owners, "rule_title", return_value=None),
+				mock.patch(
+					"versandbote.api.send",
+					autospec=True,
+					side_effect=lambda *args, **kwargs: SimpleNamespace(name="DSP-EXAMPLE", status="Queued"),
+				) as sent,
+			):
+				site.execute(preview)
+		self.assertEqual(sent.call_args.kwargs.get("print_format"), action["print_format"])
+		self.assertTrue(action["print_format"])
+
 	def test_check_rule_is_asked_where_versandbote_offers_it(self):
 		offered = {owners.RULE_CHECK: lambda rule, doctype, name=None: "rule_disabled"}
 		with mock.patch.object(owners, "_offered", return_value=offered):

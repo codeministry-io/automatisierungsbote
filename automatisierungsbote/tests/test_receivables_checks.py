@@ -222,6 +222,56 @@ class ChecksTest(TestCase):
 		)
 		self.assertEqual(checks.explain("unassigned_payment", "not a list").values, {"detail": "not a list"})
 
+	def test_every_refusal_of_versandbote_and_every_status_of_a_dispatch_is_worded(self):
+		codes = (
+			"rule_sends_by_itself",
+			"rule_disabled",
+			"rule_other_doctype",
+			"template_not_html",
+			"template_other_doctype",
+			"document_cancelled",
+			"document_draft",
+			"rule_does_not_apply",
+			"no_recipient",
+			"recipient_invalid",
+			"stored_file_missing",
+			"linked_document_cancelled",
+			"rule_unknown",
+			"condition_error",
+			"channel_unknown",
+			"another_rule_sends_by_itself",
+		)
+		self.assertEqual(sorted(checks.DISPATCH_CODES), sorted(codes))
+		self.assertEqual(
+			checks.explain(
+				"dispatch_refused", "Mahnung per E-Mail: rule_disabled, Post: something_new"
+			).values,
+			{
+				"detail": [
+					Sentence(
+						"{rule}: {why}",
+						{
+							"rule": "Mahnung per E-Mail",
+							"why": Sentence(checks.DISPATCH_CODES["rule_disabled"]),
+						},
+					),
+					Sentence("{rule}: {why}", {"rule": "Post", "why": "something_new"}),
+				]
+			},
+		)
+		self.assertEqual(
+			checks.explain("previous_not_sent", "DSP-00002: Failed, DSP-00003: Not Sent").values,
+			{
+				"detail": [
+					Sentence("{dispatch}: {status}", {"dispatch": "DSP-00002", "status": Term("Failed")}),
+					Sentence("{dispatch}: {status}", {"dispatch": "DSP-00003", "status": Term("Not Sent")}),
+				]
+			},
+		)
+		self.assertEqual(checks.explain("previous_not_sent", "odd").values, {"detail": "odd"})
+		for text in (*checks.DISPATCH_CODES.values(), *checks.STATUSES):
+			self.assertIn(text, checks.TEXTS)
+
 	def test_every_reason_reads_as_a_sentence(self):
 		for code, text in checks.SENTENCES.items():
 			with self.subTest(code=code):
