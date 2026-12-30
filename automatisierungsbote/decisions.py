@@ -856,10 +856,11 @@ def confirm(decision: str, remedies: str | None = None) -> None:
 
 def _evaluate_again(doc, changed: CaseChanged) -> None:
 	"""A confirmation whose case changed since the proposal: nothing is executed, the case is evaluated again in a new
-	generation, and the person is told so, to confirm the new proposal with its new figures."""
+	generation as the acting user of the company, as the sweep schedules it, and the person is told so, to confirm the
+	new proposal with its new figures."""
 	from automatisierungsbote import engine
 
-	engine.reevaluate(doc.subject_type, doc.subject)
+	engine._schedule_again(site_registry.registry(), doc)
 	frappe.msgprint(_(messages.CASE_CHANGED).format(changed.code, str(changed)), indicator="orange")
 
 

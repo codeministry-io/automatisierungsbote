@@ -515,6 +515,9 @@ STALE = frozenset(
 	}
 )
 """The refusals of Forderungsbote that say the case changed since the decision, which is then evaluated again."""
+CONCURRENT = "concurrent_change"
+"""Forderungsbote's refusal where the database ended the whole transaction for a Dunning made at the same moment;
+raised as the deadlock it is, so that the engine evaluates the case again in a new transaction."""
 
 
 def _sendable(actions: list[dict], dunning_type: str) -> None:
@@ -538,7 +541,8 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 	Before anything is made it refuses when the pack is switched off for the company, without Forderungsbote or
 	Versandbote speaking their interfaces, and when the level has no action or an action names no dispatch rule. A
 	preview computed for another day, and a refusal of Forderungsbote that says the case changed (`STALE`), raise
-	`CaseChanged`, so that the case is evaluated again; any other refusal raises with its code. Once the Dunning is
+	`CaseChanged`, so that the case is evaluated again; `concurrent_change`, after which the database has ended the
+	transaction, raises as a deadlock; any other refusal raises with its code. Once the Dunning is
 	made, Versandbote's check of each rule for it, where Versandbote offers one, refuses with its code, and the
 	Dunning is rolled back with the rest of the execution. A second execution for the same case and day finds the
 	Dunning and the dispatches of the first."""
@@ -577,6 +581,8 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 		)
 	except frappe.ValidationError as error:
 		code, text = _refusal(error), " ".join(str(error).split())
+		if code == CONCURRENT:
+			raise frappe.QueryDeadlockError(text) from None
 		if code in STALE:
 			raise CaseChanged(code, text) from None
 		frappe.throw(_(messages.REMINDER_REFUSED).format(code, text))
