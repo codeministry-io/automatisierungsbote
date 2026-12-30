@@ -574,7 +574,9 @@ class TaxPaymentSameVoucherTest(SameVoucherCase):
 		)
 		self.compare(name, **self.accounts(wage_tax_account=payroll))
 
-	def test_a_payment_with_a_trade_tax_line_on_an_expense_account_of_type_tax(self):
+	def test_a_payment_with_a_trade_tax_line_on_an_expense_account_of_type_tax_is_refused_as_before(self):
+		"""The pack's own check of tax lines refuses an expense account of type Tax as the account of the trade tax, as
+		it did before it booked through Bankbote: no voucher is made on either path."""
 		name = transaction(
 			GIRO,
 			DAY,
@@ -582,13 +584,28 @@ class TaxPaymentSameVoucherTest(SameVoucherCase):
 			bank_party_iban=TAX_OFFICE_IBAN,
 			description="Umsatzsteuer 12/2026 700,00 Gewerbesteuer IV.Vj.26 300,00",
 		)
-		self.compare(name, **self.accounts())
+		preview = self.preview(self.ACTION, name, **self.accounts())
+		self.assertEqual(self.failed(self.ACTION, preview).get("bank.no_tax_line"), "tax_line")
+		with acting_as(ACTOR), self.assertRaises(site_tests.site.Refused):
+			self.registry.action(self.ACTION).execute(preview)
+		self.assertEqual(site_tests.transaction_state(name), ("Unreconciled", Decimal(1000)))
+
+	def test_a_payment_with_a_trade_tax_line_on_a_liability_account(self):
+		trade_tax = make_account("Trade tax payable", "Duties and Taxes", "Liability", "Tax")
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=1000,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Umsatzsteuer 12/2026 700,00 Gewerbesteuer IV.Vj.26 300,00",
+		)
+		self.compare(name, **self.accounts(trade_tax_account=trade_tax))
 
 	def test_a_refund_together_with_a_charge(self):
 		name = transaction(
 			GIRO,
 			DAY,
-			deposit=95,
+			deposit=105,
 			bank_party_iban=TAX_OFFICE_IBAN,
 			description="Erstattung Umsatzsteuer 2026 100,00 Säumniszuschläge Dez.26 5,00",
 		)
