@@ -127,14 +127,18 @@ jobs:
           mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
       - name: Make a site with ERPNext and Bankbote
-        # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher.
+        # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher. Bankbote is
+        # pinned to a commit of its main branch, so that a later change there cannot break this job unseen.
         working-directory: /home/runner/frappe-bench
         env:
           CI: 'Yes'
-          BANKBOTE_BRANCH: interface-for-sister-apps
+          BANKBOTE_BRANCH: main
+          BANKBOTE_COMMIT: fc8954bd112b8aaa5ba609125ba2d14e4522ff44
         run: |
           bench get-app erpnext --branch version-16
           bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
+          git -C apps/bankbote fetch --quiet --depth 1 https://github.com/encircle360-oss/bankbote "$BANKBOTE_COMMIT"
+          git -C apps/bankbote checkout --quiet "$BANKBOTE_COMMIT"
           bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
           bench setup requirements --dev
           bench new-site --db-root-password root --admin-password admin test_site
