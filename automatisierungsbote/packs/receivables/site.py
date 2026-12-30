@@ -599,7 +599,13 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 	for action in actions:
 		rule = str(action[owners.RULE_FIELD])
 		record = dispatch["send"](doctype=DUNNING, name=name, rule=rule)
-		sent.append({"dispatch": record.name, "rule": rule, "status": record.status})
+		sent.append(
+			{
+				"dispatch": record.name,
+				"rule": action.get("dispatch_rule_title") or rule,
+				"status": record.status,
+			}
+		)
 	_note(preview.get("subject"), sent)
 	return {"doctype": DUNNING, "name": name, "dispatches": [item["dispatch"] for item in sent]}
 

@@ -96,7 +96,7 @@ No pack declares the action {0}.,Kein Paket kennt die Aktion {0}.
 No pack declares the check {0}.,Kein Paket kennt die Prüfung {0}.
 No pack declares the trigger {0}.,Kein Paket kennt den Auslöser {0}.
 None,Keine
-Off,aus
+Off,Aus
 One of the latest shadow decisions disagrees with what the person did.,"Eine der jüngsten Schattenentscheidungen weicht davon ab, was die Person getan hat."
 "One row of the conditions of a rule: a fact, how it is compared and with what.","Eine Zeile der Bedingungen einer Regel: ein Fakt, wie er verglichen wird und womit."
 "One version of a rule: what starts it, the conditions it tests, what it does and how far it may go. Released by submitting; a change of a released rule is a new version.","Eine Version einer Regel: was sie auslöst, welche Bedingungen sie prüft, was sie tut und wie weit sie gehen darf. Freigegeben durch Buchen; eine Änderung einer freigegebenen Regel ist eine neue Version."
@@ -1931,3 +1931,11 @@ Type of the customer,Kundentyp
 "Versandbote is installed but speaks another interface than this app, so the Dunning cannot be sent. Install versions of both that fit.","Versandbote ist installiert, spricht aber eine andere Schnittstelle als diese App, daher kann die Mahnung nicht verschickt werden. Installieren Sie zueinander passende Versionen beider Apps."
 "Versandbote is not available ({0}), so no Dunning is made that could not be sent.","Versandbote ist nicht verfügbar ({0}), daher wird keine Mahnung erstellt, die nicht verschickt werden könnte."
 "Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made.","Versandbote lehnt ab, die Mahnung nach den Regeln ihrer Stufe zu verschicken ({0}), daher wird sie nicht erstellt."
+Sweep Now,Sofort durchgehen
+"The sweep of the company ran: {0} documents scheduled for their first evaluation, {1} open decisions looked at again and {2} of them recorded anew, {3} documents scheduled again after a change of mode, {4} decisions compared or settled by their draft, {5} cases tried again with the model provider.","Der Durchlauf des Unternehmens ist gelaufen: {0} Dokumente zur ersten Bewertung eingeplant, {1} offene Entscheidungen erneut angesehen und {2} davon neu festgehalten, {3} Dokumente nach einer Änderung des Modus erneut eingeplant, {4} Entscheidungen verglichen oder über ihren Entwurf erledigt, {5} Fälle beim Modellanbieter erneut versucht."
+Business,Geschäftskunde
+By Confirmation,Nach Bestätigung
+Consumer,Verbraucher
+Hand Over to Collection,An Inkasso übergeben
+Send by E-Mail,Per E-Mail senden
+Send by Post,Per Post senden

@@ -380,7 +380,7 @@ PERIOD_KEYS = (
 	"amount",
 	"carried_from",
 )
-ACTION_KEYS = ("action", "channel", "print_format", "execution", "dispatch_rule")
+ACTION_KEYS = ("action", "channel", "print_format", "execution", "dispatch_rule", "dispatch_rule_title")
 
 
 def periods_text(periods: Sequence[Mapping[str, object]]) -> str:

@@ -408,6 +408,20 @@ frappe.ui.form.on("Automation Company Settings", {
 					freeze: true,
 				}).then(({ message }) => frappe.msgprint(message.message));
 			});
+			frm.add_custom_button(__("Sweep Now"), () => {
+				frappe.call({
+					method: "automatisierungsbote.engine.run_sweep",
+					args: { company: frm.doc.company },
+					freeze: true,
+				}).then(({ message }) =>
+					frappe.msgprint(
+						__(
+							"The sweep of the company ran: {0} documents scheduled for their first evaluation, {1} open decisions looked at again and {2} of them recorded anew, {3} documents scheduled again after a change of mode, {4} decisions compared or settled by their draft, {5} cases tried again with the model provider.",
+							[message.enqueued, message.rechecked, message.changed, message.evaluated_again, message.compared, message.retried]
+						)
+					)
+				);
+			});
 			frm.add_custom_button(__("Try the Model Provider Again"), () => {
 				frappe.call({
 					method: "automatisierungsbote.engine.retry_model_provider",

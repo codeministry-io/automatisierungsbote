@@ -17,7 +17,8 @@ Forderungsbote's `dunning_level` and `dunning_actions` answer; without a rule no
   company's whole list is read once per request or job and the invoice's cases taken from it.
 - Versandbote's check of a rule without sending (`RULE_CHECK`): without it Versandbote checks the rule when it sends.
 - Versandbote's dispatches of a document with their status (`DISPATCHES`): without it nobody can say whether the
-  latest Dunning of a case was sent."""
+  latest Dunning of a case was sent.
+- Versandbote's readable title of a rule (`RULE_TITLE`): without it a rule is shown by its name."""
 
 import inspect
 from collections.abc import Mapping, Sequence
@@ -51,6 +52,9 @@ created."""
 DISPATCHES = "dispatches"
 """`versandbote.api.dispatches(doctype, name) -> list[dict]`: the dispatches of a document, each with `name`, `rule`
 and `status`; asked of Versandbote."""
+RULE_TITLE = "rule_title"
+"""`versandbote.api.rule_title(rule) -> str | None`: the title of a dispatch rule a person reads; asked of
+Versandbote."""
 PER_CASE = "sales_invoice"
 """The argument of Forderungsbote's `due_reminders` that limits it to the cases of one invoice."""
 INTERFACES = {FORDERUNGSBOTE: 1, VERSANDBOTE: 1}
@@ -148,9 +152,18 @@ def versandbote() -> dict | None:
 	return _offered(VERSANDBOTE, DISPATCH_FUNCTIONS)
 
 
+def rule_title(rule: object) -> str | None:
+	"""The title of a dispatch rule as Versandbote gives it, where it offers one."""
+	found = _offered(VERSANDBOTE, {RULE_TITLE: ("rule",)}) if rule else None
+	title = found[RULE_TITLE](rule=rule) if found else None
+	return str(title) if title else None
+
+
 def plain(action: Mapping[str, object]) -> dict:
-	"""An action of a level with exactly the keys the pack reads; a missing value is None."""
-	return {key: action.get(key) or None for key in (*ACTION_FIELDS, RULE_FIELD)}
+	"""An action of a level with exactly the keys the pack reads, and the title of its dispatch rule where Versandbote
+	gives one; a missing value is None."""
+	found = {key: action.get(key) or None for key in (*ACTION_FIELDS, RULE_FIELD)}
+	return {**found, "dispatch_rule_title": rule_title(found[RULE_FIELD])}
 
 
 def level_actions(owner: Mapping[str, object], dunning_type: str) -> list[dict]:

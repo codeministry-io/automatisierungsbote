@@ -98,6 +98,13 @@ TEXTS = (
 	"{action}, {execution}, by the rule {rule}",
 	"{action}, {execution}, without a dispatch rule",
 	"Invoice {invoice}, due {due_date}",
+	"Business",
+	"Consumer",
+	"Send by E-Mail",
+	"Send by Post",
+	"Hand Over to Collection",
+	"Automatic",
+	"By Confirmation",
 	"Invoice {invoice}, reminder {reminder}",
 )
 
@@ -231,6 +238,14 @@ def _day(value: object) -> object:
 		return value
 
 
+def _rate(value: object) -> object:
+	"""A rate of an interest period, written as text in the preview, as a number the user interface formats."""
+	try:
+		return Decimal(value) if isinstance(value, str) else value
+	except ArithmeticError:
+		return value
+
+
 def _period(period: Mapping[str, object], currency: object) -> Row:
 	return Row(
 		"Interest period",
@@ -240,7 +255,7 @@ def _period(period: Mapping[str, object], currency: object) -> Row:
 				"from_date": _day(period.get("from_date")),
 				"to_date": _day(period.get("to_date")),
 				"days": period.get("days"),
-				"rate": period.get("rate"),
+				"rate": _rate(period.get("rate")),
 				"outstanding": _money(period.get("outstanding"), currency),
 				"amount": _money(period.get("amount"), currency),
 			},
@@ -253,7 +268,7 @@ def _action(action: Mapping[str, object]) -> Row:
 		"action": Term(str(action.get("action") or "")),
 		"execution": Term(str(action.get("execution") or keys.BY_CONFIRMATION)),
 	}
-	rule = action.get("dispatch_rule")
+	rule = action.get("dispatch_rule_title") or action.get("dispatch_rule")
 	if rule:
 		return Row(
 			"Action", Sentence("{action}, {execution}, by the rule {rule}", {**values, "rule": str(rule)})
@@ -341,7 +356,8 @@ def describe_case(facts: Mapping[str, object]) -> DocumentView:
 		)
 		if isinstance(reminder, str) and reminder
 		else Sentence(
-			"Invoice {invoice}, due {due_date}", {"invoice": link, "due_date": facts.get(keys.DUE_DATE)}
+			"Invoice {invoice}, due {due_date}",
+			{"invoice": link, "due_date": facts.get(keys.DUE_DATE)},
 		)
 	)
 	labels = {fact.key: fact.label for fact in keys.FACTS}

@@ -23,7 +23,7 @@ the reasons are part of the public contract."""
 
 from collections.abc import Callable, Mapping
 
-from automatisierungsbote.core.display import Sentence
+from automatisierungsbote.core.display import Sentence, Term
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.packs.receivables import facts as keys
@@ -93,10 +93,18 @@ TEXTS = (*TITLES.values(), *SENTENCES.values())
 """Every English text of the checks, which the user interface translates."""
 
 
+ACTION_CODES = frozenset({"action_by_confirmation", "no_dispatch_rule"})
+"""The reasons whose detail names actions of a level, which the user interface translates one by one."""
+
+
 def explain(code: str, detail: str) -> Sentence | None:
-	"""The sentence of the reason of a check result of the pack."""
+	"""The sentence of the reason of a check result of the pack; the actions a reason names are terms."""
 	text = SENTENCES.get(code)
-	return Sentence(text, {"detail": detail}) if text else None
+	if not text:
+		return None
+	if code in ACTION_CODES:
+		return Sentence(text, {"detail": [Term(item) for item in detail.split(", ") if item]})
+	return Sentence(text, {"detail": detail})
 
 
 def _result(name: str, ok: bool, passed: str, failed: str, detail: object = "") -> CheckResult:
