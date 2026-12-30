@@ -1,4 +1,4 @@
-<!-- translated from docs/en/index.md sha256 37f1624ee4cac54af11046d24911c2c78628afe078ed0ec6a20c8b9e4bd32a7c -->
+<!-- translated from docs/en/index.md sha256 31cd1ebdd3abf266e9f9e5bd9a16822e6ae8aa2ce34d5e761ef74e0a91131ae6 -->
 # Dokumentation von Automatisierungsbote
 
 [English](../en/index.md)
@@ -16,7 +16,7 @@ Automatisierungsbote ist eine Frappe-App für ERPNext 16, die Geschäftsvorfäll
 - [Erste Schritte für die Buchhaltung](first-steps.md): von den Einstellungen und den Startregeln über den Schatten und den Vergleich bis zur automatischen Buchung und ihrem Rückgängigmachen.
 - [Paket Buchhaltung](accounting.md): die Entscheidungen über Bankdaten und ihre Grundcodes, was das Paket auf einer Site liest, seine Einstellungen, die Belege, die seine Aktionen buchen und rückgängig machen, den Schattenvergleich und die Startregeln.
 - [Paket Belege](documents.md): der Eingang von Dateien im Eingangsordner, wie Dateien, die zusammen ankommen, ein Bündel sind, zu welchem Unternehmen und Tag eine Datei gehört, das Hochladen von der Liste der Eingangsrechnungen und was mit einer Datei geschieht.
-- [Paket Forderungen](receivables.md): Zahlungserinnerungen und Mahnungen zu überfälligen Ausgangsrechnungen als Mahnungen von ERPNext per E-Mail, wie man es einschaltet, die Stufen, die Kosten, die Prüfungen und wie spätere Stufen zur Freigabe bleiben.
+- [Paket Forderungen](receivables.md): welche Mahnstufen überfälliger Ausgangsrechnungen Forderungsbote erstellt und Versandbote verschickt, wie man es einschaltet, die Stufen, die Prüfungen, die Freigabe je Stufe und das Paket ohne die Schwester-Apps.
 - [Auswertungen](reports.md): die automatischen Buchungen je Monat und ihre Liste, das offene Geld im Transit, der Schattenvergleich, das Regelverzeichnis und das Regelblatt, mit der Bedeutung jeder Zahl und dem, was ein Unternehmen zur Dokumentation seines Verfahrens ablegt.
 - [Schnittstelle für das Abgleichwerkzeug von Bankbote](bankbote-interface.md): wie das Abgleichwerkzeug von Bankbote diese App findet, ihre Vorschläge zeigt, bestätigt und ablehnt, festhält, was ein Mensch von Hand gebucht hat, und daraus eine Regel macht; Schnittstellenversion 1 mit jedem Argument, Ergebnis, Grundcode und Recht.
 - [Entwicklung](development.md): wie Tests und Linter laufen, wie die Übersetzungen gleich gehalten werden und wie eine Änderung nach `main` kommt.
