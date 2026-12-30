@@ -25,8 +25,7 @@ after_uninstall = ["automatisierungsbote.install.after_uninstall"]
 
 # Document events: the engine's one wildcard hook on the events it evaluates (core.evaluation.ENGINE_EVENTS), which
 # only looks up whether a trigger of a pack applies and schedules the evaluation for after the commit; and the link of
-# a voucher of the accounting pack to the decision that records it as its result (packs/accounting/site.py); and the
-# charges of a Dunning the receivables pack makes, which leaves every other Dunning alone (packs/receivables/site.py).
+# a voucher of the accounting pack to the decision that records it as its result (packs/accounting/site.py).
 doc_events = {
 	"*": {
 		"on_submit": "automatisierungsbote.engine.on_document_event",
@@ -38,7 +37,6 @@ doc_events = {
 		"on_trash": ["automatisierungsbote.packs.documents.intake_site.release_entry_file"],
 	},
 	"Purchase Invoice": {"on_trash": ["automatisierungsbote.packs.documents.actions_site.release_files"]},
-	"Dunning": {"validate": ["automatisierungsbote.packs.receivables.site.charge_from_reminder"]},
 	"Automation Decision": {
 		"after_insert": [
 			"automatisierungsbote.packs.accounting.site.link_decision",

@@ -1,22 +1,19 @@
-"""The facts of the receivables pack, without Frappe: what a rule may test about an overdue instalment of a Sales
-Invoice, an overdue invoice without a payment schedule, or the reminder sent for one, and how the values the site
-reads become those facts.
+"""The facts of the receivables pack, without Frappe: what a rule may test about a claim that is due for its next
+dunning level, and how the answers of the sister apps and the values the site reads become those facts.
 
-ERPNext keeps the due dates of an invoice in the rows of its payment schedule and counts the level of a reminder per
-row. The pack follows it: a row that is overdue and has an amount outstanding is a case of its own until it has been
-reminded (`ROW_TRIGGER`); an invoice that has no payment schedule, such as an opening invoice, is a case as a whole
-(`INVOICE_TRIGGER`); and each unresolved reminder (an ERPNext Dunning) is a case for its rows, so that the next level
-follows from the one before (`REMINDER_TRIGGER`). The rows a case is about are its *case rows*; the invoice without a
-payment schedule has the one row `""`, as an ERPNext Dunning names it.
+The pack decides; it does not compute the claim. Which claims are due for which level, what is outstanding on them,
+the level reached, the charges, the interest periods and the payment deadline of the Dunning come from Forderungsbote
+(`forderungsbote.api.due_reminders` and `preview_dunning`), and so do the actions of the level. What the pack adds are
+the facts of the decision: the customer and whether it is disabled, the recipient, the days overdue, the bank data and
+the credits nobody assigned yet.
 
-All three have the same facts, so that one set of rules reads them: the invoice, its customer, its state, the due date
-and the days overdue of the case rows, what is outstanding on them, the level reached so far, the days since the latest
-reminder, the recipient, the modes of payment, the Dunning Types of the company with their fee and rate, the flat sums
-claimed before, and what the bank data say. `facts` turns the plain values of the site into them and leaves out what is
-not known."""
+A case of Forderungsbote is one invoice with the rows of its payment schedule that are due for the same level and
+share their latest Dunning. The engine decides about one document, so every case has the one document it is decided
+on (`subject_of`): its latest Dunning once a level was reached, the earliest of its rows otherwise, and an opening
+invoice without a payment schedule as a whole. That is also what the three triggers of the pack name."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -30,72 +27,55 @@ TRIGGERS = (ROW_TRIGGER, INVOICE_TRIGGER, REMINDER_TRIGGER)
 PROVIDER = "receivables.case"
 WHOLE_INVOICE = ""
 """The case row of an invoice without a payment schedule."""
+INVOICE, SCHEDULE, DUNNING = "Sales Invoice", "Payment Schedule", "Dunning"
 
-INVOICE = "receivables.invoice"
+INVOICE_KEY = "receivables.invoice"
 CUSTOMER = "receivables.customer"
 CUSTOMER_NAME = "receivables.customer_name"
-CUSTOMER_TYPE = "receivables.customer_type"
 CUSTOMER_DISABLED = "receivables.customer_disabled"
-STATE = "receivables.invoice_state"
 ROWS = "receivables.case_rows"
+RECIPIENT = "receivables.recipient"
+BANK_DATE = "receivables.bank_data_date"
+BANK_AGE = "receivables.bank_data_age"
+POSSIBLE_PAYMENTS = "receivables.possible_payments"
+POSSIBLE_PAYMENT_NAMES = "receivables.possible_payment_names"
+CLAIMS_APP = "receivables.forderungsbote_installed"
+DISPATCH_APP = "receivables.versandbote_installed"
 DUE_DATE = "receivables.due_date"
 DAYS_OVERDUE = "receivables.days_overdue"
 OUTSTANDING = "receivables.outstanding"
 CURRENCY = "receivables.currency"
 LEVEL = "receivables.reminder_level"
+NEXT_LEVEL = "receivables.next_level"
+DUNNING_TYPE = "receivables.dunning_type"
+CUSTOMER_KIND = "receivables.customer_kind"
+DIRECT_DEBIT = "receivables.collected_by_direct_debit"
+DUE_SINCE = "receivables.due_since"
 LAST_REMINDER = "receivables.last_reminder"
 DAYS_SINCE_REMINDER = "receivables.days_since_reminder"
-FIRST_REMINDER_DATE = "receivables.first_reminder_date"
-LATER_REMINDER = "receivables.later_reminder"
-RECIPIENT = "receivables.recipient"
-LANGUAGE = "receivables.language"
-MODES = "receivables.modes_of_payment"
-DEFAULT_TYPE = "receivables.default_dunning_type"
-DUNNING_TYPES = "receivables.dunning_types"
-FLAT_SUM_CLAIMED = "receivables.flat_sum_claimed"
-FLAT_SUM_PAID = "receivables.flat_sum_paid"
-FLAT_SUM_OTHER_ROWS = "receivables.flat_sum_other_rows"
-BANK_DATE = "receivables.bank_data_date"
-BANK_AGE = "receivables.bank_data_age"
-POSSIBLE_PAYMENTS = "receivables.possible_payments"
-POSSIBLE_PAYMENT_NAMES = "receivables.possible_payment_names"
+FLAT_SUM = "receivables.flat_sum"
+INTEREST = "receivables.interest"
+TOTAL = "receivables.total"
+DEADLINE = "receivables.payment_deadline"
+PERIODS = "receivables.interest_periods"
+CHARGES_NOTE = "receivables.charges_note"
+INTEREST_PROBLEM = "receivables.interest_problem"
+REFUSAL = "receivables.refusal"
+ACTIONS = "receivables.level_actions"
+DISPATCH_REFUSALS = "receivables.dispatch_refusals"
 
-OPEN, PAID, RETURN, WRITTEN_OFF, CANCELLED = "open", "paid", "return", "written_off", "cancelled"
-STATES = (
-	(OPEN, "Open, with an amount outstanding"),
-	(PAID, "Paid in full"),
-	(RETURN, "A return"),
-	(WRITTEN_OFF, "Written off"),
-	(CANCELLED, "Cancelled invoice"),
-)
-INDIVIDUAL = "Individual"
-CUSTOMER_TYPES = (("Company", "A company"), (INDIVIDUAL, "An individual"), ("Partnership", "A partnership"))
+BUSINESS, CONSUMER = "Business", "Consumer"
+CUSTOMER_KINDS = ((BUSINESS, "A business"), (CONSUMER, "A consumer"))
+AUTOMATIC = "Automatic"
+BY_CONFIRMATION = "By Confirmation"
 
 FACTS = (
-	Fact(INVOICE, FactType.CODE, "Invoice", document_type="Sales Invoice"),
+	Fact(INVOICE_KEY, FactType.CODE, "Invoice", document_type=INVOICE),
 	Fact(CUSTOMER, FactType.CODE, "Customer of the invoice", document_type="Customer"),
 	Fact(CUSTOMER_NAME, FactType.TEXT, "Name of the customer"),
-	Fact(CUSTOMER_TYPE, FactType.CODE, "Type of the customer", choices=CUSTOMER_TYPES),
 	Fact(CUSTOMER_DISABLED, FactType.BOOLEAN, "The customer is disabled"),
-	Fact(STATE, FactType.CODE, "State of the invoice", choices=STATES),
 	Fact(ROWS, FactType.TEXT, "Rows of the payment schedule the case is about"),
-	Fact(DUE_DATE, FactType.DATE, "Earliest due date of the case"),
-	Fact(DAYS_OVERDUE, FactType.NUMBER, "Days overdue"),
-	Fact(OUTSTANDING, FactType.NUMBER, "Outstanding amount of the case"),
-	Fact(CURRENCY, FactType.CODE, "Currency of the outstanding amount"),
-	Fact(LEVEL, FactType.NUMBER, "Reminder level reached so far"),
-	Fact(LAST_REMINDER, FactType.CODE, "Latest reminder", document_type="Dunning"),
-	Fact(DAYS_SINCE_REMINDER, FactType.NUMBER, "Days since the latest reminder"),
-	Fact(FIRST_REMINDER_DATE, FactType.DATE, "Date of the first reminder"),
-	Fact(LATER_REMINDER, FactType.BOOLEAN, "A later reminder of the invoice exists"),
 	Fact(RECIPIENT, FactType.TEXT, "E-mail address of the invoice's contact"),
-	Fact(LANGUAGE, FactType.CODE, "Language of the invoice"),
-	Fact(MODES, FactType.TEXT, "Modes of payment of the payment schedule"),
-	Fact(DEFAULT_TYPE, FactType.CODE, "Default dunning type of the company", document_type="Dunning Type"),
-	Fact(DUNNING_TYPES, FactType.TEXT, "Dunning types of the company with their fee and rate"),
-	Fact(FLAT_SUM_CLAIMED, FactType.NUMBER, "Flat sum claimed before for the case"),
-	Fact(FLAT_SUM_PAID, FactType.NUMBER, "Charges paid on earlier reminders of the case"),
-	Fact(FLAT_SUM_OTHER_ROWS, FactType.NUMBER, "Flat sum claimed before for other rows of the invoice"),
 	Fact(BANK_DATE, FactType.DATE, "Date of the stalest bank account of the company"),
 	Fact(BANK_AGE, FactType.NUMBER, "Age of the bank data in days"),
 	Fact(POSSIBLE_PAYMENTS, FactType.NUMBER, "Unassigned credits that could be this invoice's payment"),
@@ -104,54 +84,139 @@ FACTS = (
 		FactType.TEXT,
 		"Unassigned credits that could be this invoice's payment, with amount and date",
 	),
+	Fact(CLAIMS_APP, FactType.BOOLEAN, "Forderungsbote answers for the claims"),
+	Fact(DISPATCH_APP, FactType.BOOLEAN, "Versandbote sends the letters"),
+	Fact(DUE_DATE, FactType.DATE, "Earliest due date of the case"),
+	Fact(DAYS_OVERDUE, FactType.NUMBER, "Days overdue"),
+	Fact(OUTSTANDING, FactType.NUMBER, "Outstanding amount of the case"),
+	Fact(CURRENCY, FactType.CODE, "Currency of the outstanding amount"),
+	Fact(LEVEL, FactType.NUMBER, "Dunning level reached so far"),
+	Fact(NEXT_LEVEL, FactType.NUMBER, "Dunning level due"),
+	Fact(DUNNING_TYPE, FactType.CODE, "Dunning Type of the level due", document_type="Dunning Type"),
+	Fact(CUSTOMER_KIND, FactType.CODE, "Kind of customer", choices=CUSTOMER_KINDS),
+	Fact(DIRECT_DEBIT, FactType.BOOLEAN, "A row of the case is collected by SEPA direct debit"),
+	Fact(DUE_SINCE, FactType.DATE, "Day the level became due"),
+	Fact(LAST_REMINDER, FactType.CODE, "Latest Dunning of the case", document_type=DUNNING),
+	Fact(DAYS_SINCE_REMINDER, FactType.NUMBER, "Days since the latest Dunning"),
+	Fact(FLAT_SUM, FactType.NUMBER, "Flat sum the Dunning claims"),
+	Fact(INTEREST, FactType.NUMBER, "Interest the Dunning claims"),
+	Fact(TOTAL, FactType.NUMBER, "Total the Dunning claims"),
+	Fact(DEADLINE, FactType.DATE, "Payment deadline of the Dunning"),
+	Fact(PERIODS, FactType.TEXT, "Interest periods of the Dunning"),
+	Fact(CHARGES_NOTE, FactType.TEXT, "Notes on the charges"),
+	Fact(INTEREST_PROBLEM, FactType.TEXT, "Why the interest cannot be computed"),
+	Fact(REFUSAL, FactType.CODE, "Why Forderungsbote would not make the Dunning"),
+	Fact(ACTIONS, FactType.TEXT, "Actions of the level"),
+	Fact(DISPATCH_REFUSALS, FactType.TEXT, "Why Versandbote would not send by a rule"),
 )
 
 
 @dataclass(frozen=True)
-class ScheduleRow:
-	"""A row of the payment schedule: its name, its due date, what is outstanding on it as ERPNext applies the
-	payments of the invoice to the oldest rows first, and its mode of payment."""
+class OwnerCase:
+	"""A case as `forderungsbote.api.due_reminders` answers it: the invoice, the rows of its payment schedule (empty
+	for an opening invoice without one), the customer and its kind, whether it is disabled, the currency and what is
+	outstanding in the currency of the receivable account, the earliest due date, the level reached, the Dunning Type
+	and number of the level due, the day it became due, the latest Dunning and its date, and whether a row is collected
+	by SEPA direct debit."""
 
-	name: str
-	due_date: date
-	outstanding: Decimal
-	mode: str = ""
-
-
-@dataclass(frozen=True)
-class InvoiceValues:
-	"""What the site reads of a Sales Invoice and its customer."""
-
-	name: str
+	sales_invoice: str
+	payment_schedules: tuple[str, ...]
 	customer: str
-	company: str
+	customer_kind: str
+	customer_disabled: bool
 	currency: str
-	docstatus: int
-	is_return: bool
-	written_off: bool
 	outstanding: Decimal
-	due_date: date | None
-	schedule: tuple[ScheduleRow, ...] = ()
-	recipient: str = ""
-	language: str = ""
-	customer_name: str = ""
-	customer_type: str = ""
-	customer_disabled: bool = False
+	due_date: date
+	level_reached: int
+	dunning_type: str
+	dunning_level: int
+	due_since: date
+	last_reminder: str | None = None
+	last_reminder_date: date | None = None
+	collected_by_sepa_direct_debit: bool = False
+
+	@property
+	def rows(self) -> tuple[str, ...]:
+		return self.payment_schedules or (WHOLE_INVOICE,)
 
 
-@dataclass(frozen=True)
-class Reminder:
-	"""A submitted reminder (Dunning) of the invoice: its name, its date, when it was made, the rows of the payment
-	schedule it names (`""` for an invoice without one), the level ERPNext counted for them, its flat sum and what was
-	paid of its charges, both in the currency of the company."""
+def owner_case(answer: Mapping[str, object]) -> OwnerCase | None:
+	"""A case of Forderungsbote from its answer, or None when the answer does not read as one."""
+	try:
+		rows = tuple(str(row) for row in answer.get("payment_schedules") or () if row)
+		found = OwnerCase(
+			sales_invoice=_text(answer["sales_invoice"]),
+			payment_schedules=rows,
+			customer=_text(answer["customer"]),
+			customer_kind=_text(answer["customer_kind"]),
+			customer_disabled=bool(answer.get("customer_disabled")),
+			currency=_text(answer["currency"]),
+			outstanding=_decimal(answer["outstanding"]),
+			due_date=_date(answer["due_date"]),
+			level_reached=_whole(answer["level_reached"]),
+			dunning_type=_text(answer["dunning_type"]),
+			dunning_level=_whole(answer["dunning_level"]),
+			due_since=_date(answer["due_since"]),
+			last_reminder=str(answer["last_reminder"]) if answer.get("last_reminder") else None,
+			last_reminder_date=_date(answer["last_reminder_date"])
+			if answer.get("last_reminder_date")
+			else None,
+			collected_by_sepa_direct_debit=answer.get("collected_by_sepa_direct_debit") is True,
+		)
+	except KeyError, TypeError, ValueError, ArithmeticError:
+		return None
+	return found
 
-	name: str
-	posting_date: date
-	creation: str
-	level: int
-	rows: tuple[str, ...] = (WHOLE_INVOICE,)
-	fee: Decimal = Decimal(0)
-	paid: Decimal = Decimal(0)
+
+def _text(value: object) -> str:
+	if not isinstance(value, str) or not value:
+		raise ValueError("no text")
+	return value
+
+
+def _decimal(value: object) -> Decimal:
+	if isinstance(value, bool) or not isinstance(value, Decimal | int | str):
+		raise TypeError("no amount")
+	amount = Decimal(str(value))
+	if not amount.is_finite():
+		raise ValueError("no finite amount")
+	return amount
+
+
+def _date(value: object) -> date:
+	if isinstance(value, date):
+		return value
+	return date.fromisoformat(str(value))
+
+
+def _whole(value: object) -> int:
+	if isinstance(value, bool) or not isinstance(value, int):
+		raise TypeError("no whole number")
+	return value
+
+
+def subject_of(case: OwnerCase) -> tuple[str, str]:
+	"""The document a case is decided on: its latest Dunning once a level was reached, the earliest of its rows
+	otherwise, an opening invoice without a payment schedule as a whole."""
+	if case.level_reached and case.last_reminder:
+		return DUNNING, case.last_reminder
+	if case.payment_schedules:
+		return SCHEDULE, case.payment_schedules[0]
+	return INVOICE, case.sales_invoice
+
+
+def case_for(cases: Iterable[OwnerCase], doctype: str, name: str) -> OwnerCase | None:
+	"""The case decided on the document, or None where the document decides no case due now."""
+	return next((case for case in cases if subject_of(case) == (doctype, name)), None)
+
+
+def subjects(cases: Iterable[OwnerCase], doctype: str, since: date | None) -> list[str]:
+	"""The documents of a type the due cases are decided on, for cases due on or after `since` (None: none)."""
+	if since is None:
+		return []
+	return sorted(
+		{subject_of(case)[1] for case in cases if subject_of(case)[0] == doctype and case.due_date >= since}
+	)
 
 
 @dataclass(frozen=True)
@@ -174,26 +239,45 @@ class BankValues:
 
 
 @dataclass(frozen=True)
-class DunningType:
-	"""A Dunning Type of the company: its flat sum in the currency of the company and its yearly interest rate."""
+class PartyValues:
+	"""What the site reads of the invoice and its customer for the decision."""
 
-	fee: Decimal
-	rate: Decimal
+	invoice: str
+	customer: str
+	rows: tuple[str, ...] = (WHOLE_INVOICE,)
+	customer_name: str = ""
+	customer_disabled: bool = False
+	recipient: str = ""
+
+
+@dataclass(frozen=True)
+class Preview:
+	"""What Forderungsbote's `preview_dunning` computes for the case, or the code of its refusal."""
+
+	flat_sum: Decimal = Decimal(0)
+	total_interest: Decimal = Decimal(0)
+	grand_total: Decimal = Decimal(0)
+	payment_deadline: date | None = None
+	interest_problem: str = ""
+	charges_note: str = ""
+	periods: tuple[Mapping[str, object], ...] = ()
+	refusal: str = ""
 
 
 @dataclass(frozen=True)
 class CaseValues:
-	"""Everything the facts of one case are made of: the invoice, its submitted reminders, the case rows, the reminder
-	the case is about (None for a row or an invoice), the bank data, the Dunning Types of the company and the day."""
+	"""Everything the facts of one case are made of: the party, the day, whether Forderungsbote is installed, and,
+	where it finds the case due, the bank data, the case and its preview from Forderungsbote, the actions of the level
+	and, by dispatch rule, why Versandbote would not send by it (None without Versandbote)."""
 
-	invoice: InvoiceValues
-	reminders: tuple[Reminder, ...]
-	bank: BankValues
+	party: PartyValues
 	today: date
-	rows: tuple[str, ...] = (WHOLE_INVOICE,)
-	subject_reminder: str | None = None
-	default_type: str | None = None
-	dunning_types: Mapping[str, DunningType] = field(default_factory=dict)
+	claims_app: bool = True
+	bank: BankValues = field(default_factory=BankValues)
+	case: OwnerCase | None = None
+	preview: Preview | None = None
+	actions: tuple[Mapping[str, object], ...] = ()
+	dispatch_refusals: Mapping[str, str] | None = None
 
 
 INVOICE_WAITING_FIELDS = ("docstatus", "outstanding_amount")
@@ -219,51 +303,6 @@ def reminder_waits(values: Mapping[str, object]) -> bool:
 	return values.get("docstatus") == 1 and values.get("status") == "Unresolved"
 
 
-def invoice_state(invoice: InvoiceValues) -> str:
-	"""The state of an invoice for the rules: cancelled, a return, written off, paid, or open."""
-	if invoice.docstatus == 2:
-		return CANCELLED
-	if invoice.is_return:
-		return RETURN
-	if invoice.written_off:
-		return WRITTEN_OFF
-	if invoice.outstanding <= 0:
-		return PAID
-	return OPEN
-
-
-def case_outstanding(invoice: InvoiceValues, rows: Sequence[str]) -> Decimal:
-	"""What is outstanding on the case rows: on the rows of the payment schedule, or on an invoice without one."""
-	if tuple(rows) == (WHOLE_INVOICE,) or not invoice.schedule:
-		return invoice.outstanding
-	return sum((row.outstanding for row in invoice.schedule if row.name in rows), Decimal(0))
-
-
-def case_due_dates(invoice: InvoiceValues, rows: Sequence[str]) -> tuple[date, ...]:
-	"""The due dates of the case rows that are still outstanding, or the due date of an invoice without a schedule."""
-	if tuple(rows) == (WHOLE_INVOICE,) or not invoice.schedule:
-		return (invoice.due_date,) if invoice.due_date else ()
-	return tuple(row.due_date for row in invoice.schedule if row.name in rows and row.outstanding > 0)
-
-
-def _ordered(reminders: Sequence[Reminder]) -> list[Reminder]:
-	return sorted(reminders, key=lambda item: (item.posting_date, item.creation, item.name))
-
-
-def relevant(reminders: Sequence[Reminder], rows: Sequence[str]) -> list[Reminder]:
-	"""The reminders that name at least one of the case rows, the oldest first."""
-	return _ordered([item for item in reminders if set(item.rows) & set(rows)])
-
-
-def first_reminders(reminders: Sequence[Reminder]) -> dict[str, date]:
-	"""The date of the first reminder of each row that has had one."""
-	found: dict[str, date] = {}
-	for item in _ordered(reminders):
-		for row in item.rows:
-			found.setdefault(row, item.posting_date)
-	return found
-
-
 def credits_text(credits: Sequence[Credit]) -> str:
 	"""The credits as the text a fact holds: each with its amount and date."""
 	return json.dumps([[item.name, str(item.amount), item.posting_date.isoformat()] for item in credits])
@@ -285,88 +324,120 @@ def read_credits(text: object) -> list[Credit]:
 	return credits
 
 
-def types_text(types: Mapping[str, DunningType]) -> str:
-	"""The Dunning Types with their fee and rate as the text a fact holds."""
-	return json.dumps(
-		{name: [str(kind.fee), str(kind.rate)] for name, kind in sorted(types.items())}, ensure_ascii=False
-	)
+def _plain(value: object) -> object:
+	"""A value of an interest period as text where JSON has no type for it."""
+	if isinstance(value, date):
+		return value.isoformat()
+	if isinstance(value, Decimal):
+		return str(value)
+	return value
 
 
-def read_types(text: object) -> dict[str, DunningType]:
-	"""The Dunning Types from the text of their fact; what does not read is left out."""
+PERIOD_KEYS = (
+	"sales_invoice",
+	"payment_schedule",
+	"from_date",
+	"to_date",
+	"days",
+	"outstanding",
+	"reference_rate",
+	"spread",
+	"rate",
+	"amount",
+	"carried_from",
+)
+ACTION_KEYS = ("action", "channel", "print_format", "execution", "dispatch_rule")
+
+
+def periods_text(periods: Sequence[Mapping[str, object]]) -> str:
+	"""The interest periods as the text a fact holds."""
+	return json.dumps([{key: _plain(period.get(key)) for key in PERIOD_KEYS} for period in periods])
+
+
+def actions_text(actions: Sequence[Mapping[str, object]]) -> str:
+	"""The actions of the level as the text a fact holds, in their order."""
+	return json.dumps([{key: action.get(key) or None for key in ACTION_KEYS} for action in actions])
+
+
+def read_list(text: object) -> list[dict]:
+	"""The list of mappings a text fact holds; what does not read is left out."""
 	try:
-		found = json.loads(text) if isinstance(text, str) else {}
+		found = json.loads(text) if isinstance(text, str) else []
 	except ValueError:
-		return {}
-	types = {}
-	for name, values in found.items() if isinstance(found, dict) else ():
-		try:
-			fee, rate = (Decimal(str(value)) for value in values)
-		except TypeError, ValueError, ArithmeticError:
-			continue
-		if fee.is_finite() and rate.is_finite():
-			types[name] = DunningType(fee, rate)
-	return types
+		return []
+	return [item for item in found if isinstance(item, dict)] if isinstance(found, list) else []
+
+
+def read_refusals(text: object) -> dict[str, str] | None:
+	"""The refusals of Versandbote by dispatch rule from their fact, or None where the fact holds none."""
+	try:
+		found = json.loads(text) if isinstance(text, str) else None
+	except ValueError:
+		return None
+	if not isinstance(found, dict):
+		return None
+	return {str(key): str(value) for key, value in found.items() if value}
 
 
 def facts(values: CaseValues) -> dict[str, object]:
-	"""The facts of a case by key; what is not known is left out."""
-	invoice, rows = values.invoice, tuple(values.rows)
-	schedule = {row.name: row for row in invoice.schedule}
-	ordered = _ordered(values.reminders)
-	mine = relevant(ordered, rows)
-	others = [item for item in ordered if item not in mine]
-	charged = [item for item in mine if item.fee > 0]
-	modes = (
-		{schedule[row].mode for row in rows if row in schedule and schedule[row].mode}
-		if invoice.schedule
-		else set()
-	)
+	"""The facts of a case by key; what is not known is left out. Without Forderungsbote only the facts of the
+	party and the bank are known."""
+	party, case = values.party, values.case
 	found: dict[str, object] = {
-		INVOICE: invoice.name,
-		CUSTOMER: invoice.customer,
-		CUSTOMER_DISABLED: invoice.customer_disabled,
-		STATE: invoice_state(invoice),
-		ROWS: json.dumps(list(rows)),
-		OUTSTANDING: case_outstanding(invoice, rows),
-		CURRENCY: invoice.currency,
-		MODES: json.dumps(sorted(modes), ensure_ascii=False),
-		DUNNING_TYPES: types_text(values.dunning_types),
-		FLAT_SUM_CLAIMED: max((item.fee for item in charged), default=Decimal(0)),
-		FLAT_SUM_PAID: sum((item.paid for item in charged), Decimal(0)),
-		FLAT_SUM_OTHER_ROWS: max((item.fee for item in others), default=Decimal(0)),
+		INVOICE_KEY: party.invoice,
+		CUSTOMER: party.customer,
+		CUSTOMER_DISABLED: party.customer_disabled,
+		ROWS: json.dumps(list(party.rows)),
 		POSSIBLE_PAYMENTS: len(values.bank.possible_payments),
 		POSSIBLE_PAYMENT_NAMES: credits_text(values.bank.possible_payments),
-		LATER_REMINDER: False,
+		CLAIMS_APP: values.claims_app,
+		DISPATCH_APP: values.dispatch_refusals is not None,
 	}
-	dates = case_due_dates(invoice, rows)
-	if dates:
-		found[DUE_DATE] = min(dates)
-		found[DAYS_OVERDUE] = (values.today - min(dates)).days
-	for key, value in (
-		(RECIPIENT, invoice.recipient.strip()),
-		(LANGUAGE, invoice.language),
-		(CUSTOMER_NAME, invoice.customer_name),
-		(CUSTOMER_TYPE, invoice.customer_type),
-		(DEFAULT_TYPE, values.default_type),
-	):
+	for key, value in ((RECIPIENT, party.recipient.strip()), (CUSTOMER_NAME, party.customer_name)):
 		if value:
 			found[key] = value
 	if values.bank.newest:
 		found[BANK_DATE] = values.bank.newest
 		found[BANK_AGE] = (values.today - values.bank.newest).days
-	if mine:
-		found[FIRST_REMINDER_DATE] = mine[0].posting_date
-	subject = next((item for item in ordered if item.name == values.subject_reminder), None)
-	if values.subject_reminder is not None and subject is None:
+	if case is None:
 		return found
-	latest = subject or (mine[-1] if mine else None)
-	if subject is not None:
-		found[LEVEL] = subject.level
-		found[LATER_REMINDER] = mine.index(subject) < len(mine) - 1
-	else:
-		found[LEVEL] = max((item.level for item in mine), default=0)
-	if latest is not None:
-		found[LAST_REMINDER] = latest.name
-		found[DAYS_SINCE_REMINDER] = (values.today - latest.posting_date).days
+	found |= {
+		ROWS: json.dumps(list(case.rows)),
+		DUE_DATE: case.due_date,
+		DAYS_OVERDUE: (values.today - case.due_date).days,
+		OUTSTANDING: case.outstanding,
+		CURRENCY: case.currency,
+		LEVEL: case.level_reached,
+		NEXT_LEVEL: case.dunning_level,
+		DUNNING_TYPE: case.dunning_type,
+		CUSTOMER_KIND: case.customer_kind,
+		DIRECT_DEBIT: case.collected_by_sepa_direct_debit,
+		DUE_SINCE: case.due_since,
+		ACTIONS: actions_text(values.actions),
+	}
+	if values.dispatch_refusals is not None:
+		found[DISPATCH_REFUSALS] = json.dumps(dict(sorted(values.dispatch_refusals.items())))
+	if case.last_reminder:
+		found[LAST_REMINDER] = case.last_reminder
+	if case.last_reminder_date:
+		found[DAYS_SINCE_REMINDER] = (values.today - case.last_reminder_date).days
+	preview = values.preview
+	if preview is None:
+		return found
+	if preview.refusal:
+		found[REFUSAL] = preview.refusal
+		return found
+	found |= {
+		FLAT_SUM: preview.flat_sum,
+		INTEREST: preview.total_interest,
+		TOTAL: preview.grand_total,
+		PERIODS: periods_text(preview.periods),
+	}
+	for key, value in (
+		(DEADLINE, preview.payment_deadline),
+		(CHARGES_NOTE, preview.charges_note),
+		(INTEREST_PROBLEM, preview.interest_problem),
+	):
+		if value:
+			found[key] = value
 	return found

@@ -345,17 +345,18 @@ DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name
 DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 
 # The receivables pack (packs/receivables/site.py, receivables_rules.py).
-REMINDER_RULES_LOADED = "{0} rules for payment reminders were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released. Choose the Dunning Type of each before you release it."
-REMINDER_INVOICE_CHANGED = (
-	"The invoice {0} is no longer as it was when the reminder was decided: {1}. Evaluate it again."
+REMINDER_RULES_LOADED = "{0} rules for dunning levels were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
+REMINDER_SWITCHED_OFF = "Dunning is switched off for the company {0}, so nothing is made or sent."
+REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not installed, so no Dunning is made."
+REMINDER_NO_VERSANDBOTE = "Versandbote is not installed, so no Dunning is made that could not be sent."
+REMINDER_REFUSED = "Forderungsbote refuses the Dunning ({0}): {1} Evaluate the case again."
+REMINDER_NO_ACTION = (
+	"The level {0} has no action, so the Dunning would not be sent. Add an action to the Dunning Type."
 )
-REMINDER_NOT_SUBMITTED = "it is not submitted or is a return"
-REMINDER_OUTSTANDING_CHANGED = "the outstanding amount is {0} instead of {1}"
-REMINDER_FLAT_SUM_CHANGED = "the flat sum to claim is {0} instead of {1}"
-REMINDER_LEVEL_CHANGED = "it has reached reminder level {0} instead of {1}"
-REMINDER_FIRST_WITH_CHARGES = "A first reminder claims no fee and no interest, but the Dunning Type {0} has them. Choose a Dunning Type without charges for the first level."
-REMINDER_SWITCHED_OFF = "Reminders are switched off for the company {0}, so nothing is sent."
-REMINDER_TYPE_OF_OTHER_COMPANY = "The Dunning Type {0} belongs to another company."
+REMINDER_NO_RULE = (
+	"The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent."
+)
+REMINDER_DISPATCHED = "Handed to Versandbote: {0}."
 
 TEXTS = tuple(
 	text
