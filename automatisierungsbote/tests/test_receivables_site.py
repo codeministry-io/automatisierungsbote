@@ -628,7 +628,7 @@ class SchemeTest(SchemeTestCase):
 			self.sweep()
 		decision = latest("Payment Schedule", row_of(name))
 		self.assertEqual(decision.executed, 0)
-		self.assertIn("rule_does_not_apply", decision.reasons)
+		self.assertIn("the condition of the rule does not hold for the Dunning", decision.reasons)
 		self.assertEqual(dunnings(name), [])
 
 	def test_a_dispatch_that_ends_failed_keeps_the_dunning_and_holds_the_next_letter_for_a_person(self):
