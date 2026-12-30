@@ -325,11 +325,14 @@ def read_credits(text: object) -> list[Credit]:
 
 
 def _plain(value: object) -> object:
-	"""A value of an interest period as text where JSON has no type for it."""
+	"""A value of an interest period as text where JSON has no exact type for it: a date, and an amount or rate, which
+	the site gives as a float of its Currency, Float or Percent field."""
 	if isinstance(value, date):
 		return value.isoformat()
 	if isinstance(value, Decimal):
 		return str(value)
+	if isinstance(value, float):
+		return str(Decimal(str(value)))
 	return value
 
 
