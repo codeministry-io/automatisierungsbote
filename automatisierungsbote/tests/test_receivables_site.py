@@ -55,6 +55,7 @@ EMAIL_ACCOUNT = "Example Dunning Letters"
 TEMPLATE = "Example Dunning Letter by E-Mail"
 DISPATCH_RULE = "Example Dunning by E-Mail"
 """The title of the dispatch rule; Versandbote names the rule itself."""
+ON_SUBMIT = "Example Dunning on Submit"
 CONSUMER = "Example Private Customer"
 EXCLUDED = "Example Excluded Customer"
 POSTED = "2026-02-01"
@@ -179,6 +180,10 @@ def check_reason(decision, name: str) -> str:
 	return next(row.reason_code for row in decision.checks if row.check_name == name)
 
 
+def check_detail(decision, name: str) -> str:
+	return next(row.detail or "" for row in decision.checks if row.check_name == name)
+
+
 def pay(name: str, amount: float, reference: str) -> None:
 	"""A payment of part of the invoice on the frozen day, allocated to it."""
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
@@ -192,9 +197,26 @@ def pay(name: str, amount: float, reference: str) -> None:
 	payment.submit()
 
 
+def rendered_print(doctype: str, name: str, **arguments) -> dict:
+	"""What frappe.attach_print returns, in place of a PDF renderer, which the bench of the tests has no print styles
+	for: a small PDF per document under the name Frappe gives it."""
+	text = f"{doctype} {name} {arguments.get('print_format')}".encode()
+	return {"fname": pdf_name(name), "fcontent": b"%PDF-1.4\n%" + text + b"\n%%EOF\n"}
+
+
+def pdf_name(name: str) -> str:
+	return f"{name}.pdf".replace(" ", "").replace("/", "-")
+
+
+def attachments(dispatch: str) -> list[str]:
+	return frappe.get_all(
+		"Dispatch Attachment", filters={"parent": dispatch}, pluck="file_name", order_by="idx asc"
+	)
+
+
 def set_up_dispatch() -> str:
-	"""An outgoing e-mail account, an e-mail template and the dispatch rule every level's action names, without an
-	attachment, since the CI renders no PDF; returns the name of the rule."""
+	"""An outgoing e-mail account, an e-mail template and the dispatch rule every level's action names, with the print
+	of the Dunning and the print of each of its invoices attached; returns the name of the rule."""
 	if not frappe.db.exists("Email Account", EMAIL_ACCOUNT):
 		document = frappe.get_doc(
 			{
@@ -231,7 +253,15 @@ def set_up_dispatch() -> str:
 				"recipient_source": "Contact of the Document",
 				"sender_account": EMAIL_ACCOUNT,
 				"email_template": TEMPLATE,
-				"attachment_source": "None",
+				"attachment_source": "Print Format",
+				"linked_attachments": [
+					{
+						"enabled": 1,
+						"table_field": "overdue_payments",
+						"link_field": "sales_invoice",
+						"source": "Print Format",
+					}
+				],
 			}
 		)
 		.insert(ignore_permissions=True)
@@ -300,6 +330,7 @@ class SchemeTestCase(IntegrationTestCase):
 				engine, "_enqueue_after_commit", side_effect=lambda *job: self.scheduled.append(job)
 			),
 			mock.patch("frappe.enqueue", side_effect=self.run_job),
+			mock.patch("frappe.attach_print", side_effect=rendered_print),
 		):
 			patcher.start()
 			self.addCleanup(patcher.stop)
@@ -390,6 +421,7 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual(getdate(reminder.payment_deadline), getdate("2026-03-23"))
 		(sent,) = dispatches(reminder.name)
 		self.assertEqual((sent.rule, sent.channel, sent.status), (self.rule, "email", "Queued"))
+		self.assertEqual(attachments(sent.name), [pdf_name(reminder.name), pdf_name(name)])
 		self.assertTrue(
 			frappe.db.exists("Email Queue", {"reference_doctype": "Dunning", "reference_name": reminder.name})
 		)
@@ -776,8 +808,7 @@ class WhatWouldReallyHappenTest(SchemeTestCase):
 
 class DescribedInterfaceTest(SchemeTestCase):
 	"""A sister app counts as present only when its `api.describe()` names the interface number the pack speaks and
-	every function the pack calls; only Versandbote, whose pinned commit has no `describe()` yet, is probed by the
-	arguments of its functions."""
+	every function the pack calls."""
 
 	def test_describe_decides_presence_and_version(self):
 		names = sorted(owners.CLAIMS_FUNCTIONS)
@@ -796,7 +827,8 @@ class DescribedInterfaceTest(SchemeTestCase):
 				self.assertEqual(owners.forderungsbote() is not None, present)
 		self.assertIsNotNone(owners.forderungsbote())
 		with mock.patch.object(owners, "_described", return_value=None):
-			self.assertIsNotNone(owners.versandbote())
+			self.assertIsNone(owners.versandbote())
+			self.assertEqual(owners.dispatch_status(), "other_interface")
 		self.assertEqual((owners.claims_status(), owners.dispatch_status()), ("present", "present"))
 		with mock.patch.object(
 			owners, "_described", return_value={"interface": number + 1, "functions": names}
@@ -811,34 +843,22 @@ class DescribedInterfaceTest(SchemeTestCase):
 		)
 		self.assertEqual(owners.level_actions({"dunning_level": lambda dunning_type: None}, "x"), [])
 
-	def test_an_unknown_rule_that_versandbote_raises_for_counts_as_rule_unknown(self):
-		def raising(rule, doctype, name=None):
-			raise frappe.DoesNotExistError(f"Dispatch Rule {rule} not found")
+	def test_an_unknown_rule_is_refused_as_rule_unknown_and_sends_nothing_by_itself(self):
+		self.assertEqual(owners.rule_refusals(["gone"], "Dunning"), {"gone": "rule_unknown"})
+		self.assertEqual(owners.rules_sending_by_itself("gone"), [])
+		self.assertIsNone(owners.rule_title("gone"))
 
-		with mock.patch.object(owners, "_offered", return_value={owners.RULE_CHECK: raising}):
-			self.assertEqual(owners.rule_refusals(["gone"], "Dunning"), {"gone": "rule_unknown"})
-
-	def test_the_print_format_of_an_action_is_passed_where_versandbote_takes_it_with_a_rule(self):
+	def test_the_print_format_of_an_action_is_passed_to_versandbote_with_the_rule(self):
 		from types import SimpleNamespace
 
 		with self.on(POSTED):
 			name = invoice(119)
-		described = {
-			"interface": 1,
-			"functions": ["send", "check_rule", "dispatches", "rule_title", "describe"],
-		}
-		real = owners._described
-
-		def as_described(app):
-			return described if app == owners.VERSANDBOTE else real(app)
-
 		with self.on(REMINDER_DAY):
 			self.use("Proposal")
 			self.sweep()
 			preview = restore(json.loads(latest("Payment Schedule", row_of(name)).preview))
 			action = owners.level_actions(owners.forderungsbote(), preview["dunning_type"])[0]
 			with (
-				mock.patch.object(owners, "_described", side_effect=as_described),
 				mock.patch.object(owners, "rule_refusals", return_value={}),
 				mock.patch.object(owners, "rule_title", return_value=None),
 				mock.patch(
@@ -857,3 +877,91 @@ class DescribedInterfaceTest(SchemeTestCase):
 			self.assertEqual(owners.rule_refusals([self.rule], "Dunning"), {self.rule: "rule_disabled"})
 		with mock.patch.object(owners, "_offered", return_value=None):
 			self.assertEqual(owners.rule_refusals([self.rule], "Dunning"), {})
+
+
+class RulesOfVersandboteTest(SchemeTestCase):
+	"""The dispatch rules a level names, as Versandbote judges them: a rule that sends every Dunning by itself when it
+	is submitted would send the Dunning a second time beside the pack, or without the decision of its level, so
+	nothing is made; the titles of the rules are read by whoever reads the Dunnings."""
+
+	def rule_on_submit(self) -> str:
+		"""A rule of the company that sends every Dunning by itself when it is submitted, disabled after the test."""
+		name = (
+			frappe.get_doc(
+				{
+					"doctype": "Dispatch Rule",
+					"title": ON_SUBMIT,
+					"document_type": "Dunning",
+					"event": "Submit",
+					"company": COMPANY,
+					"channel": "email",
+					"recipient_source": "Contact of the Document",
+					"sender_account": EMAIL_ACCOUNT,
+					"email_template": TEMPLATE,
+					"attachment_source": "None",
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		self.addCleanup(frappe.db.set_value, "Dispatch Rule", name, "disabled", 1)
+		return name
+
+	def test_a_rule_that_sends_every_dunning_on_submit_keeps_the_pack_from_sending_it_twice(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		other = self.rule_on_submit()
+		self.assertEqual(
+			owners.rules_sending_by_itself(self.rule, "Dunning"), [{"name": other, "title": ON_SUBMIT}]
+		)
+		with self.on(REMINDER_DAY):
+			self.sweep()
+			decision = latest("Payment Schedule", row_of(name))
+			self.assertEqual(decision.executed, 0)
+			self.assertEqual(check_reason(decision, "receivables.dispatch_ready"), "dispatch_refused")
+			self.assertEqual(
+				check_detail(decision, "receivables.dispatch_ready"),
+				f"{self.rule}: another_rule_sends_by_itself",
+			)
+			with self.assertRaises(frappe.ValidationError) as refused:
+				site.execute(restore(json.loads(decision.preview)))
+		self.assertIn(ON_SUBMIT, str(refused.exception))
+		self.assertEqual(dunnings(name), [])
+		self.assertFalse(frappe.db.exists("Dispatch", {"document_type": "Dunning", "rule": other}))
+
+	def test_a_level_whose_rule_sends_on_submit_is_not_made(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		frappe.db.set_value("Dispatch Rule", self.rule, "event", "Submit")
+		self.addCleanup(frappe.db.set_value, "Dispatch Rule", self.rule, "event", "Manual")
+		with self.on(REMINDER_DAY):
+			self.sweep()
+			decision = latest("Payment Schedule", row_of(name))
+			self.assertEqual(decision.executed, 0)
+			self.assertEqual(
+				check_detail(decision, "receivables.dispatch_ready"), f"{self.rule}: rule_sends_by_itself"
+			)
+			with self.assertRaises(frappe.ValidationError):
+				site.execute(restore(json.loads(decision.preview)))
+		self.assertEqual(dunnings(name), [])
+		self.assertEqual(frappe.db.count("Dispatch", {"document_type": "Dunning", "rule": self.rule}), 0)
+
+	def test_an_accounts_user_reads_the_title_of_the_rule(self):
+		with as_user(user("accounts_user")):
+			self.assertEqual(owners.rule_title(self.rule), DISPATCH_RULE)
+			self.assertIn(
+				{"value": self.rule, "label": DISPATCH_RULE},
+				owners.rule_options(level("Zahlungserinnerung")),
+			)
+
+	def test_an_action_without_a_rule_is_refused_with_the_rules_that_could_send_it(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		with self.on(REMINDER_DAY), mock.patch.object(owners, "plain", side_effect=without_rule):
+			self.use("Proposal")
+			self.sweep()
+			decision = latest("Payment Schedule", row_of(name))
+			with self.assertRaises(frappe.ValidationError) as refused:
+				site.execute(restore(json.loads(decision.preview)))
+		self.assertIn(DISPATCH_RULE, str(refused.exception))
+		self.assertEqual(dunnings(name), [])

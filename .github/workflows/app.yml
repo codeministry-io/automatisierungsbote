@@ -138,7 +138,7 @@ jobs:
           FORDERUNGSBOTE_BRANCH: main
           FORDERUNGSBOTE_COMMIT: a73a891e393364a5fac61577e7861be5cbf2c56d
           VERSANDBOTE_BRANCH: main
-          VERSANDBOTE_COMMIT: 15d43e7a71650ae3a058a9650dd92b5e1c1df4d0
+          VERSANDBOTE_COMMIT: 9629419a6f21d188a7396466e98693109f27701e
         run: |
           bench get-app erpnext --branch version-16
           bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
