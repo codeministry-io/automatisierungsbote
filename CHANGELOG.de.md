@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 97487dcc9ebab676ef50d83a2420afc82a018f9851238fd3a17581a821b47959 -->
+<!-- translated from CHANGELOG.md sha256 2ec0e0d072104da8ccbf10ba4d476dc1f0ffb3881d930db156f5c6dc2f7e9e8f -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -14,6 +14,9 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 - Eine Regel, deren Texte mit Platzhaltern einen Platzhalter nennen, den ihre Aktion nicht anbietet, oder eine Klammer haben, die zu keinem gehört, wird beim Speichern abgelehnt, wie das Formular ihrer Parameter es schon tut.
 
 ### Geändert
+### Geändert
+
+- Ein Muster der sicheren Teilmenge wird mit einem Code und seinen Angaben zurückgewiesen, wie Bankbote es zurückweist (die gemeinsamen Fälle bei Bankbote 6bd5d3f, mit ihren Codes), und das Formular einer Regel gibt die Zurückweisung in der Sprache des Benutzers wieder statt als englischen Satz; was die Teilmenge nimmt, zurückweist und findet, bleibt gleich.
 
 - Das Paket Belege liest E-Rechnungen mit einvoice-parser, der E-Rechnungs-Bibliothek der App-Familie, die die App nun als Abhängigkeit erklärt (auf einen Commit festgelegt, bis die Bibliothek ein Release hat; die Aktualisierung der Bench oder `bench setup requirements` installiert sie mit git von GitHub). Die Struktur eines Belegs und ihre Wörter bleiben, wie sie sind, Zahlungsart-Code 3 eingeschlossen, den das Paket weiter als Lastschrift liest; was anders gelesen wird ([Architektur](docs/de/architecture.md#dokumente-lesen)):
   - Ein PDF, das nur Drucken oder Kopieren einschränkt, wird gelesen; bisher wurde es als verschlüsselt abgelehnt. Ein PDF, das ein Passwort verlangt, bleibt abgelehnt.
