@@ -4,7 +4,7 @@
 
 All notable changes to Automatisierungsbote are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The German mirror is [CHANGELOG.de.md](CHANGELOG.de.md); a change is entered in both in the same pull request.
 
-## [Unreleased]
+## [0.12.0] - 2026-12-30
 
 ### Added
 
@@ -15,7 +15,6 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A trigger may name, as a query like that of the sweep, the documents that become due for an evaluation as time passes (`Trigger.due`), such as an overdue invoice; the sweep takes a second look at those whose latest decision is open, whatever their age, through the same path as for any open decision, waits a day after a failed evaluation, and chooses the open decisions before its limit, so that handled ones take no place ([Engine](docs/en/engine.md#documents-that-become-due)).
 - A rule whose texts with placeholders name a placeholder its action does not offer, or have a brace that is not part of one, is refused when it is saved, as the form of its parameters already refuses it.
 
-### Changed
 ### Changed
 
 - A pattern of the safe subset is refused with a code and its parameters, as Bankbote refuses it (the shared cases at Bankbote eb56aa2, with their codes), and the form of a rule words the refusal in the language of the user instead of an English sentence; what the subset takes, refuses and finds is unchanged.
