@@ -567,6 +567,7 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 		)
 	day = computed(preview).get("day")
 	if day != _today():
+		forget_due_cases()
 		raise CaseChanged("computed_for_another_day", _(messages.REMINDER_ANOTHER_DAY).format(day, _today()))
 	_sendable(owners.level_actions(owner, preview["dunning_type"]), preview["dunning_type"])
 	try:
@@ -584,6 +585,7 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 		if code == CONCURRENT:
 			raise frappe.QueryDeadlockError(text) from None
 		if code in STALE:
+			forget_due_cases()
 			raise CaseChanged(code, text) from None
 		frappe.throw(_(messages.REMINDER_REFUSED).format(code, text))
 	forget_due_cases()
