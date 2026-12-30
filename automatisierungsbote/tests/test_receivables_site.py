@@ -89,7 +89,11 @@ def require_sister_apps() -> None:
 
 
 def level(title: str) -> str:
-	return frappe.db.get_value("Dunning Type", {"dunning_type": title, "company": COMPANY}, "name")
+	"""The Dunning Type of a level of the German preset, which Forderungsbote titles with the company's abbreviation."""
+	abbr = frappe.db.get_value("Company", COMPANY, "abbr")
+	return frappe.db.get_value(
+		"Dunning Type", {"dunning_type": ("in", (f"{title} ({abbr})", title)), "company": COMPANY}, "name"
+	)
 
 
 def customer(name: str, **values) -> str:
@@ -635,7 +639,9 @@ class SchemeTest(SchemeTestCase):
 		owner = owners.forderungsbote()
 		with (
 			self.on(REMINDER_DAY),
-			mock.patch("forderungsbote.api.due_reminders", wraps=owner["due_reminders"]) as asked,
+			mock.patch(
+				"forderungsbote.api.due_reminders", autospec=True, side_effect=owner["due_reminders"]
+			) as asked,
 		):
 			site.forget_due_cases()
 			engine.evaluate("Payment Schedule", row_of(name), 1)
