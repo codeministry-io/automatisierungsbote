@@ -518,6 +518,25 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual((again.executed, again.generation), (1, first.generation + 1))
 		self.assertEqual(len(dunnings(name)), 1)
 
+	def test_a_concurrent_change_ends_the_transaction_as_a_deadlock_does(self):
+		with self.on(POSTED):
+			name = invoice(119)
+
+		def concurrent(*args, **kwargs):
+			from forderungsbote.dunning_levels import refuse
+
+			refuse("concurrent_change", "Another job dunned the case at the same moment.")
+
+		with self.on(REMINDER_DAY):
+			self.use("Proposal")
+			self.sweep()
+			decision = latest("Payment Schedule", row_of(name))
+			with (
+				mock.patch("forderungsbote.api.make_dunning", side_effect=concurrent),
+				self.assertRaises(frappe.QueryDeadlockError),
+			):
+				site.execute(restore(json.loads(decision.preview)))
+
 	def test_a_confirmation_on_a_later_day_shows_the_figures_of_that_day_first(self):
 		with self.on(POSTED):
 			name = invoice(119)
