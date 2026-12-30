@@ -80,6 +80,9 @@ class ChecksTest(TestCase):
 			),
 			(checks.POSSIBLE, {"refusal": "rows_differ"}, "dunning_refused", "rows_differ"),
 			(checks.POSSIBLE, {"refusal": "letter_outdated"}, "letter_outdated", ""),
+			(checks.POSSIBLE, {"refusal": "letter_incomplete"}, "letter_incomplete", ""),
+			(checks.POSSIBLE, {"refusal": "draft_edited"}, "draft_edited", ""),
+			(checks.POSSIBLE, {"refusal": "draft_other_date"}, "draft_other_date", ""),
 			(
 				checks.POSSIBLE,
 				{OF_THE_DAY: {**DAY, "interest_problem": "The rate of 2026-07-01 is not known."}},
@@ -240,6 +243,8 @@ class ChecksTest(TestCase):
 			"condition_error",
 			"channel_unknown",
 			"another_rule_sends_by_itself",
+			"document_unknown",
+			"not_permitted",
 		)
 		self.assertEqual(sorted(checks.DISPATCH_CODES), sorted(codes))
 		self.assertEqual(
