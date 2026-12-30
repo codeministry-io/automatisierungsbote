@@ -9,11 +9,9 @@ lowers what the next letter claims; a decision whose case changed since is refus
 second execution finds the Dunning and the dispatch of the first; a shadow decision is certain only where the Dunning
 would be made and sent; without Versandbote nothing is made; Undo cancels the Dunning and leaves its dispatch.
 
-Forderungsbote's actions of a level name no dispatch rule yet. The CI job gives `Dunning Type Action` the field
-`dispatch_rule` before the tests (`tests.ci.stand_in_for_the_dispatch_rule_of_an_action`), standing in for the addition
-the pack is built against (`packs/receivables/owners.py`). Without both sister apps the tests are skipped: the job
-without them runs `test_receivables_without_sister_apps.py`. The jobs run at once in the test, through the engine's own
-enqueue; the e-mail queue is never sent."""
+The levels are loaded from Forderungsbote's German preset with the dispatch rule of each level. Without both sister
+apps the tests are skipped: the job without them runs `test_receivables_without_sister_apps.py`. The jobs run at once
+in the test, through the engine's own enqueue; the e-mail queue is never sent."""
 
 import json
 import unittest
@@ -45,6 +43,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 )
 
 setUpModule, tearDownModule = helpers.site_guard()
+PLAIN = owners.plain
 
 DECISION = "Automation Decision"
 RULE = "Automation Rule"
@@ -72,6 +71,11 @@ LEVELS = (
 	"2. Mahnung",
 	"2. Mahnung (Verbraucher)",
 )
+
+
+def without_rule(action) -> dict:
+	"""An action of a level as one that names no dispatch rule."""
+	return {**PLAIN(action), owners.RULE_FIELD: None}
 
 
 def require_sister_apps() -> None:
@@ -249,14 +253,9 @@ class SchemeTestCase(IntegrationTestCase):
 					"year_end_date": "2026-12-31",
 				}
 			).insert()
-		load = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")
-		load(COMPANY, account("Interest received"))
-		assert frappe.get_meta(owners.ACTION_DOCTYPE).has_field(owners.RULE_FIELD), (
-			"the CI step stand_in_for_the_dispatch_rule_of_an_action gives the actions their dispatch rule"
-		)
 		cls.rule = set_up_dispatch()
-		for title in LEVELS:
-			frappe.db.set_value(owners.ACTION_DOCTYPE, {"parent": level(title)}, owners.RULE_FIELD, cls.rule)
+		load = frappe.get_attr("forderungsbote.dunning_levels.load_german_presets")
+		load(COMPANY, account("Interest received"), dict.fromkeys(LEVELS, cls.rule))
 		customer(CONSUMER, customer_type="Individual")
 		customer(EXCLUDED)
 		values = {
@@ -485,7 +484,7 @@ class WhatWouldReallyHappenTest(SchemeTestCase):
 		with self.on(POSTED):
 			name = invoice(119)
 		with self.on(REMINDER_DAY):
-			with mock.patch.object(owners, "_rule_field", return_value=False):
+			with mock.patch.object(owners, "plain", side_effect=without_rule):
 				self.sweep()
 			without = latest("Payment Schedule", row_of(name))
 			self.sweep()
@@ -553,53 +552,40 @@ class WhatWouldReallyHappenTest(SchemeTestCase):
 
 
 class DescribedInterfaceTest(SchemeTestCase):
-	"""A sister app with `api.describe()` counts as present only with the interface number the pack speaks and every
-	function the pack calls; the pinned commits without it are probed by the arguments of the functions."""
+	"""A sister app counts as present only when its `api.describe()` names the interface number the pack speaks and
+	every function the pack calls; only Versandbote, whose pinned commit has no `describe()` yet, is probed by the
+	arguments of its functions."""
 
 	def test_describe_decides_presence_and_version(self):
 		names = sorted(owners.CLAIMS_FUNCTIONS)
+		number = owners.INTERFACES["forderungsbote"]
 		for described, present in (
-			({"interface": owners.INTERFACES["forderungsbote"], "functions": names}, True),
-			({"interface": owners.INTERFACES["forderungsbote"] + 1, "functions": names}, False),
-			({"interface": owners.INTERFACES["forderungsbote"], "functions": names[1:]}, False),
+			({"interface": number, "functions": names}, True),
+			({"interface": number + 1, "functions": names}, False),
+			({"interface": number, "functions": names[1:]}, False),
 			({}, False),
-			(None, True),
+			(None, False),
 		):
 			with (
 				self.subTest(described=described),
 				mock.patch.object(owners, "_described", return_value=described),
 			):
 				self.assertEqual(owners.forderungsbote() is not None, present)
+		self.assertIsNotNone(owners.forderungsbote())
+		with mock.patch.object(owners, "_described", return_value=None):
+			self.assertIsNotNone(owners.versandbote())
 
-	def test_the_actions_of_a_level_come_from_dunning_level_where_it_gives_them(self):
-		answer = {
-			"actions": [
-				{"action": "Send by E-Mail", "execution": "Automatic", "dispatch_rule": DISPATCH_RULE}
-			]
-		}
-		with mock.patch.object(owners, "_offered", return_value=lambda dunning_type: answer):
-			self.assertEqual(
-				owners.level_actions(level("Zahlungserinnerung")),
-				[
-					{
-						"action": "Send by E-Mail",
-						"channel": None,
-						"print_format": None,
-						"execution": "Automatic",
-						"dispatch_rule": DISPATCH_RULE,
-					}
-				],
-			)
-		with mock.patch.object(owners, "_offered", return_value=lambda dunning_type: {"dunning_level": 1}):
-			self.assertEqual(
-				[action["dispatch_rule"] for action in owners.level_actions(level("Zahlungserinnerung"))],
-				[self.rule],
-			)
+	def test_the_actions_of_a_level_come_from_dunning_level(self):
+		(action,) = owners.level_actions(owners.forderungsbote(), level("Zahlungserinnerung"))
+		self.assertEqual(
+			(action["action"], action["execution"], action["dispatch_rule"]),
+			("Send by E-Mail", "Automatic", self.rule),
+		)
+		self.assertEqual(owners.level_actions({"dunning_level": lambda dunning_type: None}, "x"), [])
 
 	def test_check_rule_is_asked_where_versandbote_offers_it(self):
-		with mock.patch.object(owners, "_offered", return_value=lambda rule, doctype: "rule_disabled"):
-			self.assertEqual(
-				owners.rule_refusals([DISPATCH_RULE], "Dunning"), {DISPATCH_RULE: "rule_disabled"}
-			)
+		offered = {owners.RULE_CHECK: lambda rule, doctype: "rule_disabled"}
+		with mock.patch.object(owners, "_offered", return_value=offered):
+			self.assertEqual(owners.rule_refusals([self.rule], "Dunning"), {self.rule: "rule_disabled"})
 		with mock.patch.object(owners, "_offered", return_value=None):
-			self.assertEqual(owners.rule_refusals([DISPATCH_RULE], "Dunning"), {})
+			self.assertEqual(owners.rule_refusals([self.rule], "Dunning"), {})
