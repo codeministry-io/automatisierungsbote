@@ -1,0 +1,7 @@
+{
+	"about": "Where safe_pattern_cases.json comes from: the same file in Bankbote, copied unchanged from this commit; test_pattern_shared_cases.py checks its SHA-256.",
+	"repository": "encircle360-oss/bankbote",
+	"path": "bankbote/tests/safe_pattern_cases.json",
+	"commit": "eb56aa20456c6ea509e5c75c5afa84baea6ad2ee",
+	"sha256": "c292c6fefc47291489fd14764052cded3a87752b37ea161eacfafdf75f49a71d"
+}
