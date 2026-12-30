@@ -53,7 +53,6 @@ CONTACT = "accounts-payable@example.com"
 SENDER = "dunning@example.com"
 EMAIL_ACCOUNT = "Example Dunning Letters"
 TEMPLATE = "Example Dunning Letter by E-Mail"
-PRINT_FORMAT = "Example Dunning Letter"
 DISPATCH_RULE = "Example Dunning by E-Mail"
 """The title of the dispatch rule; Versandbote names the rule itself."""
 CONSUMER = "Example Private Customer"
@@ -185,8 +184,8 @@ def pay(name: str, amount: float, reference: str) -> None:
 
 
 def set_up_dispatch() -> str:
-	"""An outgoing e-mail account, an e-mail template, a print format of Dunning and the dispatch rule every level's
-	action names; returns the name of the rule."""
+	"""An outgoing e-mail account, an e-mail template and the dispatch rule every level's action names, without an
+	attachment, since the CI renders no PDF; returns the name of the rule."""
 	if not frappe.db.exists("Email Account", EMAIL_ACCOUNT):
 		document = frappe.get_doc(
 			{
@@ -208,20 +207,7 @@ def set_up_dispatch() -> str:
 			"name": TEMPLATE,
 			"subject": "Mahnung {{ doc.name }}",
 			"use_html": 1,
-			"response_html": "<p>Bitte zahlen Sie {{ formatted.grand_total }}; die Mahnung {{ doc.name }} liegt bei.</p>",
-		},
-	)
-	make(
-		"Print Format",
-		PRINT_FORMAT,
-		{
-			"name": PRINT_FORMAT,
-			"doc_type": "Dunning",
-			"module": "Accounts",
-			"standard": "No",
-			"custom_format": 1,
-			"print_format_type": "Jinja",
-			"html": "<p>{{ doc.name }}</p>",
+			"response_html": "<p>Bitte zahlen Sie {{ formatted.grand_total }}; zur Mahnung {{ doc.name }}.</p>",
 		},
 	)
 	return (
@@ -236,8 +222,7 @@ def set_up_dispatch() -> str:
 				"recipient_source": "Contact of the Document",
 				"sender_account": EMAIL_ACCOUNT,
 				"email_template": TEMPLATE,
-				"attachment_source": "Print Format",
-				"print_format": PRINT_FORMAT,
+				"attachment_source": "None",
 			}
 		)
 		.insert(ignore_permissions=True)

@@ -162,6 +162,14 @@ class TextsTest(TestCase):
 		for text in (None, "not json", "{}", '[["a", "1"]]', '[["a", "x", "2026-03-01"]]'):
 			self.assertEqual(facts.read_credits(text), [])
 
+	def test_amounts_of_a_period_the_site_gives_as_floats_are_kept_as_exact_text(self):
+		periods = json.loads(
+			facts.periods_text([{**PERIOD, "outstanding": 119.0, "rate": 10.27, "amount": 0.54}])
+		)
+		self.assertEqual(
+			(periods[0]["outstanding"], periods[0]["rate"], periods[0]["amount"]), ("119.0", "10.27", "0.54")
+		)
+
 	def test_lists_and_refusals_read_back_from_their_text(self):
 		periods = json.loads(facts.periods_text([PERIOD]))
 		self.assertEqual(periods[0]["from_date"], "2026-03-22")
