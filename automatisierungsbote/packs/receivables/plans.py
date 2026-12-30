@@ -361,6 +361,7 @@ def describe_case(facts: Mapping[str, object]) -> DocumentView:
 		)
 	)
 	labels = {fact.key: fact.label for fact in keys.FACTS}
+	chosen = {fact.key for fact in keys.FACTS if fact.choices}
 	shown = (
 		keys.CUSTOMER_NAME,
 		keys.CLAIMS_APP,
@@ -374,7 +375,11 @@ def describe_case(facts: Mapping[str, object]) -> DocumentView:
 	)
 	return DocumentView(
 		headline,
-		tuple(Row(labels[key], facts[key]) for key in shown if key in facts),
+		tuple(
+			Row(labels[key], Term(str(facts[key])) if key in chosen else facts[key])
+			for key in shown
+			if key in facts
+		),
 		tuple(labels[key] for key in shown if key not in facts),
 		Summary(
 			day=facts.get(keys.DUE_DATE),

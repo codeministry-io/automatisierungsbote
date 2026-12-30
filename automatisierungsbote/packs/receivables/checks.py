@@ -21,7 +21,10 @@ What can change between the decision and the execution, the outstanding amount a
 hands to Forderungsbote when it makes the Dunning (`site.execute`), which refuses a case that changed. The codes of
 the reasons are part of the public contract."""
 
+import re
 from collections.abc import Callable, Mapping
+from datetime import date
+from decimal import Decimal
 
 from automatisierungsbote.core.display import Sentence, Term
 from automatisierungsbote.core.registry import Check
@@ -97,6 +100,8 @@ TEXTS = (*TITLES.values(), *SENTENCES.values())
 
 
 ACTION_CODES = frozenset({"action_by_confirmation", "no_dispatch_rule"})
+DATE_CODES = frozenset({"bank_data_fresh", "bank_data_stale"})
+"""The reasons whose detail is a date, which the user interface formats."""
 """The reasons whose detail names actions of a level, which the user interface translates one by one."""
 
 
@@ -107,7 +112,35 @@ def explain(code: str, detail: str) -> Sentence | None:
 		return None
 	if code in ACTION_CODES:
 		return Sentence(text, {"detail": [Term(item) for item in detail.split(", ") if item]})
+	if code in DATE_CODES:
+		return Sentence(text, {"detail": _date(detail)})
+	if code == "unassigned_payment":
+		return Sentence(text, {"detail": _credits(detail)})
 	return Sentence(text, {"detail": detail})
+
+
+def _date(detail: str) -> object:
+	try:
+		return date.fromisoformat(detail)
+	except ValueError:
+		return detail
+
+
+CREDIT = re.compile(r"(\S+) \((-?\d+(?:\.\d+)?), (\d{4}-\d{2}-\d{2})\)")
+
+
+def _credits(detail: str) -> object:
+	"""The credits a reason names, each with its amount and date as values; the text as it is where it does not read."""
+	found = list(CREDIT.finditer(detail))
+	if not found or ", ".join(item[0] for item in found) != detail:
+		return detail
+	return [
+		Sentence(
+			"{name} ({amount}, {day})",
+			{"name": item[1], "amount": Decimal(item[2]), "day": date.fromisoformat(item[3])},
+		)
+		for item in found
+	]
 
 
 def _result(name: str, ok: bool, passed: str, failed: str, detail: object = "") -> CheckResult:

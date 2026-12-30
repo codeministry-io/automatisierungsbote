@@ -1932,7 +1932,6 @@ Type of the customer,Kundentyp
 "Versandbote is not available ({0}), so no Dunning is made that could not be sent.","Versandbote ist nicht verfügbar ({0}), daher wird keine Mahnung erstellt, die nicht verschickt werden könnte."
 "Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made.","Versandbote lehnt ab, die Mahnung nach den Regeln ihrer Stufe zu verschicken ({0}), daher wird sie nicht erstellt."
 Sweep Now,Sofort durchgehen
-"The sweep of the company ran: {0} documents scheduled for their first evaluation, {1} open decisions looked at again and {2} of them recorded anew, {3} documents scheduled again after a change of mode, {4} decisions compared or settled by their draft, {5} cases tried again with the model provider.","Der Durchlauf des Unternehmens ist gelaufen: {0} Dokumente zur ersten Bewertung eingeplant, {1} offene Entscheidungen erneut angesehen und {2} davon neu festgehalten, {3} Dokumente nach einer Änderung des Modus erneut eingeplant, {4} Entscheidungen verglichen oder über ihren Entwurf erledigt, {5} Fälle beim Modellanbieter erneut versucht."
 Business,Geschäftskunde
 By Confirmation,Nach Bestätigung
 Consumer,Verbraucher
@@ -1965,3 +1964,15 @@ a quantifier may not follow a quantifier,auf eine Wiederholung darf keine Wieder
 "a repetition such as {{1,3}} is not closed","eine Wiederholung wie {{1,3}} ist nicht geschlossen"
 a repetition is at most {limit},eine Wiederholung ist höchstens {limit}
 "the repetition {{{minimum},{maximum}}} runs backwards","die Wiederholung {{{minimum},{maximum}}} läuft rückwärts"
+{0} document scheduled for its first evaluation,{0} Dokument zur ersten Bewertung eingeplant
+{0} documents scheduled for their first evaluation,{0} Dokumente zur ersten Bewertung eingeplant
+{0} open decision looked at again,{0} offene Entscheidung erneut angesehen
+{0} open decisions looked at again,{0} offene Entscheidungen erneut angesehen
+{0} of them recorded anew,davon {0} neu festgehalten
+{0} document scheduled again after a change of mode,{0} Dokument nach einer Änderung des Modus erneut eingeplant
+{0} documents scheduled again after a change of mode,{0} Dokumente nach einer Änderung des Modus erneut eingeplant
+{0} decision compared or settled by its draft,{0} Entscheidung verglichen oder über ihren Entwurf erledigt
+{0} decisions compared or settled by their draft,{0} Entscheidungen verglichen oder über ihren Entwurf erledigt
+{0} case tried again with the model provider,{0} Fall beim Modellanbieter erneut versucht
+{0} cases tried again with the model provider,{0} Fälle beim Modellanbieter erneut versucht
+The sweep of the company ran: {0}.,Der Durchlauf des Unternehmens ist gelaufen: {0}.
