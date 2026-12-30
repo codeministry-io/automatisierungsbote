@@ -48,6 +48,7 @@ from automatisierungsbote.core.lifecycle import (
 	mode_transition,
 	state_transition,
 )
+from automatisierungsbote.core.pattern import worded
 from automatisierungsbote.core.readings import model_set_identity
 from automatisierungsbote.core.registry import LINK_TYPES, FactType, Kind, RegistryError, offered_suggestions
 from automatisierungsbote.core.rules import (
@@ -143,7 +144,12 @@ def core_rule(doc) -> Rule:
 	except InvalidRows as error:
 		frappe.throw(
 			"<br>".join(
-				_(messages.ROW_PROBLEMS[problem.code]).format(problem.row, escape_html(problem.detail))
+				_(messages.ROW_PROBLEMS[problem.code]).format(
+					problem.row,
+					escape_html(
+						worded(problem.detail, _) if problem.code == "pattern_invalid" else problem.detail
+					),
+				)
 				for problem in error.problems
 			)
 		)

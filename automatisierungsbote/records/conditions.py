@@ -23,7 +23,7 @@ from decimal import Decimal
 
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Conditions, Group, Operator, Row
-from automatisierungsbote.core.pattern import PatternError, compile_pattern
+from automatisierungsbote.core.pattern import PatternError, compile_pattern, refusal_detail
 from automatisierungsbote.core.registry import FactType
 
 OPERATORS: Mapping[Operator, str] = {
@@ -216,7 +216,7 @@ def _row(position: int, row: ConditionRow, fact_types: Mapping[str, FactType]) -
 		try:
 			compile_pattern(values[0])
 		except PatternError as error:
-			raise refuse("pattern_invalid", str(error)) from None
+			raise refuse("pattern_invalid", refusal_detail(error)) from None
 	if operator == Operator.BETWEEN:
 		if values[0] > values[1]:  # type: ignore[operator]
 			raise refuse("between_order")
