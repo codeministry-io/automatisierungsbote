@@ -2,7 +2,7 @@ name: App
 
 # The tests without a bench with their coverage gate, the Frappe semgrep rules, and the tests in a real Frappe 16
 # and ERPNext 16 site: install on a fresh site, migrate twice, run the Frappe tests, remove the app and check the
-# site without it.
+# site without it; and the Frappe tests on a site with the sister apps Forderungsbote and Versandbote.
 on:
   push:
     branches: [main]
@@ -77,6 +77,8 @@ jobs:
 
   frappe:
     name: Frappe site (ERPNext v16)
+    # Without Forderungsbote and Versandbote: the tests of the receivables pack that need them skip, and
+    # test_receivables_without_sister_apps.py proves the pack without them on the site.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -261,3 +263,101 @@ jobs:
           bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
           (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
+
+  frappe-with-sister-apps:
+    name: Frappe site with Forderungsbote and Versandbote (ERPNext v16)
+    # The receivables pack has Forderungsbote make the Dunnings and Versandbote send them; this job walks the dunning
+    # scheme with both, each at a commit of its main branch. The job above runs the core and every pack without them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The model library the app declares loads its table of models from the network on import unless told to
+      # use the copy it ships; no step of the tests reaches a service.
+      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports:
+          - 13000:6379
+      redis-queue:
+        image: redis:alpine
+        ports:
+          - 11000:6379
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Set up a bench with Frappe and ERPNext version-16
+        run: |
+          pip install frappe-bench==5.31.1
+          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch version-16 ~/frappe-bench
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
+          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
+
+      - name: Make a site with ERPNext, Forderungsbote and Versandbote
+        # Each sister app is taken from its main branch and checked out at the commit the pack is built against.
+        working-directory: /home/runner/frappe-bench
+        env:
+          CI: 'Yes'
+          FORDERUNGSBOTE_COMMIT: 4ca0fbc8513232b4dbacfac9a67f11f3899b6bd4
+          VERSANDBOTE_COMMIT: 15d43e7a71650ae3a058a9650dd92b5e1c1df4d0
+        run: |
+          bench get-app erpnext --branch version-16
+          bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch main --skip-assets
+          git -C apps/forderungsbote fetch --quiet origin "$FORDERUNGSBOTE_COMMIT"
+          git -C apps/forderungsbote checkout --quiet "$FORDERUNGSBOTE_COMMIT"
+          test "$(git -C apps/forderungsbote rev-parse HEAD)" = "$FORDERUNGSBOTE_COMMIT"
+          bench get-app versandbote https://github.com/encircle360-oss/versandbote --branch main --skip-assets
+          git -C apps/versandbote fetch --quiet origin "$VERSANDBOTE_COMMIT"
+          git -C apps/versandbote checkout --quiet "$VERSANDBOTE_COMMIT"
+          test "$(git -C apps/versandbote rev-parse HEAD)" = "$VERSANDBOTE_COMMIT"
+          bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
+          bench setup requirements --dev
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app erpnext
+          bench --site test_site install-app forderungsbote
+          bench --site test_site install-app versandbote
+
+      - name: Install the app
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench --site test_site install-app automatisierungsbote
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_with_the_app)
+
+      - name: Stand in for the dispatch rule of an action of a level
+        # Forderungsbote's actions of a level name no dispatch rule yet; the receivables pack is built against that
+        # addition, and this field stands in for it (packs/receivables/owners.py).
+        working-directory: /home/runner/frappe-bench
+        run: |
+          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site stand_in_for_the_dispatch_rule_of_an_action)
+
+      - name: Run the Frappe tests
+        working-directory: /home/runner/frappe-bench
+        env:
+          TYPE: server
+        run: |
+          bench --site test_site set-config allow_tests true
+          bench --site test_site run-tests --app automatisierungsbote
