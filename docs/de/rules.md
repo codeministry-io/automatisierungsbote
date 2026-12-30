@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 44ac3685db3e646f825f487b19d8e393d5e6e627da615926b22b4c49b1f81a53 -->
+<!-- translated from docs/en/rules.md sha256 9f5907914c561e2b0114cdf068014e4a22fa5903ee7368982df590ceb6c5ccfd -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -45,7 +45,7 @@ Eine Zeile mit `regex` nutzt eine sichere Teilmenge regulärer Ausdrücke (`core
 - `*`, `+`, `?`, `{n}`, `{n,}` und `{n,m}` nach einem Zeichen, `.` oder einer Klasse, mit n und m höchstens 50;
 - `^` am Anfang und `$` am Ende einer Alternative und `|` zwischen Alternativen.
 
-Gruppen, Rückverweise, Vorausschau und Rückschau, genügsame oder besitzergreifende Quantoren und Schalter werden beim Übersetzen der Regel zurückgewiesen. Ein Muster hat höchstens 200 Zeichen und höchstens 400 Schritte, wenn seine Wiederholungen ausgeschrieben sind. Ein Muster sucht überall im Text, wenn es nicht verankert ist, und achtet nicht auf Groß- und Kleinschreibung. Ein Text mit mehr als 10.000 Zeichen wird nicht durchsucht; die Zeile ist dann unbekannt.
+Gruppen, Rückverweise, Vorausschau und Rückschau, genügsame oder besitzergreifende Quantoren und Schalter werden beim Übersetzen der Regel zurückgewiesen. Jede Zurückweisung hat einen Code mit seinen Angaben, derselbe wie in Bankbote, und das Formular der Regel gibt sie in der Sprache des Benutzers wieder, etwa „Look-arounds wie (?=...) werden nicht unterstützt: die Nummer selbst schreiben“. Ein Muster hat höchstens 200 Zeichen und höchstens 400 Schritte, wenn seine Wiederholungen ausgeschrieben sind. Ein Muster sucht überall im Text, wenn es nicht verankert ist, und achtet nicht auf Groß- und Kleinschreibung. Ein Text mit mehr als 10.000 Zeichen wird nicht durchsucht; die Zeile ist dann unbekannt.
 
 ## Drei Werte
 

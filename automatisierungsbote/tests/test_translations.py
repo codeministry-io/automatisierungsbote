@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import TestCase
 
 from automatisierungsbote import about, hooks, messages
+from automatisierungsbote.core import pattern
 from automatisierungsbote.core.registry import Kind, build
 from automatisierungsbote.packs import PACKS
 from automatisierungsbote.packs.accounting import pickers, starter, tax_accounts, transit
@@ -212,6 +213,9 @@ class TranslationsTest(TestCase):
 		self.assertTrue(messages.TEXTS)
 		self.assertEqual(sorted(set(messages.TEXTS) - self.german.keys()), [])
 
+	def test_every_refusal_of_a_pattern(self):
+		self.assertEqual(sorted(set(pattern.TEXTS) - self.german.keys()), [])
+
 	def test_every_message_of_the_settings_of_the_accounting_pack(self):
 		self.assertEqual(sorted({text.value for text in SETTINGS_TEXTS} - self.german.keys()), [])
 
@@ -320,6 +324,7 @@ class TranslationsTest(TestCase):
 			| doctype_texts()
 			| script_texts()
 			| set(messages.TEXTS)
+			| set(pattern.TEXTS)
 			| {text.value for text in SETTINGS_TEXTS}
 			| fact_labels()
 			| title_texts()

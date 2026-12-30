@@ -9,7 +9,16 @@ import time
 from pathlib import Path
 from unittest import TestCase
 
-from automatisierungsbote.core.pattern import MAX_SEARCHED, PatternError, compile_pattern
+from automatisierungsbote.core.pattern import (
+	MAX_SEARCHED,
+	MESSAGES,
+	TEXTS,
+	PatternError,
+	compile_pattern,
+	read_refusal,
+	refusal_detail,
+	worded,
+)
 
 CASES = json.loads(Path(__file__).with_name("safe_pattern_cases.json").read_text(encoding="utf-8"))
 
@@ -24,6 +33,13 @@ class SharedCasesTest(TestCase):
 		for source in CASES["refused"]:
 			with self.subTest(pattern=source), self.assertRaises(PatternError):
 				compile_pattern(source)
+
+	def test_each_refusal_has_its_code(self):
+		for source, code in CASES["refusal_codes"]:
+			with self.subTest(pattern=source), self.assertRaises(PatternError) as refused:
+				compile_pattern(source)
+			self.assertEqual(refused.exception.code, code)
+			self.assertIn(code, MESSAGES)
 
 	def test_where_a_pattern_is_found_ignoring_case(self):
 		for source, text, expected in CASES["search"]:
@@ -45,3 +61,42 @@ class BoundTest(TestCase):
 				self.assertIsNone(pattern.numbers(("a " * length)[:length]))
 				self.assertLess(time.monotonic() - started, 10.0)
 		self.assertIsNone(compile_pattern("a").numbers("a " * MAX_SEARCHED))
+
+
+class RefusalTest(TestCase):
+	def test_a_refusal_is_its_english_sentence_with_its_parameters(self):
+		with self.assertRaises(PatternError) as refused:
+			compile_pattern("[z-a]")
+		error = refused.exception
+		self.assertEqual(
+			(error.code, error.params, str(error)),
+			("pattern_range_backwards", {"low": "z", "high": "a"}, "the range z-a runs backwards"),
+		)
+		self.assertEqual(TEXTS, tuple(MESSAGES.values()))
+
+	def test_a_refusal_is_worded_through_the_translation_from_its_detail(self):
+		with self.assertRaises(PatternError) as refused:
+			compile_pattern("a{3,2}")
+		detail = refusal_detail(refused.exception)
+		self.assertEqual(
+			read_refusal(detail), ("pattern_repetition_backwards", {"minimum": "3", "maximum": "2"})
+		)
+		german = {
+			MESSAGES[
+				"pattern_repetition_backwards"
+			]: "die Wiederholung {{{minimum},{maximum}}} läuft rückwärts"
+		}
+		self.assertEqual(
+			worded(detail, lambda text: german.get(text, text)), "die Wiederholung {3,2} läuft rückwärts"
+		)
+		for unreadable in (
+			"",
+			"not json",
+			"[]",
+			'["unknown", {}]',
+			'["pattern_empty", []]',
+			'["pattern_range_backwards", {}]',
+		):
+			with self.subTest(detail=unreadable):
+				self.assertIsNone(read_refusal(unreadable))
+				self.assertEqual(worded(unreadable, str), unreadable)
