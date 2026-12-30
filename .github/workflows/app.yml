@@ -327,11 +327,11 @@ jobs:
         run: |
           bench get-app erpnext --branch version-16
           bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch main --skip-assets
-          git -C apps/forderungsbote fetch --quiet origin "$FORDERUNGSBOTE_COMMIT"
+          git -C apps/forderungsbote fetch --quiet upstream "$FORDERUNGSBOTE_COMMIT"
           git -C apps/forderungsbote checkout --quiet "$FORDERUNGSBOTE_COMMIT"
           test "$(git -C apps/forderungsbote rev-parse HEAD)" = "$FORDERUNGSBOTE_COMMIT"
           bench get-app versandbote https://github.com/encircle360-oss/versandbote --branch main --skip-assets
-          git -C apps/versandbote fetch --quiet origin "$VERSANDBOTE_COMMIT"
+          git -C apps/versandbote fetch --quiet upstream "$VERSANDBOTE_COMMIT"
           git -C apps/versandbote checkout --quiet "$VERSANDBOTE_COMMIT"
           test "$(git -C apps/versandbote rev-parse HEAD)" = "$VERSANDBOTE_COMMIT"
           bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
