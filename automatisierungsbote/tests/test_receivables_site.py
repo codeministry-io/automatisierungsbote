@@ -23,6 +23,7 @@ from frappe.tests import IntegrationTestCase
 from frappe.utils import flt, getdate
 
 from automatisierungsbote import decisions, engine, receivables_rules, site_registry
+from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.guard import writing
 from automatisierungsbote.packs.receivables import owners, site, starter
 from automatisierungsbote.records.values import restore
@@ -329,6 +330,22 @@ class SchemeTestCase(IntegrationTestCase):
 		engine._due_company(registry, COMPANY)
 		self.drain()
 
+	def assert_interest(self, dunning, expected: list[tuple]) -> None:
+		"""The interest periods of a Dunning carried by no earlier one, each with its days, rate and amount."""
+		found = [
+			(str(row.from_date), str(row.to_date), row.days, flt(row.rate, 2), flt(row.amount, 2))
+			for row in dunning.interest_periods
+			if not row.carried_from
+		]
+		self.assertEqual(found, expected)
+
+	def assert_periods_add_up(self, dunning) -> None:
+		"""Each period of its own is its balance at its rate for its days, Actual/365, to the cent."""
+		for row in dunning.interest_periods:
+			if not row.carried_from:
+				expected = Decimal(str(row.outstanding)) * Decimal(str(row.rate)) * row.days / 36500
+				self.assertLessEqual(abs(Decimal(str(row.amount)) - expected), Decimal("0.01"), row.as_dict())
+
 	def remind(self, name: str):
 		"""The payment reminder of the invoice, made automatically on the reminder day; returns the Dunning."""
 		with self.on(REMINDER_DAY):
@@ -383,13 +400,16 @@ class SchemeTest(SchemeTestCase):
 			self.sweep()
 		proposal = latest("Dunning", reminder.name)
 		self.assertEqual((proposal.outcome, proposal.executed), ("Proposal", 0), proposal.reasons)
-		self.assertEqual(failed_checks(proposal), {"receivables.sent_automatically"})
+		self.assertEqual(
+			failed_checks(proposal),
+			{"receivables.sent_automatically", "receivables.previous_dunning_dispatched"},
+		)
 		preview = restore(json.loads(proposal.preview))
+		day = preview[OF_THE_DAY]
 		self.assertEqual((preview["level"], preview["dunning_type"]), (2, level("1. Mahnung")))
-		self.assertEqual(preview["flat_sum"], Decimal(40))
-		self.assertGreater(preview["total_interest"], 0)
-		self.assertTrue(preview["periods"])
-		self.assertEqual(getdate(preview["payment_deadline"]), getdate("2026-04-08"))
+		self.assertEqual((day["day"], day["flat_sum"]), (getdate(FIRST_LETTER_DAY), Decimal(40)))
+		self.assertEqual(day["total_interest"], Decimal("0.07"))
+		self.assertEqual(getdate(day["payment_deadline"]), getdate("2026-04-08"))
 		self.assertEqual(len(dunnings(name)), 1)
 
 		proposal, first = self.confirm_next(reminder.name, FIRST_LETTER_DAY)
@@ -397,9 +417,8 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual(
 			(first.docstatus, first.dunning_type, flt(first.dunning_fee)), (1, level("1. Mahnung"), 40)
 		)
-		self.assertEqual(flt(first.grand_total), flt(preview["grand_total"]))
-		self.assertTrue(first.interest_periods)
-		self.assertEqual({flt(period.spread) for period in first.interest_periods}, {9})
+		self.assertEqual(flt(first.grand_total), flt(day["grand_total"]))
+		self.assert_interest(first, [("2026-03-24", "2026-03-25", 2, 10.27, 0.07)])
 		self.assertEqual([item.rule for item in dispatches(first.name)], [self.rule])
 
 		proposal, second = self.confirm_next(first.name, SECOND_LETTER_DAY)
@@ -408,6 +427,7 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual((second.dunning_type, flt(second.dunning_fee)), (level("2. Mahnung"), 40))
 		self.assertGreaterEqual(flt(second.grand_total), 119 + 40)
 		self.assertLess(flt(second.grand_total), 119 + 80)
+		self.assert_periods_add_up(second)
 		self.assertEqual([item.rule for item in dispatches(second.name)], [self.rule])
 		self.assertEqual(len(dunnings(name)), 3)
 
@@ -418,7 +438,13 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual(reminder.dunning_type, level("Zahlungserinnerung"))
 		_proposal, first = self.confirm_next(reminder.name, FIRST_LETTER_DAY)
 		self.assertEqual((first.dunning_type, flt(first.dunning_fee)), (level("1. Mahnung (Verbraucher)"), 0))
-		self.assertEqual({flt(period.spread) for period in first.interest_periods}, {5})
+		self.assert_interest(first, [("2026-03-24", "2026-03-25", 2, 6.27, 0.08)])
+		_proposal, second = self.confirm_next(first.name, SECOND_LETTER_DAY)
+		self.assertEqual(
+			(second.dunning_type, flt(second.dunning_fee)), (level("2. Mahnung (Verbraucher)"), 0)
+		)
+		self.assertEqual({flt(period.spread) for period in second.interest_periods}, {5})
+		self.assert_periods_add_up(second)
 
 	def test_a_customer_excluded_is_only_proposed_and_nothing_is_made(self):
 		with self.on(POSTED):
@@ -440,7 +466,7 @@ class SchemeTest(SchemeTestCase):
 		self.assertEqual(restore(json.loads(proposal.preview))["outstanding"], Decimal(69))
 		self.assertEqual(flt(first.total_outstanding), 69)
 
-	def test_a_decision_whose_case_changed_since_is_refused_by_forderungsbote(self):
+	def test_a_decision_whose_case_changed_since_is_evaluated_again_and_dunned_with_the_new_figures(self):
 		with self.on(POSTED):
 			name = invoice(119)
 		reminder = self.remind(name)
@@ -448,12 +474,151 @@ class SchemeTest(SchemeTestCase):
 			self.sweep()
 			proposal = latest("Dunning", reminder.name)
 			pay(name, 19, "EXAMPLE-PART-2")
-			with as_user(user("manager")), self.assertRaises(frappe.ValidationError) as refused:
+			with as_user(user("manager")):
 				decisions.confirm(proposal.name)
-		self.assertIn("outstanding_changed", str(refused.exception))
-		proposal.reload()
-		self.assertEqual(proposal.executed, 0)
+			proposal.reload()
+			self.assertEqual(proposal.executed, 0)
+			self.assertEqual(len(dunnings(name)), 1)
+			self.drain()
+			again = latest("Dunning", reminder.name)
+			self.assertGreater(again.generation, proposal.generation)
+			self.assertEqual(restore(json.loads(again.preview))["outstanding"], Decimal(100))
+			with as_user(user("manager")):
+				decisions.confirm(again.name)
+		self.assertEqual(
+			flt(
+				frappe.get_doc("Dunning", latest("Dunning", reminder.name).result_document).total_outstanding
+			),
+			100,
+		)
+
+	def test_a_stale_refusal_of_an_automatic_execution_is_looked_at_again_and_dunned(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		make = frappe.get_attr("forderungsbote.api.make_dunning")
+		refused = []
+
+		def stale_once(*args, **kwargs):
+			if not refused:
+				from forderungsbote.dunning_levels import refuse
+
+				refused.append(True)
+				refuse("outstanding_changed", "What is outstanding changed.")
+			return make(*args, **kwargs)
+
+		with self.on(REMINDER_DAY):
+			with mock.patch("forderungsbote.api.make_dunning", side_effect=stale_once):
+				self.sweep()
+			first = latest("Payment Schedule", row_of(name))
+			self.assertEqual((first.outcome, first.executed), ("Proposal", 0))
+			self.assertIn("case_changed", [item["code"] for item in json.loads(first.reasons)])
+			self.assertEqual(dunnings(name), [])
+			self.sweep()
+		again = latest("Payment Schedule", row_of(name))
+		self.assertEqual((again.executed, again.generation), (1, first.generation + 1))
 		self.assertEqual(len(dunnings(name)), 1)
+
+	def test_a_confirmation_on_a_later_day_shows_the_figures_of_that_day_first(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		reminder = self.remind(name)
+		with self.on(FIRST_LETTER_DAY):
+			self.sweep()
+		proposal = latest("Dunning", reminder.name)
+		with self.on("2026-03-27"):
+			with as_user(user("manager")):
+				decisions.confirm(proposal.name)
+			self.assertEqual(len(dunnings(name)), 1)
+			self.drain()
+			again = latest("Dunning", reminder.name)
+			day = restore(json.loads(again.preview))[OF_THE_DAY]
+			self.assertEqual((day["day"], day["total_interest"]), (getdate("2026-03-27"), Decimal("0.13")))
+			with as_user(user("manager")):
+				decisions.confirm(again.name)
+		(_reminder, first) = dunnings(name)
+		self.assertEqual(
+			(getdate(first.posting_date), flt(first.total_interest)), (getdate("2026-03-27"), 0.13)
+		)
+
+	def test_a_proposal_left_open_for_five_days_keeps_one_generation(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		reminder = self.remind(name)
+		transaction(GIRO, getdate("2026-04-30"), deposit=1.01, description="Example bank row")
+		days = ("2026-03-25", "2026-03-26", "2026-03-27", "2026-03-28", "2026-03-29")
+		for day in days:
+			with self.on(day):
+				site.forget_due_cases()
+				engine._sweep_company(site_registry.registry(), COMPANY)
+				self.drain()
+				engine._due_company(site_registry.registry(), COMPANY)
+				self.drain()
+		generations = frappe.get_all(
+			DECISION, filters={"subject_type": "Dunning", "subject": reminder.name}, pluck="generation"
+		)
+		self.assertEqual(generations, [1])
+
+	def test_sending_that_raises_after_the_dunning_is_made_rolls_the_dunning_back(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		with (
+			self.on(REMINDER_DAY),
+			mock.patch("versandbote.api.send", side_effect=RuntimeError("no channel")),
+		):
+			self.sweep()
+		decision = latest("Payment Schedule", row_of(name))
+		self.assertEqual((decision.outcome, decision.executed), ("Proposal", 0))
+		self.assertIn("execution_failed", [item["code"] for item in json.loads(decision.reasons)])
+		self.assertEqual(dunnings(name), [])
+		self.assertEqual(frappe.db.count("Overdue Payment", {"sales_invoice": name}), 0)
+
+	def test_a_dispatch_check_that_refuses_after_the_dunning_is_made_rolls_it_back(self):
+		with self.on(POSTED):
+			name = invoice(119)
+
+		def refusing(rules, doctype, name=None):
+			return {rules[0]: "rule_does_not_apply"} if name else {}
+
+		with self.on(REMINDER_DAY), mock.patch.object(owners, "rule_refusals", side_effect=refusing):
+			self.sweep()
+		decision = latest("Payment Schedule", row_of(name))
+		self.assertEqual(decision.executed, 0)
+		self.assertIn("rule_does_not_apply", decision.reasons)
+		self.assertEqual(dunnings(name), [])
+
+	def test_a_dispatch_that_ends_failed_keeps_the_dunning_and_holds_the_next_letter_for_a_person(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		with (
+			self.on(REMINDER_DAY),
+			mock.patch("frappe.sendmail", side_effect=RuntimeError("the mail server refuses")),
+		):
+			self.sweep()
+		decision = latest("Payment Schedule", row_of(name))
+		(reminder,) = dunnings(name)
+		(sent,) = dispatches(reminder.name)
+		self.assertEqual((decision.executed, sent.status), (1, "Failed"))
+		states = [{"name": sent.name, "rule": sent.rule, "status": sent.status}]
+		with self.on(FIRST_LETTER_DAY), mock.patch.object(owners, "dispatches", return_value=states):
+			self.sweep()
+		proposal = latest("Dunning", reminder.name)
+		self.assertEqual(
+			check_reason(proposal, "receivables.previous_dunning_dispatched"), "previous_not_sent"
+		)
+
+	def test_an_evaluation_reads_the_due_list_of_the_company_at_most_once(self):
+		with self.on(POSTED):
+			name = invoice(119)
+		owner = owners.forderungsbote()
+		with (
+			self.on(REMINDER_DAY),
+			mock.patch("forderungsbote.api.due_reminders", wraps=owner["due_reminders"]) as asked,
+		):
+			site.forget_due_cases()
+			engine.evaluate("Payment Schedule", row_of(name), 1)
+		whole = [call for call in asked.call_args_list if owners.PER_CASE not in call.kwargs]
+		self.assertLessEqual(len(whole), 0 if owners.per_case(owner) else 1)
+		self.assertLessEqual(len(asked.call_args_list), 2)
 
 	def test_a_second_execution_finds_the_dunning_and_the_dispatch_of_the_first(self):
 		with self.on(POSTED):
@@ -499,7 +664,11 @@ class WhatWouldReallyHappenTest(SchemeTestCase):
 	def test_without_versandbote_nothing_is_made(self):
 		with self.on(POSTED):
 			name = invoice(119)
-		with self.on(REMINDER_DAY), mock.patch.object(owners, "versandbote", return_value=None):
+		with (
+			self.on(REMINDER_DAY),
+			mock.patch.object(owners, "versandbote", return_value=None),
+			mock.patch.object(owners, "dispatch_status", return_value="missing"),
+		):
 			self.sweep()
 			decision = latest("Payment Schedule", row_of(name))
 			self.assertEqual((decision.outcome, decision.executed), ("Proposal", 0))
@@ -574,6 +743,11 @@ class DescribedInterfaceTest(SchemeTestCase):
 		self.assertIsNotNone(owners.forderungsbote())
 		with mock.patch.object(owners, "_described", return_value=None):
 			self.assertIsNotNone(owners.versandbote())
+		self.assertEqual((owners.claims_status(), owners.dispatch_status()), ("present", "present"))
+		with mock.patch.object(
+			owners, "_described", return_value={"interface": number + 1, "functions": names}
+		):
+			self.assertEqual(owners.claims_status(), "other_interface")
 
 	def test_the_actions_of_a_level_come_from_dunning_level(self):
 		(action,) = owners.level_actions(owners.forderungsbote(), level("Zahlungserinnerung"))
@@ -584,7 +758,7 @@ class DescribedInterfaceTest(SchemeTestCase):
 		self.assertEqual(owners.level_actions({"dunning_level": lambda dunning_type: None}, "x"), [])
 
 	def test_check_rule_is_asked_where_versandbote_offers_it(self):
-		offered = {owners.RULE_CHECK: lambda rule, doctype: "rule_disabled"}
+		offered = {owners.RULE_CHECK: lambda rule, doctype, name=None: "rule_disabled"}
 		with mock.patch.object(owners, "_offered", return_value=offered):
 			self.assertEqual(owners.rule_refusals([self.rule], "Dunning"), {self.rule: "rule_disabled"})
 		with mock.patch.object(owners, "_offered", return_value=None):

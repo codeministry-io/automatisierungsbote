@@ -78,8 +78,10 @@ class WithoutSisterAppsTest(IntegrationTestCase):
 		installed = frappe.get_installed_apps()
 		if "forderungsbote" in installed:
 			stack.enter_context(mock.patch.object(owners, "forderungsbote", return_value=None))
+			stack.enter_context(mock.patch.object(owners, "claims_status", return_value="missing"))
 		if "versandbote" in installed:
 			stack.enter_context(mock.patch.object(owners, "versandbote", return_value=None))
+			stack.enter_context(mock.patch.object(owners, "dispatch_status", return_value="missing"))
 		stack.enter_context(self.freeze_time("2026-03-20 10:00:00", tick=True))
 		site.forget_due_cases()
 
@@ -107,6 +109,7 @@ class WithoutSisterAppsTest(IntegrationTestCase):
 	def test_the_sister_apps_count_as_missing(self):
 		self.assertIsNone(owners.forderungsbote())
 		self.assertIsNone(owners.versandbote())
+		self.assertEqual((owners.claims_status(), owners.dispatch_status()), ("missing", "missing"))
 
 	def test_the_sweep_finds_no_case(self):
 		name = self.invoice()

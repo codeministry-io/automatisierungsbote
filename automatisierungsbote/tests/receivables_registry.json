@@ -188,6 +188,101 @@
 						"observed": false
 					},
 					{
+						"type": "code",
+						"key": "receivables.forderungsbote_status",
+						"label": "State of Forderungsbote on the site",
+						"choices": [
+							[
+								"present",
+								"Installed and speaks the interface"
+							],
+							[
+								"missing",
+								"Not installed"
+							],
+							[
+								"other_interface",
+								"Installed, but speaks another interface"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.versandbote_status",
+						"label": "State of Versandbote on the site",
+						"choices": [
+							[
+								"present",
+								"Installed and speaks the interface"
+							],
+							[
+								"missing",
+								"Not installed"
+							],
+							[
+								"other_interface",
+								"Installed, but speaks another interface"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.language",
+						"label": "Language of the invoice",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.modes_of_payment",
+						"label": "Modes of payment of the case rows",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "code",
+						"key": "receivables.customer_type",
+						"label": "Type of the customer",
+						"choices": [
+							[
+								"Company",
+								"A company"
+							],
+							[
+								"Individual",
+								"An individual"
+							],
+							[
+								"Partnership",
+								"A partnership"
+							]
+						],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "date",
+						"key": "receivables.evaluated_on",
+						"label": "Day of the evaluation",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
+						"type": "text",
+						"key": "receivables.previous_dispatches",
+						"label": "Dispatches of the latest Dunning with their status",
+						"choices": [],
+						"document_type": null,
+						"observed": false
+					},
+					{
 						"type": "date",
 						"key": "receivables.due_date",
 						"label": "Earliest due date of the case",
@@ -554,7 +649,7 @@
 				"actions": [
 					"receivables.send_reminder"
 				],
-				"title": "No row of the case is collected by SEPA direct debit",
+				"title": "No row of the case is collected by the creditor",
 				"explain": "explain",
 				"confirmation_only": true,
 				"remedy": null
@@ -562,18 +657,18 @@
 		},
 		{
 			"kind": "check",
-			"name": "receivables.recipient_known",
+			"name": "receivables.previous_dunning_dispatched",
 			"pack": "receivables",
 			"declaration": {
 				"type": "Check",
-				"name": "receivables.recipient_known",
-				"evaluate": "recipient_known",
+				"name": "receivables.previous_dunning_dispatched",
+				"evaluate": "previous_dunning_dispatched",
 				"actions": [
 					"receivables.send_reminder"
 				],
-				"title": "The contact of the invoice has an e-mail address",
+				"title": "Every dispatch of the latest Dunning was reported sent",
 				"explain": "explain",
-				"confirmation_only": false,
+				"confirmation_only": true,
 				"remedy": null
 			}
 		},

@@ -54,6 +54,9 @@ PARTY = PartyValues(
 	("ps-1",),
 	customer_name="Example Customer GmbH",
 	recipient=" ap@example.com ",
+	language="de",
+	customer_type="Company",
+	modes=("Example Transfer", "Example Transfer"),
 )
 EMAIL = {
 	"action": "Send by E-Mail",
@@ -188,7 +191,7 @@ class TextsTest(TestCase):
 
 class FactsTest(TestCase):
 	def test_without_forderungsbote_only_the_party_and_the_bank_are_known(self):
-		found = facts.facts(CaseValues(PARTY, TODAY, claims_app=False))
+		found = facts.facts(CaseValues(PARTY, TODAY, claims_status="missing"))
 		self.assertEqual(
 			found,
 			{
@@ -196,13 +199,26 @@ class FactsTest(TestCase):
 				facts.CUSTOMER: "Example Customer",
 				facts.CUSTOMER_NAME: "Example Customer GmbH",
 				facts.CUSTOMER_DISABLED: False,
+				facts.CUSTOMER_TYPE: "Company",
+				facts.LANGUAGE: "de",
+				facts.MODES: '["Example Transfer"]',
 				facts.ROWS: '["ps-1"]',
 				facts.RECIPIENT: "ap@example.com",
 				facts.POSSIBLE_PAYMENTS: 0,
 				facts.POSSIBLE_PAYMENT_NAMES: "[]",
 				facts.CLAIMS_APP: False,
 				facts.DISPATCH_APP: False,
+				facts.CLAIMS_STATUS: "missing",
+				facts.DISPATCH_STATUS: "missing",
+				facts.EVALUATED_ON: TODAY,
 			},
+		)
+		other = facts.facts(
+			CaseValues(PARTY, TODAY, claims_status="other_interface", dispatch_status="present")
+		)
+		self.assertEqual(
+			(other[facts.CLAIMS_APP], other[facts.CLAIMS_STATUS], other[facts.DISPATCH_APP]),
+			(False, "other_interface", True),
 		)
 
 	def test_a_document_that_decides_no_due_case_has_no_facts_of_the_claim(self):
@@ -237,7 +253,9 @@ class FactsTest(TestCase):
 				case=case(LATER),
 				preview=preview,
 				actions=(EMAIL,),
+				dispatch_status="present",
 				dispatch_refusals={"Example Reminder by E-Mail": "rule_disabled"},
+				previous_dispatches=({"name": "DSP-00001", "rule": "r", "status": "Queued"},),
 			)
 		)
 		self.assertEqual(
@@ -247,6 +265,9 @@ class FactsTest(TestCase):
 				facts.CUSTOMER: "Example Customer",
 				facts.CUSTOMER_NAME: "Example Customer GmbH",
 				facts.CUSTOMER_DISABLED: False,
+				facts.CUSTOMER_TYPE: "Company",
+				facts.LANGUAGE: "de",
+				facts.MODES: '["Example Transfer"]',
 				facts.ROWS: '["ps-1"]',
 				facts.RECIPIENT: "ap@example.com",
 				facts.BANK_DATE: date(2026, 4, 3),
@@ -255,6 +276,10 @@ class FactsTest(TestCase):
 				facts.POSSIBLE_PAYMENT_NAMES: '[["ACC-BTN-2026-00009", "3.00", "2026-04-01"]]',
 				facts.CLAIMS_APP: True,
 				facts.DISPATCH_APP: True,
+				facts.CLAIMS_STATUS: "present",
+				facts.DISPATCH_STATUS: "present",
+				facts.EVALUATED_ON: TODAY,
+				facts.PREVIOUS_DISPATCHES: '[{"dispatch": "DSP-00001", "status": "Queued"}]',
 				facts.DUE_DATE: date(2026, 3, 2),
 				facts.DAYS_OVERDUE: 35,
 				facts.OUTSTANDING: Decimal("119.00"),
@@ -289,6 +314,17 @@ class FactsTest(TestCase):
 		self.assertFalse(found[facts.DISPATCH_APP])
 		for key in (facts.FLAT_SUM, facts.TOTAL, facts.PERIODS, facts.DEADLINE, facts.DISPATCH_REFUSALS):
 			self.assertNotIn(key, found)
+
+	def test_a_declaration_collected_by_the_creditor_comes_before_the_sepa_one(self):
+		for answer, collected in (
+			({**ANSWER, "collected_by_creditor": True}, True),
+			({**ANSWER, "collected_by_creditor": False, "collected_by_sepa_direct_debit": True}, False),
+			({**ANSWER, "collected_by_sepa_direct_debit": True}, True),
+		):
+			with self.subTest(answer=answer):
+				self.assertIs(
+					facts.facts(CaseValues(PARTY, TODAY, case=case(answer)))[facts.DIRECT_DEBIT], collected
+				)
 
 	def test_a_case_without_a_preview_has_no_charges(self):
 		found = facts.facts(CaseValues(PARTY, TODAY, case=case(ANSWER)))

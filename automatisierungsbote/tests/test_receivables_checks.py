@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.packs.receivables import checks
 from automatisierungsbote.packs.receivables.plans import SEND_REMINDER
 
@@ -16,15 +17,19 @@ EMAIL = {
 	"execution": "Automatic",
 	"dispatch_rule": "Example Reminder by E-Mail",
 }
+DAY = {"day": date(2026, 3, 25), "interest_problem": "", "grand_total": Decimal("159.00")}
 SOUND = {
 	"claims_app": True,
+	"claims_status": "present",
 	"refusal": "",
-	"interest_problem": "",
-	"grand_total": Decimal("159.00"),
+	"dunning_type": "1. Mahnung - EX",
+	OF_THE_DAY: DAY,
 	"actions": [EMAIL],
 	"dispatch_app": True,
+	"dispatch_status": "present",
 	"dispatch_refusals": {},
-	"recipient": "ap@example.com",
+	"reminder": "DUNN-03-26-00001",
+	"previous_dispatches": [{"dispatch": "DSP-00001", "status": "Sent"}],
 	"bank_data_fresh": True,
 	"bank_data_date": date(2026, 3, 20),
 	"possible_payments": "",
@@ -48,29 +53,54 @@ class ChecksTest(TestCase):
 				result = run(name, SOUND)
 				self.assertTrue(result.passed, result.reason)
 				self.assertEqual(result.check, name)
-		self.assertEqual(run(checks.POSSIBLE, SOUND).reason.detail, "159.00")
+		self.assertEqual(run(checks.POSSIBLE, SOUND).reason.detail, "1. Mahnung - EX")
 		self.assertEqual(run(checks.DISPATCH, SOUND).reason.detail, "Example Reminder by E-Mail")
-		self.assertEqual(run(checks.RECIPIENT, SOUND).reason.detail, "ap@example.com")
+		self.assertEqual(run(checks.DISPATCHED, SOUND).reason.detail, "DUNN-03-26-00001")
+		first = run(checks.DISPATCHED, {**SOUND, "reminder": None, "previous_dispatches": None})
+		self.assertEqual((first.passed, first.reason.code), (True, "no_previous_dunning"))
 		self.assertEqual(run(checks.BANK_FRESH, SOUND).reason.detail, "2026-03-20")
 
 	def test_each_near_miss_fails_its_check_with_its_reason(self):
 		confirmed = {**EMAIL, "execution": "By Confirmation"}
 		silent = {**EMAIL, "execution": None, "action": "Send by Post"}
 		for name, changes, code, detail in (
-			(checks.POSSIBLE, {"claims_app": False}, "forderungsbote_missing", ""),
-			(checks.POSSIBLE, {"claims_app": None}, "forderungsbote_missing", ""),
+			(
+				checks.POSSIBLE,
+				{"claims_app": False, "claims_status": "missing"},
+				"forderungsbote_missing",
+				"",
+			),
+			(checks.POSSIBLE, {"claims_app": None, "claims_status": None}, "forderungsbote_missing", ""),
+			(
+				checks.POSSIBLE,
+				{"claims_app": False, "claims_status": "other_interface"},
+				"forderungsbote_other_interface",
+				"",
+			),
 			(checks.POSSIBLE, {"refusal": "rows_differ"}, "dunning_refused", "rows_differ"),
 			(
 				checks.POSSIBLE,
-				{"interest_problem": "The rate of 2026-07-01 is not known."},
+				{OF_THE_DAY: {**DAY, "interest_problem": "The rate of 2026-07-01 is not known."}},
 				"interest_unknown",
 				"The rate of 2026-07-01 is not known.",
 			),
-			(checks.POSSIBLE, {"grand_total": None}, "input_missing", "grand_total"),
+			(checks.POSSIBLE, {OF_THE_DAY: {**DAY, "grand_total": None}}, "input_missing", "grand_total"),
+			(checks.POSSIBLE, {OF_THE_DAY: None}, "input_missing", "grand_total"),
 			(checks.DISPATCH, {"actions": []}, "no_action", ""),
 			(checks.DISPATCH, {"actions": None}, "input_missing", "actions"),
 			(checks.DISPATCH, {"actions": ["Send by E-Mail"]}, "input_missing", "actions"),
-			(checks.DISPATCH, {"dispatch_app": False}, "versandbote_missing", ""),
+			(
+				checks.DISPATCH,
+				{"dispatch_app": False, "dispatch_status": "missing"},
+				"versandbote_missing",
+				"",
+			),
+			(
+				checks.DISPATCH,
+				{"dispatch_app": False, "dispatch_status": "other_interface"},
+				"versandbote_other_interface",
+				"",
+			),
 			(
 				checks.DISPATCH,
 				{"actions": [EMAIL, {**EMAIL, "action": "Send by Post", "dispatch_rule": None}]},
@@ -83,8 +113,20 @@ class ChecksTest(TestCase):
 				"dispatch_refused",
 				"Example Reminder by E-Mail: rule_disabled",
 			),
-			(checks.RECIPIENT, {"recipient": ""}, "recipient_missing", ""),
-			(checks.RECIPIENT, {"recipient": "@"}, "recipient_missing", ""),
+			(checks.DISPATCHED, {"previous_dispatches": None}, "dispatch_state_unknown", "DUNN-03-26-00001"),
+			(checks.DISPATCHED, {"previous_dispatches": []}, "previous_not_dispatched", "DUNN-03-26-00001"),
+			(
+				checks.DISPATCHED,
+				{
+					"previous_dispatches": [
+						{"dispatch": "DSP-00001", "status": "Sent"},
+						{"dispatch": "DSP-00002", "status": "Failed"},
+						{"dispatch": "DSP-00003", "status": "Queued"},
+					]
+				},
+				"previous_not_sent",
+				"DSP-00002: Failed, DSP-00003: Queued",
+			),
 			(checks.AUTOMATIC, {"actions": [EMAIL, confirmed]}, "action_by_confirmation", "Send by E-Mail"),
 			(checks.AUTOMATIC, {"actions": [silent]}, "action_by_confirmation", "Send by Post"),
 			(checks.AUTOMATIC, {"actions": None}, "input_missing", "actions"),
@@ -125,9 +167,10 @@ class ChecksTest(TestCase):
 		classes = {name: only for name, _evaluate, only in checks.CHECKS}
 		self.assertEqual(
 			{name for name, only in classes.items() if not only},
-			{checks.POSSIBLE, checks.DISPATCH, checks.RECIPIENT},
+			{checks.POSSIBLE, checks.DISPATCH},
 		)
 		self.assertTrue(classes[checks.AUTOMATIC])
+		self.assertTrue(classes[checks.DISPATCHED])
 		for check in checks.declarations():
 			self.assertEqual(check.actions, (SEND_REMINDER,))
 			self.assertEqual(check.title, checks.TITLES[check.name])
@@ -140,6 +183,7 @@ class ChecksTest(TestCase):
 			"receivables.latest_reminder",
 			"receivables.first_reminder_without_charges",
 			"receivables.no_charges_for_consumers",
+			"receivables.recipient_known",
 		):
 			self.assertNotIn(gone, names)
 

@@ -17,6 +17,7 @@ from automatisierungsbote.core.display import (
 	Term,
 	render,
 )
+from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.core.registry import ParameterType
 from automatisierungsbote.packs.receivables import facts as keys
 from automatisierungsbote.packs.receivables import plans
@@ -60,6 +61,10 @@ FACTS = {
 	),
 	keys.CLAIMS_APP: True,
 	keys.DISPATCH_APP: True,
+	keys.CLAIMS_STATUS: "present",
+	keys.DISPATCH_STATUS: "present",
+	keys.EVALUATED_ON: date(2026, 4, 6),
+	keys.PREVIOUS_DISPATCHES: '[{"dispatch": "DSP-00001", "status": "Sent"}]',
 	keys.DUE_DATE: date(2026, 3, 2),
 	keys.DAYS_OVERDUE: 35,
 	keys.OUTSTANDING: Decimal("119.00"),
@@ -88,7 +93,7 @@ class BuildTest(TestCase):
 	def test_the_preview_holds_what_forderungsbote_computes_and_what_the_checks_read(self):
 		preview = plans.build(FACTS, {**RULE, "excluded_customers": ["Example Excluded Customer", "", 3]})
 		self.assertEqual(
-			{key: preview[key] for key in preview if key not in ("periods", "actions")},
+			{key: preview[key] for key in preview if key not in (OF_THE_DAY, "actions")},
 			{
 				"subject": ["Dunning", "DUNN-03-26-00001"],
 				"invoice": "ACC-SINV-2026-00042",
@@ -106,14 +111,11 @@ class BuildTest(TestCase):
 				"due_date": date(2026, 3, 2),
 				"due_since": date(2026, 3, 22),
 				"claims_app": True,
+				"claims_status": "present",
 				"refusal": "",
-				"flat_sum": Decimal(40),
-				"total_interest": Decimal("0.54"),
-				"grand_total": Decimal("159.54"),
-				"payment_deadline": date(2026, 4, 20),
-				"charges_note": "DUNN-02-26-00004 is not carried forward (consumer).",
-				"interest_problem": "",
 				"dispatch_app": True,
+				"dispatch_status": "present",
+				"previous_dispatches": [{"dispatch": "DSP-00001", "status": "Sent"}],
 				"dispatch_refusals": {},
 				"recipient": "ap@example.com",
 				"direct_debit": False,
@@ -126,7 +128,20 @@ class BuildTest(TestCase):
 			},
 		)
 		self.assertEqual(preview["actions"], [EMAIL])
-		self.assertEqual(preview["periods"][0]["amount"], "0.54")
+		day = preview[OF_THE_DAY]
+		self.assertEqual(
+			{key: day[key] for key in day if key != "periods"},
+			{
+				"day": date(2026, 4, 6),
+				"flat_sum": Decimal(40),
+				"total_interest": Decimal("0.54"),
+				"grand_total": Decimal("159.54"),
+				"payment_deadline": date(2026, 4, 20),
+				"charges_note": "DUNN-02-26-00004 is not carried forward (consumer).",
+				"interest_problem": "",
+			},
+		)
+		self.assertEqual(day["periods"][0]["amount"], "0.54")
 
 	def test_the_parameters_of_the_decision(self):
 		for parameters, fresh, within, shown in (
@@ -178,7 +193,15 @@ class BuildTest(TestCase):
 			),
 			(None, None, None, False, ""),
 		)
-		self.assertEqual((preview["bank_data_fresh"], preview["rows"], preview["periods"]), (False, [], []))
+		self.assertEqual(
+			(
+				preview["bank_data_fresh"],
+				preview["rows"],
+				preview[OF_THE_DAY]["periods"],
+				preview["previous_dispatches"],
+			),
+			(False, [], [], None),
+		)
 		self.assertIs(
 			plans.build({**FACTS, keys.DAYS_OVERDUE: None}, {"max_automatic_days": 5})[
 				"within_automatic_days"
@@ -242,6 +265,7 @@ class DescribeTest(TestCase):
 				("Kind of customer", Term("Business")),
 				("Level reached so far", 1),
 				("Outstanding amount", Money(Decimal("119.00"), "EUR")),
+				("Computed for", date(2026, 4, 6)),
 				("Flat sum", Money(Decimal(40), "EUR")),
 				(
 					"Interest period",
@@ -303,7 +327,7 @@ class DescribeTest(TestCase):
 
 	def test_a_preview_without_values_is_shown_all_the_same(self):
 		view = plans.describe(
-			{"interest_problem": "The rate is not known.", "periods": ["x"], "actions": ["x"]}
+			{OF_THE_DAY: {"interest_problem": "The rate is not known.", "periods": ["x"]}, "actions": ["x"]}
 		)
 		rows = {row.label: row.value for row in view.voucher.rows}
 		self.assertEqual(
@@ -323,7 +347,7 @@ class DescribeTest(TestCase):
 
 	def test_amounts_and_days_that_do_not_read_are_left_empty(self):
 		period = {"from_date": "not a date", "to_date": None, "outstanding": "x", "amount": "Infinity"}
-		view = plans.describe({"periods": [period], "flat_sum": Decimal(3), "currency": 3})
+		view = plans.describe({OF_THE_DAY: {"periods": [period], "flat_sum": Decimal(3)}, "currency": 3})
 		rows = {row.label: row.value for row in view.voucher.rows}
 		self.assertEqual(rows["Flat sum"], Money(Decimal(3), None))
 		values = rows["Interest period"].values
