@@ -115,7 +115,7 @@ class PhrasesTest(TestCase):
 		)
 		self.assertEqual(
 			said(views.sentence("setting_invalid", {"setting": "transit_account,odd_one"})),
-			"A setting is missing or not valid: Transit Account, odd_one.",
+			"A setting is missing or not valid: Transit account in Bankbote's Reconciliation Settings, odd_one.",
 		)
 		self.assertEqual(
 			said(views.sentence("direction_does_not_fit", {"kind": "sales", "amount": "-5"})),
@@ -454,7 +454,7 @@ class ProposalTest(TestCase):
 		self.assertEqual(
 			said(views.describe_proposal(preview).headline),
 			"No voucher is proposed, because the posting is not certain: "
-			"A setting is missing or not valid: Fee Expense Account.",
+			"A setting is missing or not valid: Bank fee account in Bankbote's Reconciliation Settings.",
 		)
 
 	def test_a_preview_without_reasons_or_with_unknown_codes(self):

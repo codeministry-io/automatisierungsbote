@@ -122,6 +122,7 @@ A new rule starts in the mode Shadow, in which it posts nothing and its decision
 
 - Frappe 16 and ERPNext 16
 - Python 3.14
+- For the accounting pack: Bankbote 0.18.0 or later on the same site (the first version with `bankbote.interface` 1); the core and the other packs work without it
 
 ## Installation
 

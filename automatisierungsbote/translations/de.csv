@@ -353,10 +353,8 @@ Direction (deposit or withdrawal),Richtung (Eingang oder Ausgang)
 End-to-end reference,Ende-zu-Ende-Referenz
 Event Codes of Transfers,Ereigniscodes der Umbuchungen
 Event code of the payment service,Ereigniscode des Zahlungsdienstes
-Fee Expense Account,Aufwandskonto für Gebühren
 Fee row of the payment service,Gebührenzeile des Zahlungsdienstes
 Fees and Interest,Gebühren und Zinsen
-How many days the two legs of a transfer may be apart.,Wie viele Tage die beiden Teile einer Umbuchung auseinanderliegen dürfen.
 IBANs of the Payment Service,IBANs des Zahlungsdienstes
 Intercompany,Verbundenes Unternehmen
 Interest Income Account,Ertragskonto für Zinsen
@@ -405,8 +403,6 @@ Party: {0},Partei: {0}
 Mandate reference,Mandatsreferenz
 Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung
 Own Banks of the Bank Accounts,Eigene Banken der Bankkonten
-Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern
-Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern
 Payment Service,Zahlungsdienst
 "Per Bank Account, the names and IBANs under which its own bank books fees and interest.","Je Bankkonto die Namen und IBANs, unter denen seine eigene Bank Gebühren und Zinsen bucht."
 Purpose code,Verwendungszweckcode
@@ -416,17 +412,11 @@ Rows from or to these IBANs always go to review.,Zeilen von oder an diese IBANs 
 Stop List,Sperrliste
 Stopped Counterparties,Gesperrte Gegenseiten
 The Bank Account that holds the balance of the payment service.,"Das Bankkonto, das das Guthaben des Zahlungsdienstes führt."
-The ledger account of money in transit between own accounts; not a Bank or Cash account.,Das Sachkonto für Geld unterwegs zwischen eigenen Konten; kein Bank- oder Kassenkonto.
 The liability accounts by role and the payees of their liabilities.,Die Verbindlichkeitskonten nach Rolle und die Empfänger ihrer Verbindlichkeiten.
 Transaction type,Transaktionsart
-Transit Account,Geldtransitkonto
-Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen
 {0} does not have the documented form.,{0} hat nicht die beschriebene Form.
 {0} holds an IBAN with wrong check digits: {1}.,{0} enthält eine IBAN mit falschen Prüfziffern: {1}.
-{0} is not a pattern of the safe subset.,{0} ist kein Muster der sicheren Teilmenge.
-{0} must be a whole number of days from 0 up.,{0} muss eine ganze Zahl von Tagen ab 0 sein.
 {0} must not be negative.,{0} darf nicht negativ sein.
-"{0} must not name a Bank or Cash account, because ERPNext counts every such line in the clearance of a voucher.","{0} darf kein Bank- oder Kassenkonto nennen, weil ERPNext jede solche Zeile beim Ausgleich eines Belegs mitzählt."
 {0} names a Bank Account that is not a Bank Account of the company.,"{0} nennt ein Bankkonto, das kein Bankkonto des Unternehmens ist."
 {0} names a disabled account.,{0} nennt ein deaktiviertes Konto.
 {0} names a group account.,{0} nennt ein Gruppenkonto.
@@ -521,7 +511,6 @@ Paid amount,Gezahlter Betrag
 Part of the row is allocated already.,Ein Teil der Zeile ist bereits zugeordnet.
 Party of the payment,Partei der Zahlung
 Party type of a line,Parteityp einer Zeile
-Pattern of invoice numbers,Muster der Rechnungsnummern
 Payment made,Zahlungsausgang
 Payment received,Zahlungseingang
 Payment type,Zahlungsart
@@ -791,7 +780,6 @@ One value of the fact {name},Ein Wert des Fakts {name}
 One value of the parameter {name},Ein Wert des Parameters {name}
 The fields {fields},Die Felder {fields}
 "Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows.","Es werden nur die ersten {0} Datensätze gezeigt: Grenzen Sie die Filter ein, um den Rest zu sehen, und addieren Sie diese Zeilen nicht."
-The Bank Posting Settings of {0} name no transit account.,Die Einstellungen für Bankbuchungen von {0} nennen kein Geldtransitkonto.
 Open leg,Offener Teil
 Open legs,Offene Teile
 Posted by hand or by something else,Von Hand oder anders gebucht
@@ -1238,18 +1226,6 @@ The action of this rule declares no values that can be shown as fields.,"Die Akt
 The rule also holds values the action does not offer as fields: {0}. They can only be shown as JSON; leave them as they are unless you know what they do.,"Die Regel enthält außerdem Werte, die die Aktion nicht als Felder anbietet: {0}. Sie lassen sich nur als JSON zeigen; lassen Sie sie, wie sie sind, wenn Sie nicht wissen, was sie bewirken."
 The voucher gets this text:,Der Beleg erhält diesen Text:
 "Patterns are derived from sales or purchase invoices only, not from {0}.","Muster werden nur aus Ausgangs- oder Eingangsrechnungen abgeleitet, nicht aus {0}."
-"A pattern of the numbers of your own sales invoices, such as ACC-SINV-\d{4}-\d{5}, where \d stands for a digit and {4} for four of them; empty, an invoice is found by its whole number.","Ein Muster der Nummern Ihrer eigenen Ausgangsrechnungen, etwa ACC-SINV-\d{4}-\d{5}, wobei \d für eine Ziffer steht und {4} für vier davon; leer wird eine Rechnung an ihrer vollständigen Nummer erkannt."
-"A pattern of the numbers your suppliers give their invoices, such as RE-?\d+, where \d+ stands for one or more digits and ? makes the hyphen optional; empty, an invoice is found by its whole number.","Ein Muster der Nummern, die Ihre Lieferanten ihren Rechnungen geben, etwa RE-?\d+, wobei \d+ für eine oder mehrere Ziffern steht und ? den Bindestrich freistellt; leer wird eine Rechnung an ihrer vollständigen Nummer erkannt."
-Advanced: Patterns of Invoice Numbers,Erweitert: Muster der Rechnungsnummern
-An invoice whose number the pattern does not match is not found by its number in the text of a bank row.,"Eine Rechnung, deren Nummer nicht zum Muster passt, wird im Text eines Bankumsatzes nicht an ihrer Nummer erkannt."
-Derive from My Invoices,Aus meinen Rechnungen ableiten
-Numbers like these: {0},Nummern wie diese: {0}
-Pattern,Muster
-Pattern from Your Invoices,Muster aus Ihren Rechnungen
-Rarely needed. A payment from a customer or supplier whose IBAN is on one of their Bank Accounts is matched to them without a pattern. A pattern only helps to find invoice numbers in the text of rows from payers the books do not know. Derive from My Invoices proposes one from the numbers you already have.,"Selten nötig. Eine Zahlung eines Kunden oder Lieferanten, dessen IBAN auf einem seiner Bankkonten hinterlegt ist, wird ihm ohne Muster zugeordnet. Ein Muster hilft nur, Rechnungsnummern im Text von Umsätzen zu finden, deren Zahler die Bücher nicht kennen. Aus meinen Rechnungen ableiten schlägt eines aus den Nummern vor, die Sie schon haben."
-There are no invoices of this kind to derive a pattern from.,"Es gibt keine Rechnungen dieser Art, aus denen sich ein Muster ableiten ließe."
-This pattern matches {0} of your {1} invoice numbers ({2} %).,Dieses Muster passt auf {0} Ihrer {1} Rechnungsnummern ({2} %).
-Use This Pattern,Dieses Muster übernehmen
 Phrases of the Last Month,Begriffe für den Vormonat
 "Phrases that stand for the month before the row's date, one per line, each matched as whole words, whatever the case. Where the text names no period by number or name, they tell apart open invoices of the same amount; when no such invoice is of that month, none is taken by the month of the row. Empty, none.","Begriffe, die für den Monat vor dem Datum der Zeile stehen, einer je Zeile, jeweils als ganze Wörter verglichen, ohne Rücksicht auf Groß- und Kleinschreibung. Wo der Text keinen Zeitraum mit Zahl oder Namen nennt, unterscheiden sie offene Rechnungen desselben Betrags; ist keine solche Rechnung aus diesem Monat, wird keine nach dem Monat der Zeile genommen. Leer: keine."
 "The text names the period {period}, in which no open invoice of the party with the amount is dated; the month of the row is not taken instead.","Der Text nennt den Zeitraum {period}, in dem keine offene Rechnung der Partei über den Betrag datiert ist; der Monat der Zeile wird nicht stattdessen genommen."
@@ -1643,12 +1619,12 @@ Companies the document may be addressed to,"Unternehmen, an die der Beleg gerich
 "Uploaded for {start}, addressed to {company}.","Hochgeladen für {start}, gerichtet an {company}."
 "Addressed to {company}, which cannot evaluate it, so it stays with {start}.","Gerichtet an {company}, das ihn nicht auswerten kann, deshalb bleibt er bei {start}."
 "The e-invoice of the bundle is the data, alone or in its PDF","Die E-Rechnung des Bündels ist die Datengrundlage, allein oder in ihrem PDF"
-"What the text of the PDF contradicts of the e-invoice it carries","Worin der Text des PDF der eingebetteten E-Rechnung widerspricht"
-"The text of the PDF does not print the number or the total of the e-invoice it carries","Der Text des PDF zeigt die Nummer oder den Gesamtbetrag der eingebetteten E-Rechnung nicht"
+What the text of the PDF contradicts of the e-invoice it carries,Worin der Text des PDF der eingebetteten E-Rechnung widerspricht
+The text of the PDF does not print the number or the total of the e-invoice it carries,Der Text des PDF zeigt die Nummer oder den Gesamtbetrag der eingebetteten E-Rechnung nicht
 Try the Model Provider Again,Modellanbieter erneut versuchen
-"{0} cases that waited for the model provider are evaluated again.","{0} Fälle, die auf den Modellanbieter gewartet haben, werden erneut bewertet."
-"The provider of the model could not be reached or was busy.","Der Anbieter des Modells war nicht erreichbar oder ausgelastet."
-"Waiting for the provider of the model: the case is tried again by itself ({detail}).","Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail})."
+{0} cases that waited for the model provider are evaluated again.,"{0} Fälle, die auf den Modellanbieter gewartet haben, werden erneut bewertet."
+The provider of the model could not be reached or was busy.,Der Anbieter des Modells war nicht erreichbar oder ausgelastet.
+Waiting for the provider of the model: the case is tried again by itself ({detail}).,Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail}).
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
 payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
 Acting User,Handelnder Benutzer,Automation Company Settings
@@ -1737,11 +1713,9 @@ Condition Group,Gruppe,Automation Rule Condition
 Fact,Fakt,Automation Rule Condition
 Second Value,Zweiter Wert,Automation Rule Condition
 Value,Wert,Automation Rule Condition
-Advanced: Patterns of Invoice Numbers,Erweitert: Muster der Rechnungsnummern,Bank Posting Settings
 Bank Account of the Payment Service,Bankkonto des Zahlungsdienstes,Bank Posting Settings
 Company,Unternehmen,Bank Posting Settings
 Event Codes of Transfers,Ereigniscodes der Umbuchungen,Bank Posting Settings
-Fee Expense Account,Aufwandskonto für Gebühren,Bank Posting Settings
 Fees and Interest,Gebühren und Zinsen,Bank Posting Settings
 IBANs of the Payment Service,IBANs des Zahlungsdienstes,Bank Posting Settings
 Interest Income Account,Ertragskonto für Zinsen,Bank Posting Settings
@@ -1749,35 +1723,31 @@ Liabilities,Verbindlichkeiten,Bank Posting Settings
 Liability Accounts and Payees,Verbindlichkeitskonten und Zahlungsempfänger,Bank Posting Settings
 Maximum Amount for Automatic Execution,Höchstbetrag für die automatische Ausführung,Bank Posting Settings
 Own Banks of the Bank Accounts,Eigene Banken der Bankkonten,Bank Posting Settings
-Pattern of Purchase Invoice Numbers,Muster der Eingangsrechnungsnummern,Bank Posting Settings
-Pattern of Sales Invoice Numbers,Muster der Ausgangsrechnungsnummern,Bank Posting Settings
 Payment Service,Zahlungsdienst,Bank Posting Settings
 Start Date,Startdatum,Bank Posting Settings
 Stop List,Sperrliste,Bank Posting Settings
 Stopped Counterparties,Gesperrte Gegenseiten,Bank Posting Settings
-Transit Account,Geldtransitkonto,Bank Posting Settings
-Window for Transfers in Days,Zeitfenster für Umbuchungen in Tagen,Bank Posting Settings
 IBAN,IBAN,Bank Posting Stop Counterparty
 Note,Anmerkung,Bank Posting Stop Counterparty
 Reason,Grund,Bank Posting Stop Counterparty
-"{1} of {0} agree",{1} von {0} stimmen überein
+{1} of {0} agree,{1} von {0} stimmen überein
 passed,bestanden
-"1 shadow decision counted; {1} of 1 agrees with what the person did.","1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
+1 shadow decision counted; {1} of 1 agrees with what the person did.,"1 Schattenentscheidung gezählt; {1} von 1 stimmt mit dem überein, was die Person getan hat."
 What was sent to the model,Was an das Modell gesendet wurde
-Where the tax template of the tax case comes from,"Woher die Steuervorlage des Steuerfalls kommt"
-The Tax Rule of ERPNext for the supplier,"Die Steuerregel von ERPNext für den Lieferanten"
+Where the tax template of the tax case comes from,Woher die Steuervorlage des Steuerfalls kommt
+The Tax Rule of ERPNext for the supplier,Die Steuerregel von ERPNext für den Lieferanten
 The template the supplier's last invoice was booked with,"Die Vorlage, mit der die letzte Rechnung des Lieferanten gebucht wurde"
 The one way the company posts the tax case,"Die eine Art, wie das Unternehmen den Steuerfall bucht"
 The template with a row for every rate the document prints,"Die Vorlage mit einer Zeile für jeden Satz, den der Beleg druckt"
-What ERPNext works out for the invoice of the document,"Was ERPNext für die Rechnung des Belegs ausrechnet"
-The German rate of each line of a reverse charge and where it comes from,"Der deutsche Satz jeder Zeile eines Reverse Charge und woher er kommt"
+What ERPNext works out for the invoice of the document,Was ERPNext für die Rechnung des Belegs ausrechnet
+The German rate of each line of a reverse charge and where it comes from,Der deutsche Satz jeder Zeile eines Reverse Charge und woher er kommt
 The reverse charge adds and deducts the tax,Der Reverse Charge fügt die Steuer hinzu und zieht sie ab
 The German tax rate of every line is known,Der deutsche Steuersatz jeder Zeile ist bekannt
 The reverse charge adds the input tax and deducts the tax owed: {detail}.,Der Reverse Charge fügt die Vorsteuer hinzu und zieht die geschuldete Steuer ab: {detail}.
 The tax case owes no reverse charge.,Der Steuerfall schuldet keinen Reverse Charge.
 The invoice would not post the reverse charge: ERPNext works out {detail}. Check the tax template and the item tax template of each line.,Die Rechnung würde den Reverse Charge nicht buchen: ERPNext rechnet {detail} aus. Prüfen Sie die Steuervorlage und die Artikelsteuervorlage jeder Zeile.
 The German tax rate of every line is known.,Der deutsche Steuersatz jeder Zeile ist bekannt.
-The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.,"Der deutsche Satz eines Reverse Charge ist vorgeschlagen und nicht aus früheren Rechnungen des Lieferanten bekannt: {detail}. Prüfen Sie ihn; der ermäßigte Satz von 7 % kann gelten."
+The German rate of a reverse charge is proposed and not known from the supplier's earlier invoices: {detail}. Check it; the reduced rate of 7 % may apply.,Der deutsche Satz eines Reverse Charge ist vorgeschlagen und nicht aus früheren Rechnungen des Lieferanten bekannt: {detail}. Prüfen Sie ihn; der ermäßigte Satz von 7 % kann gelten.
 "The tax of each rate ({detail}) is taken as the document prints it, because one tax template cannot rate the lines differently. Check it.","Die Steuer jedes Satzes ({detail}) wird so übernommen, wie der Beleg sie druckt, weil eine Steuervorlage die Zeilen nicht unterschiedlich besteuern kann. Prüfen Sie sie."
 a discount of the whole document over several tax rates is not taken over,ein Nachlass auf den ganzen Beleg über mehrere Steuersätze wird nicht übernommen
 Domestic reverse charge (§ 13b UStG),Inländischer Reverse Charge (§ 13b UStG)
@@ -1951,3 +1921,21 @@ Credits up to this amount are ignored,Gutschriften bis zu diesem Betrag werden n
 "A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a reminder from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.","Eine nicht zugeordnete Gutschrift oder Zahlung von höchstens diesem Betrag, etwa ein zu viel gezahlter Cent, hält eine Mahnung nicht davon ab, automatisch hinauszugehen; 4,99, wenn leer, wie der Mindestbetrag der Startregeln."
 "Unassigned credits that could be this invoice's payment, with amount and date","Nicht zugeordnete Gutschriften, die die Zahlung dieser Rechnung sein könnten, mit Betrag und Datum"
 the flat sum to claim is {0} instead of {1},die zu fordernde Pauschale ist {0} statt {1}
+"The accounting pack needs Bankbote with enabled Reconciliation Settings of the company: they hold the transit account, the fee account, the transfer window and the patterns of invoice numbers, and Bankbote posts every voucher.","Das Buchhaltungspaket braucht Bankbote mit aktivierten Abgleich-Einstellungen des Unternehmens: sie enthalten das Geldtransitkonto, das Gebührenkonto, das Zeitfenster für Umbuchungen und die Muster der Rechnungsnummern, und Bankbote bucht jeden Beleg."
+Reconciliation Settings,Abgleich-Einstellungen
+"The accounting pack needs Bankbote: the transit account, the bank fee account, the transfer window and the patterns of invoice numbers are its Reconciliation Settings, and it books every voucher. Without Bankbote no decision of the pack is certain and nothing is posted.","Das Buchhaltungspaket braucht Bankbote: Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern sind seine Abgleich-Einstellungen, und es bucht jeden Beleg. Ohne Bankbote ist keine Entscheidung des Pakets sicher und nichts wird gebucht."
+"The transit account, the bank fee account, the transfer window and the patterns of invoice numbers are set in Bankbote's Reconciliation Settings of the company, which the pack reads.","Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern werden in den Abgleich-Einstellungen des Unternehmens in Bankbote festgelegt, die das Paket liest."
+{0} in Bankbote's Reconciliation Settings,{0} in den Abgleich-Einstellungen von Bankbote
+Bankbote would not post this voucher now ({refusal}); a person decides.,Bankbote würde diesen Beleg jetzt nicht buchen ({refusal}); ein Mensch entscheidet.
+Transit account in Bankbote's Reconciliation Settings,Geldtransitkonto in den Abgleich-Einstellungen von Bankbote
+Bank fee account in Bankbote's Reconciliation Settings,Bankgebührenkonto in den Abgleich-Einstellungen von Bankbote
+Transfer window in days in Bankbote's Reconciliation Settings,Zeitfenster für Umbuchungen in Tagen in den Abgleich-Einstellungen von Bankbote
+Pattern of invoice numbers in Bankbote's Reconciliation Settings,Muster der Rechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Pattern for sales invoice numbers in Bankbote's Reconciliation Settings,Muster für Ausgangsrechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Pattern for purchase invoice numbers in Bankbote's Reconciliation Settings,Muster für Eingangsrechnungsnummern in den Abgleich-Einstellungen von Bankbote
+Transit account,Geldtransitkonto
+Bank fee account,Bankgebührenkonto
+Pattern for sales invoice numbers,Muster für Ausgangsrechnungsnummern
+Pattern for purchase invoice numbers,Muster für Eingangsrechnungsnummern
+Bankbote's Reconciliation Settings of {0} name no transit account.,Die Abgleich-Einstellungen von Bankbote für {0} nennen kein Geldtransitkonto.
+"A text of the row is too long to search for invoice numbers (more than {limit} characters, or more work than the matcher may take), so its numbers are not known.","Ein Text der Zeile ist zu lang, um nach Rechnungsnummern zu suchen (mehr als {limit} Zeichen oder mehr Arbeit, als der Abgleicher leisten darf), daher sind seine Nummern nicht bekannt."

@@ -1,5 +1,11 @@
-"""The settings of the accounting pack for one company, read from the values of its Bank Posting Settings, and the
-problems that keep them from being saved.
+"""The settings of the accounting pack for one company, read from the values of its Bank Posting Settings and from
+the bank-side settings of the company in Bankbote, and the problems that keep the Bank Posting Settings from being
+saved.
+
+The bank-side settings (transit account, fee account, transfer window, patterns of invoice numbers) exist only in
+Bankbote's Reconciliation Settings; the pack reads them as `bankbote.interface.bank_settings` answers them and keeps
+no copy. Without them nothing is certain (`bank_settings_found`). Bankbote saves a pattern only in the family's
+safe subset, which `core.pattern` reads.
 
 Two fields hold JSON, because their entries need lists of their own:
 
@@ -21,7 +27,6 @@ from decimal import Decimal
 from enum import StrEnum
 
 from automatisierungsbote.core.names import is_name
-from automatisierungsbote.core.pattern import PatternError, compile_pattern
 from automatisierungsbote.packs.accounting.liabilities import LiabilityPayee
 from automatisierungsbote.packs.accounting.normalise import is_unknown, normalise_iban
 from automatisierungsbote.packs.accounting.reading import (
@@ -39,8 +44,6 @@ LIABILITY_ACCOUNT_KEYS = frozenset({"role", "account", "period"})
 PAYEE_KEYS = frozenset({"roles", "ibans", "creditor_ids", "party"})
 
 ACCOUNT_FIELDS: Mapping[str, tuple[str, ...]] = {
-	"transit_account": ("Asset", "Liability"),
-	"fee_expense_account": ("Expense",),
 	"interest_income_account": ("Income",),
 	"liabilities": ("Liability",),
 }
@@ -52,9 +55,7 @@ TAX_TYPE = "Tax"
 class TEXTS(StrEnum):
 	"""The messages of the problems; `{0}` is the label of the field, `{1}` the value at fault."""
 
-	PATTERN = "{0} is not a pattern of the safe subset."
 	IBAN = "{0} holds an IBAN with wrong check digits: {1}."
-	WINDOW = "{0} must be a whole number of days from 0 up."
 	AMOUNT = "{0} must not be negative."
 	FORM = "{0} does not have the documented form."
 	MISSING = "{0} names an account that does not exist."
@@ -62,7 +63,6 @@ class TEXTS(StrEnum):
 	GROUP = "{0} names a group account."
 	DISABLED = "{0} names a disabled account."
 	KIND = "{0} names an account of the wrong root type."
-	TRANSIT_TYPE = "{0} must not name a Bank or Cash account, because ERPNext counts every such line in the clearance of a voucher."
 	TAX = "{0} names a tax account, which only a liability account may be."
 	BANK_ACCOUNT = "{0} names a Bank Account that is not a Bank Account of the company."
 
@@ -116,6 +116,8 @@ class BankPostingSettings:
 	liability_accounts: tuple[LiabilityAccount, ...] = ()
 	payees: tuple[LiabilityPayee, ...] = field(default=())
 	stopped_ibans: tuple[str, ...] = ()
+	bank_settings_found: bool = False
+	"""Whether Bankbote answered enabled Reconciliation Settings for the company."""
 
 	def own_bank(self, bank_account: str) -> OwnBank:
 		return dict(self.own_banks).get(bank_account, OwnBank())
@@ -209,15 +211,22 @@ def _ibans(values: Iterable[str]) -> tuple[str, ...]:
 	return tuple(iban for iban in (normalise_iban(item) for item in values) if iban is not None)
 
 
+def _window(bank: Mapping[str, object]) -> int | None:
+	window = bank.get("transfer_window_days")
+	if isinstance(window, bool) or not isinstance(window, int) or window < 0:
+		return None
+	return window
+
+
 def read_settings(
-	values: Mapping[str, object], stop_rows: Iterable[Mapping[str, object]]
+	values: Mapping[str, object],
+	stop_rows: Iterable[Mapping[str, object]],
+	bank: Mapping[str, object] | None = None,
 ) -> BankPostingSettings:
-	"""The settings of a company from the values of its document and the rows of its stop list."""
-	window = values.get("transfer_window_days")
-	if window is None:
-		window = DEFAULT_WINDOW_DAYS
-	elif isinstance(window, bool) or not isinstance(window, int) or window < 0:
-		window = None
+	"""The settings of a company from the values of its document, the rows of its stop list and its bank-side
+	settings as Bankbote answers them (None without Bankbote or without Reconciliation Settings of the company)."""
+	found = isinstance(bank, Mapping) and bank.get("enabled") is True
+	bank = bank if isinstance(bank, Mapping) else {}
 	cap = site_amount(values.get("max_automatic_amount"))
 	own = _json(values.get("own_banks"))
 	own_banks = (
@@ -248,12 +257,12 @@ def read_settings(
 	return BankPostingSettings(
 		company=_text(values.get("company")) or "",
 		start_date=site_date(values.get("start_date")),
-		transit_account=_text(values.get("transit_account")),
-		window_days=window,
+		transit_account=_text(bank.get("transit_account")),
+		window_days=_window(bank) if found else None,
 		max_automatic_amount=cap if cap is not None and cap > 0 else None,
-		sales_invoice_pattern=_text(values.get("sales_invoice_pattern")),
-		purchase_invoice_pattern=_text(values.get("purchase_invoice_pattern")),
-		fee_expense_account=_text(values.get("fee_expense_account")),
+		sales_invoice_pattern=_text(bank.get("sales_invoice_pattern")),
+		purchase_invoice_pattern=_text(bank.get("purchase_invoice_pattern")),
+		fee_expense_account=_text(bank.get("fee_account")),
 		interest_income_account=_text(values.get("interest_income_account")),
 		own_banks=own_banks,
 		service_bank_account=_text(values.get("service_bank_account")),
@@ -262,19 +271,8 @@ def read_settings(
 		liability_accounts=accounts,
 		payees=payees,
 		stopped_ibans=_ibans(_text(row.get("iban")) or "" for row in stop_rows),
+		bank_settings_found=found,
 	)
-
-
-def _pattern_problem(name: str, value: object) -> list[Problem]:
-	pattern = _text(value)
-	if pattern is None:
-		return []
-	try:
-		compile_pattern(pattern)
-		re.compile(pattern)
-	except PatternError, re.error:
-		return [Problem(name, TEXTS.PATTERN)]
-	return []
 
 
 def _iban_problems(name: str, values: Iterable[object]) -> list[Problem]:
@@ -288,11 +286,6 @@ def _iban_problems(name: str, values: Iterable[object]) -> list[Problem]:
 def problems(values: Mapping[str, object], stop_rows: Iterable[Mapping[str, object]]) -> tuple[Problem, ...]:
 	"""What keeps the settings from being saved, apart from the accounts, which `account_problems` checks."""
 	found: list[Problem] = []
-	found += _pattern_problem("sales_invoice_pattern", values.get("sales_invoice_pattern"))
-	found += _pattern_problem("purchase_invoice_pattern", values.get("purchase_invoice_pattern"))
-	window = values.get("transfer_window_days")
-	if window is not None and (isinstance(window, bool) or not isinstance(window, int) or window < 0):
-		found.append(Problem("transfer_window_days", TEXTS.WINDOW))
 	cap = site_amount(values.get("max_automatic_amount") or 0)
 	if cap is None or cap < 0:
 		found.append(Problem("max_automatic_amount", TEXTS.AMOUNT))
@@ -327,9 +320,8 @@ def account_problems(
 	company: str, accounts: Mapping[str, AccountInfo | None] | Iterable[tuple[str, AccountInfo | None]]
 ) -> tuple[Problem, ...]:
 	"""What is wrong with the ledger accounts the settings name, by field: the account must exist, belong to the
-	company, be a ledger and not a group, be enabled and have a root type the field allows. The transit account is
-	no Bank or Cash account, and a tax account is only allowed as a liability account of root type Liability, which a
-	liability payment debits."""
+	company, be a ledger and not a group, be enabled and have a root type the field allows. A tax account is only
+	allowed as a liability account of root type Liability, which a liability payment debits."""
 	items = accounts.items() if isinstance(accounts, Mapping) else accounts
 	found: list[Problem] = []
 	for name, account in items:
@@ -344,8 +336,6 @@ def account_problems(
 			found.append(Problem(name, TEXTS.DISABLED))
 		if account.root_type not in ACCOUNT_FIELDS[name]:
 			found.append(Problem(name, TEXTS.KIND))
-		if name == "transit_account" and account.account_type in CASH_TYPES:
-			found.append(Problem(name, TEXTS.TRANSIT_TYPE))
 		if account.account_type == TAX_TYPE and not (
 			name == "liabilities" and account.root_type == "Liability"
 		):
@@ -359,3 +349,37 @@ def bank_account_problems(
 	"""The Bank Accounts the settings name, by field with the company each belongs to as a company account, or
 	`None` when it is none."""
 	return tuple(Problem(name, TEXTS.BANK_ACCOUNT) for name, owner in bank_accounts if owner != company)
+
+
+MOVED_TO_BANKBOTE = {
+	"transit_account": "transit_account",
+	"fee_expense_account": "fee_account",
+	"transfer_window_days": "transfer_window_days",
+	"sales_invoice_pattern": "sales_invoice_pattern",
+	"purchase_invoice_pattern": "purchase_invoice_pattern",
+}
+"""The fields the Bank Posting Settings had that Bankbote's Reconciliation Settings hold, by their old name."""
+BANKBOTE_WINDOW = range(1, 32)
+BANKBOTE_DEFAULT_WINDOW = 5
+
+
+def bankbote_copy(
+	old: Mapping[str, object], current: Mapping[str, object]
+) -> tuple[dict[str, object], tuple[str, ...]]:
+	"""What the one-time copy writes into Bankbote's settings of a company from the values its Bank Posting Settings
+	kept: a value only into a field that is empty there (the transfer window only over Bankbote's default), and the
+	old fields whose value it does not copy because Bankbote's settings cannot hold it, so that the copy says so."""
+	changes: dict[str, object] = {}
+	skipped: list[str] = []
+	for name, target in MOVED_TO_BANKBOTE.items():
+		value = old.get(name)
+		if value in (None, ""):
+			continue
+		if target == "transfer_window_days":
+			if isinstance(value, bool) or not isinstance(value, int) or value not in BANKBOTE_WINDOW:
+				skipped.append(name)
+			elif current.get(target) in (None, 0, BANKBOTE_DEFAULT_WINDOW):
+				changes[target] = value
+		elif not current.get(target):
+			changes[target] = value
+	return changes, tuple(skipped)

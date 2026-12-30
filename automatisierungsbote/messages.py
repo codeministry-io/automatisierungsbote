@@ -237,6 +237,11 @@ SECOND_MODEL_SAME = "The second model must be another Flow Model than the first.
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 STARTER_ROLE = "{0} ({1})"
+STARTER_BANKBOTE_SETTING = "{0} in Bankbote's Reconciliation Settings"
+BANKBOTE_TRANSIT_ACCOUNT = "Transit account"
+BANKBOTE_FEE_ACCOUNT = "Bank fee account"
+BANKBOTE_SALES_PATTERN = "Pattern for sales invoice numbers"
+BANKBOTE_PURCHASE_PATTERN = "Pattern for purchase invoice numbers"
 STARTER_NOT_OFFERED = (
 	"{0} is no starter rule that the Bank Posting Settings of the company allow; load the starter rules again to see "
 	"what each needs."
@@ -276,7 +281,7 @@ SERVICE_ACCOUNT_INVALID = (
 REPORT_CUT = (
 	"Only the first {0} records are shown: narrow the filters to see the rest, and do not add up these rows."
 )
-NO_TRANSIT_ACCOUNT = "The Bank Posting Settings of {0} name no transit account."
+NO_TRANSIT_ACCOUNT = "Bankbote's Reconciliation Settings of {0} name no transit account."
 
 # Making a rule from a decision.
 RULE_DRAFT_REFUSED = (

@@ -41,6 +41,7 @@ from automatisierungsbote.packs.accounting.results import (
 	Result,
 	Role,
 	Side,
+	Status,
 	certain,
 	not_certain,
 	reason,
@@ -331,6 +332,34 @@ def build_preview(
 		failed = not_certain(*result.reasons, reason(Code.SETTING_INVALID, setting="remark"))
 		return preview | {"status": failed.status.value, "reasons": _reasons(failed)}
 	return preview | {"voucher": voucher}
+
+
+def needs_bankbote(preview: Mapping[str, object]) -> dict[str, object]:
+	"""The preview of a row of a company without Bankbote's bank-side settings: not certain, with the reason and
+	without a voucher, unless the action does not apply to the row at all."""
+	if preview.get("status") == Status.NOT_APPLICABLE.value:
+		return dict(preview)
+	failed = not_certain(reason(Code.BANKBOTE_MISSING))
+	reasons = preview.get("reasons")
+	return {
+		**preview,
+		"status": failed.status.value,
+		"reasons": [*(reasons if isinstance(reasons, list) else []), *_reasons(failed)],
+		"voucher": None,
+	}
+
+
+def refused_by_bankbote(preview: Mapping[str, object], code: str) -> dict[str, object]:
+	"""The preview of a voucher Bankbote would not post now: not certain, with Bankbote's refusal code as the reason,
+	so that the row goes to a person and no automatic posting or hit rate counts a voucher that would fail. The voucher
+	stays in the preview for the person to see."""
+	failed = not_certain(reason(Code.BANKBOTE_REFUSED, refusal=code))
+	reasons = preview.get("reasons")
+	return {
+		**preview,
+		"status": failed.status.value,
+		"reasons": [*(reasons if isinstance(reasons, list) else []), *_reasons(failed)],
+	}
 
 
 def remark_template(parameters: Mapping[str, object]) -> object:

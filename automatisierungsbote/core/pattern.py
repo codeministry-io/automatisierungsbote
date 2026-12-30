@@ -14,7 +14,13 @@ The subset:
 
 Groups, back references, look-arounds, lazy or possessive quantifiers and flags are refused when the pattern is
 compiled, never silently read in another way. Matching is a search (the pattern may match anywhere unless it is
-anchored) and ignores case."""
+anchored) and ignores case.
+
+`Pattern.numbers` finds the invoice numbers of a text by the procedure Bankbote's workbench uses for the same pattern
+(`find_numbers`, the same code in Bankbote's `reconciliation/safe_pattern.py`): ignoring case, runs of whitespace read
+as one blank, standing on their own, never inside an amount, the longest at each place; a text longer than
+`MAX_SEARCHED` or needing more than `WORK` steps is not searched. Both repositories keep the same file of cases
+(`tests/safe_pattern_cases.json`), which a test in each runs."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -130,6 +136,104 @@ class Alternative:
 		return final in states
 
 
+MAX_NUMBER = 100
+"""The longest part of a text that is taken as one number."""
+MAX_SEARCHED = 2_000
+"""The most characters of one text, after its runs of whitespace are reduced to one blank, that are searched for
+numbers. A purpose text of SEPA has at most 140 characters; a statement line that joins several texts stays far below
+this. A longer text is not searched at all: its numbers are unknown."""
+WORK = 1_000_000
+"""The most steps of the matcher the search for the numbers of one text may take; a text that needs more is not
+searched either, so that no pattern and no text can hold up the reader."""
+
+
+class _TooMuchWork(Exception):
+	"""The search for the numbers of a text has used up its steps."""
+
+
+def _ends(alternative: Alternative, text: str, start: int, limit: int, budget: list[int]) -> list[int]:
+	"""The positions after ``start`` up to ``start + limit`` at which the alternative, begun at ``start``, has
+	matched completely; every step is taken from ``budget``."""
+	final = len(alternative.steps)
+	states = alternative._closure((0,))
+	found = [start] if final in states else []
+	for position in range(start, min(len(text), start + limit)):
+		budget[0] -= len(states)
+		if budget[0] < 0:
+			raise _TooMuchWork
+		char = text[position]
+		states = alternative._closure(
+			{
+				index if alternative.steps[index].repeats else index + 1
+				for index in states
+				if index < final and alternative.steps[index].atom.matches(char)
+			}
+		)
+		if not states:
+			break
+		if final in states:
+			found.append(position + 1)
+	return found
+
+
+def collapsed(text: str) -> str:
+	"""The text with every run of whitespace reduced to one blank and none at either end."""
+	return " ".join(text.split())
+
+
+def _after_amount(text: str, start: int) -> bool:
+	return start >= 2 and text[start - 1] in ".," and text[start - 2].isdigit()
+
+
+def _before_amount(text: str, end: int) -> bool:
+	return end + 1 < len(text) and text[end] in ".," and text[end + 1].isdigit()
+
+
+def find_numbers(alternatives: Iterable[Alternative], text: str) -> list[str] | None:
+	"""The parts of a text that match one of the alternatives completely and stand on their own, ignoring case: the
+	text is read with its runs of whitespace reduced to one blank; a part has no letter or digit right before or after
+	it and is no part of an amount such as 4711.50 or 12345,00 (no digit with a point or comma right before it, no
+	point or comma with a digit right after it); from left to right, the longest at each place, each at most
+	MAX_NUMBER characters. None for a text that is not searched: longer than MAX_SEARCHED or needing more than WORK
+	steps."""
+	alternatives = tuple(alternatives)
+	text = collapsed(text)
+	if len(text) > MAX_SEARCHED:
+		return None
+	budget = [WORK]
+	found: list[str] = []
+	start = 0
+	try:
+		while start < len(text):
+			if (start and text[start - 1].isalnum()) or _after_amount(text, start):
+				start += 1
+				continue
+			ends = [
+				end
+				for alternative in alternatives
+				if start == 0 or not alternative.anchored_start
+				for end in _ends(alternative, text, start, MAX_NUMBER, budget)
+				if end > start
+				and (
+					end == len(text)
+					or (
+						not text[end].isalnum()
+						and not alternative.anchored_end
+						and not _before_amount(text, end)
+					)
+				)
+			]
+			if ends:
+				end = max(ends)
+				found.append(text[start:end])
+				start = end
+			else:
+				start += 1
+	except _TooMuchWork:
+		return None
+	return found
+
+
 @dataclass(frozen=True)
 class Pattern:
 	"""A compiled pattern; `search(text)` says whether it matches anywhere in the text."""
@@ -142,6 +246,10 @@ class Pattern:
 		if len(text) > MAX_TEXT_LENGTH:
 			return None
 		return any(alternative.search(text) for alternative in self.alternatives)
+
+	def numbers(self, text: str) -> list[str] | None:
+		"""The numbers of the text (find_numbers), or None for a text that is not searched."""
+		return find_numbers(self.alternatives, text)
 
 
 class _Reader:

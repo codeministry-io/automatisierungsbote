@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime
 from decimal import Decimal
 
+from automatisierungsbote.core.pattern import MAX_SEARCHED, PatternError, compile_pattern
 from automatisierungsbote.packs.accounting.records import BankRow
 from automatisierungsbote.packs.accounting.results import (
 	Code,
@@ -194,21 +195,26 @@ def number_appears(number: object, text: object) -> bool:
 
 
 def invoice_numbers(pattern: object, *texts: object) -> Result[tuple[str, ...]]:
-	"""The distinct invoice numbers the texts name: each match of the pattern that stands as a run of its own tokens
-	(`number_appears`), ignoring case, in the order found and in lower case."""
+	"""The distinct invoice numbers the texts name, in the order found and in lower case: found by the pattern of the
+	family's safe subset as Bankbote's workbench finds them (`core.pattern.find_numbers`): ignoring case, runs of
+	whitespace read as one blank, standing on their own, never inside an amount, the longest at each place. Not
+	certain for a pattern outside the subset and for a text too long to search."""
 	if not isinstance(pattern, str) or not pattern:
 		return not_certain(reason(Code.SETTING_INVALID, setting="invoice_pattern"))
 	try:
-		compiled = re.compile(NUMBER_BEFORE + "(?:" + pattern + ")" + NUMBER_AFTER, re.IGNORECASE)
-	except re.error:
+		compiled = compile_pattern(pattern)
+	except PatternError:
 		return not_certain(reason(Code.SETTING_INVALID, setting="invoice_pattern"))
 	found: list[str] = []
 	for value in texts:
-		haystack = normalise_text(value)
-		for match in compiled.finditer(haystack or ""):
-			number = match.group(0).casefold()
-			if number and number not in found:
-				found.append(number)
+		if not isinstance(value, str):
+			continue
+		numbers = compiled.numbers(value)
+		if numbers is None:
+			return not_certain(reason(Code.TEXT_NOT_SEARCHED, limit=MAX_SEARCHED))
+		for number in numbers:
+			if number.casefold() not in found:
+				found.append(number.casefold())
 	return certain(tuple(found), reason(Code.INVOICE_NUMBER_FOUND, numbers=tuple(found)))
 
 

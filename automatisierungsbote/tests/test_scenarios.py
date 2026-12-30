@@ -58,6 +58,7 @@ from automatisierungsbote.tests.test_accounting_site import (
 	ledger,
 	make_account,
 	party_with_iban,
+	require_bankbote,
 	save_settings,
 	set_up_the_company,
 	transaction,
@@ -230,6 +231,7 @@ class ScenarioTestCase(IntegrationTestCase):
 
 	@classmethod
 	def setUpClass(cls):
+		require_bankbote()
 		super().setUpClass()
 		helpers.make_data()
 		set_up_the_company()
@@ -1007,7 +1009,7 @@ class ConfirmDespiteScenarioTest(ScenarioTestCase):
 		)
 		decision = self.decided(name)
 		with (
-			mock.patch.object(site, "_execute_payment", side_effect=site.Refused("the test refuses")),
+			mock.patch.object(site, "_book", side_effect=site.Refused("the test refuses")),
 			as_user(BOOKKEEPER),
 			self.assertRaises(site.Refused),
 		):
@@ -1044,6 +1046,7 @@ class StructuredFieldScenarioTest(ScenarioTestCase):
 	def setUpClass(cls):
 		from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 
+		require_bankbote()
 		frappe.db.rollback()
 		cls.made_field = not frappe.db.exists("Custom Field", cls.FIELD)
 		if cls.made_field:

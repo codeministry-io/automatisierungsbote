@@ -1,6 +1,6 @@
-"""The settings of the accounting pack per company, read from the values of the document and checked before they
-are saved: patterns of the safe subset, valid IBANs, the documented form of the JSON fields, and accounts of the
-company of the right kind."""
+"""The settings of the accounting pack per company, read from the values of the document and the bank-side settings
+Bankbote answers, and checked before they are saved: valid IBANs, the documented form of the JSON fields, and
+accounts of the company of the right kind. Bankbote's own patterns are taken only in the safe subset."""
 
 import json
 from datetime import date
@@ -19,6 +19,7 @@ from automatisierungsbote.packs.accounting.settings import (
 	Problem,
 	account_problems,
 	bank_account_problems,
+	bankbote_copy,
 	lines,
 	named_counterparties,
 	problems,
@@ -52,12 +53,7 @@ def values(**fields: object) -> dict:
 	base = {
 		"company": COMPANY,
 		"start_date": date(2027, 1, 1),
-		"transit_account": "1360 - Transit - EXT",
-		"transfer_window_days": 5,
 		"max_automatic_amount": 5000.0,
-		"sales_invoice_pattern": r"RE-\d{4}-\d{4}",
-		"purchase_invoice_pattern": None,
-		"fee_expense_account": "4970 - Bank charges - EXT",
 		"interest_income_account": "2650 - Interest - EXT",
 		"own_banks": json.dumps(OWN_BANKS),
 		"service_bank_account": "Service - Example Pay",
@@ -69,12 +65,28 @@ def values(**fields: object) -> dict:
 	return base
 
 
+def bank(**fields: object) -> dict:
+	"""The bank-side settings as `bankbote.interface.bank_settings` answers them."""
+	return {
+		"company": COMPANY,
+		"enabled": True,
+		"transit_account": "1360 - Transit - EXT",
+		"fee_account": "4970 - Bank charges - EXT",
+		"transfer_window_days": 5,
+		"sales_invoice_pattern": r"RE-\d{4}-\d{4}",
+		"purchase_invoice_pattern": "",
+		"cash_accounting": False,
+		"discount_accounts": [],
+	} | fields
+
+
 STOP = ({"iban": "de92 1234 5678 0000 0000 09", "reason": "Intercompany", "note": None},)
 
 
 class ReadSettingsTest(TestCase):
 	def test_reads_every_field(self):
-		settings = read_settings(values(), STOP)
+		settings = read_settings(values(), STOP, bank())
+		self.assertTrue(settings.bank_settings_found)
 		self.assertEqual(settings.company, COMPANY)
 		self.assertEqual(settings.start_date, date(2027, 1, 1))
 		self.assertEqual(settings.transit_account, "1360 - Transit - EXT")
@@ -113,32 +125,51 @@ class ReadSettingsTest(TestCase):
 			values(
 				own_banks=OWN_BANKS,
 				liabilities=None,
-				transfer_window_days=None,
 				max_automatic_amount=0.0,
 				start_date=None,
 				service_event_codes=None,
-				sales_invoice_pattern=" ",
 			),
 			(),
+			bank(sales_invoice_pattern=" ", transit_account="", fee_account=""),
 		)
 		self.assertEqual(settings.own_bank("Giro - Example Bank").names, ("Example Bank",))
 		self.assertEqual((settings.liability_accounts, settings.payees), ((), ()))
-		self.assertEqual(settings.window_days, 5)
 		self.assertIsNone(settings.max_automatic_amount)
 		self.assertIsNone(settings.start_date)
 		self.assertEqual(settings.service_event_codes, ())
 		self.assertIsNone(settings.sales_invoice_pattern)
+		self.assertEqual((settings.transit_account, settings.fee_expense_account), (None, None))
 		self.assertEqual(settings.stopped_ibans, ())
 
 	def test_what_cannot_be_read_is_left_empty(self):
 		settings = read_settings(
-			values(own_banks="{broken", liabilities="[1]", transfer_window_days=-1),
+			values(own_banks="{broken", liabilities="[1]"),
 			({"iban": BROKEN_IBAN},),
+			bank(transfer_window_days=-1),
 		)
 		self.assertEqual(settings.own_bank("Giro - Example Bank"), OwnBank())
 		self.assertEqual((settings.liability_accounts, settings.payees), ((), ()))
 		self.assertIsNone(settings.window_days)
 		self.assertEqual(settings.stopped_ibans, ())
+		for window in (None, True, "5"):
+			with self.subTest(window=window):
+				self.assertIsNone(read_settings(values(), (), bank(transfer_window_days=window)).window_days)
+
+	def test_without_bankbote_nothing_of_the_bank_side_is_known(self):
+		for answer in (None, bank(enabled=False), "settings"):
+			with self.subTest(answer=answer):
+				settings = read_settings(values(), STOP, answer)
+				self.assertFalse(settings.bank_settings_found)
+				self.assertIsNone(settings.window_days)
+				self.assertEqual(settings.interest_income_account, "2650 - Interest - EXT")
+		self.assertIsNone(read_settings(values(), STOP).transit_account)
+
+	def test_the_patterns_of_bankbote_are_taken_as_they_are(self):
+		settings = read_settings(values(), (), bank(purchase_invoice_pattern=r"RE-\d+|ER\s?\d{4}"))
+		self.assertEqual(
+			(settings.sales_invoice_pattern, settings.purchase_invoice_pattern),
+			(r"RE-\d{4}-\d{4}", r"RE-\d+|ER\s?\d{4}"),
+		)
 
 	def test_lines(self):
 		self.assertEqual(lines("a\n b ,c;;\n"), ("a", "b", "c"))
@@ -169,16 +200,6 @@ class ProblemsTest(TestCase):
 		self.assertEqual(problems(values(), STOP), ())
 		self.assertEqual(problems(values(own_banks=None, liabilities=" ", max_automatic_amount=None), ()), ())
 
-	def test_patterns_outside_the_safe_subset(self):
-		found = problems(values(sales_invoice_pattern="(RE)-\\d+", purchase_invoice_pattern="[a-"), ())
-		self.assertEqual(
-			found,
-			(
-				Problem("sales_invoice_pattern", TEXTS.PATTERN),
-				Problem("purchase_invoice_pattern", TEXTS.PATTERN),
-			),
-		)
-
 	def test_ibans(self):
 		found = problems(
 			values(
@@ -199,8 +220,8 @@ class ProblemsTest(TestCase):
 
 	def test_numbers(self):
 		self.assertEqual(
-			problems(values(transfer_window_days=-1, max_automatic_amount=-1.0), ()),
-			(Problem("transfer_window_days", TEXTS.WINDOW), Problem("max_automatic_amount", TEXTS.AMOUNT)),
+			problems(values(max_automatic_amount=-1.0), ()),
+			(Problem("max_automatic_amount", TEXTS.AMOUNT),),
 		)
 
 	def test_the_form_of_the_json_fields(self):
@@ -266,8 +287,6 @@ def info(**fields: object) -> AccountInfo:
 class AccountProblemsTest(TestCase):
 	def accounts(self, **changes: AccountInfo | None) -> dict:
 		accounts = {
-			"transit_account": info(),
-			"fee_expense_account": info(root_type="Expense"),
 			"interest_income_account": info(root_type="Income"),
 			"liabilities": info(root_type="Liability", account_type="Payable"),
 		}
@@ -278,8 +297,6 @@ class AccountProblemsTest(TestCase):
 		self.assertEqual(
 			ACCOUNT_FIELDS,
 			{
-				"transit_account": ("Asset", "Liability"),
-				"fee_expense_account": ("Expense",),
 				"interest_income_account": ("Income",),
 				"liabilities": ("Liability",),
 			},
@@ -287,30 +304,21 @@ class AccountProblemsTest(TestCase):
 
 	def test_accounts_of_the_right_kind_have_none(self):
 		self.assertEqual(account_problems(COMPANY, self.accounts()), ())
-		self.assertEqual(account_problems(COMPANY, self.accounts(fee_expense_account=None)), ())
-
-	def test_the_transit_account_is_no_bank_or_cash_account(self):
-		for kind in ("Bank", "Cash"):
-			with self.subTest(kind=kind):
-				self.assertEqual(
-					account_problems(COMPANY, self.accounts(transit_account=info(account_type=kind))),
-					(Problem("transit_account", TEXTS.TRANSIT_TYPE),),
-				)
+		self.assertEqual(account_problems(COMPANY, self.accounts(interest_income_account=None)), ())
 
 	def test_company_group_disabled_and_kind(self):
 		self.assertEqual(
 			account_problems(
 				COMPANY,
-				self.accounts(
-					transit_account=info(company="Example Holding GmbH"),
-					fee_expense_account=info(root_type="Expense", is_group=True),
-					interest_income_account=info(root_type="Expense", disabled=True),
-					liabilities=info(root_type="Liability", account_type="Tax"),
-				),
+				[
+					("liabilities", info(root_type="Liability", company="Example Holding GmbH")),
+					("liabilities", info(root_type="Liability", is_group=True)),
+					("interest_income_account", info(root_type="Expense", disabled=True)),
+				],
 			),
 			(
-				Problem("transit_account", TEXTS.COMPANY),
-				Problem("fee_expense_account", TEXTS.GROUP),
+				Problem("liabilities", TEXTS.COMPANY),
+				Problem("liabilities", TEXTS.GROUP),
 				Problem("interest_income_account", TEXTS.DISABLED),
 				Problem("interest_income_account", TEXTS.KIND),
 			),
@@ -324,17 +332,9 @@ class AccountProblemsTest(TestCase):
 		self.assertEqual(
 			account_problems(
 				COMPANY,
-				self.accounts(
-					transit_account=info(root_type="Liability", **tax),
-					fee_expense_account=info(root_type="Expense", **tax),
-					interest_income_account=info(root_type="Income", **tax),
-				),
+				self.accounts(interest_income_account=info(root_type="Income", **tax)),
 			),
-			(
-				Problem("transit_account", TEXTS.TAX),
-				Problem("fee_expense_account", TEXTS.TAX),
-				Problem("interest_income_account", TEXTS.TAX),
-			),
+			(Problem("interest_income_account", TEXTS.TAX),),
 		)
 		self.assertEqual(
 			account_problems(COMPANY, self.accounts(liabilities=info(root_type="Asset", **tax))),
@@ -343,7 +343,8 @@ class AccountProblemsTest(TestCase):
 
 	def test_an_account_that_does_not_exist(self):
 		self.assertEqual(
-			account_problems(COMPANY, {"transit_account": None}), (Problem("transit_account", TEXTS.MISSING),)
+			account_problems(COMPANY, {"interest_income_account": None}),
+			(Problem("interest_income_account", TEXTS.MISSING),),
 		)
 
 	def test_several_accounts_of_one_field(self):
@@ -373,3 +374,36 @@ class AccountProblemsTest(TestCase):
 			with self.subTest(text=text):
 				self.assertTrue(text.endswith("."))
 				self.assertIn("{0}", text)
+
+
+class BankboteCopyTest(TestCase):
+	"""The one-time copy of the old bank-side values into Bankbote's settings."""
+
+	def test_values_go_into_empty_fields_only(self):
+		old = {
+			"transit_account": "1360 - Transit - EXT",
+			"fee_expense_account": "4970 - Bank charges - EXT",
+			"transfer_window_days": 9,
+			"sales_invoice_pattern": r"RE-\d+",
+			"purchase_invoice_pattern": None,
+		}
+		current = {"transit_account": "", "fee_account": "4971 - Other - EXT", "transfer_window_days": 5}
+		self.assertEqual(
+			bankbote_copy(old, current),
+			(
+				{
+					"transit_account": "1360 - Transit - EXT",
+					"transfer_window_days": 9,
+					"sales_invoice_pattern": r"RE-\d+",
+				},
+				(),
+			),
+		)
+
+	def test_a_window_bankbote_cannot_hold_is_named_and_a_chosen_one_kept(self):
+		for window in (0, 45, True, "7"):
+			with self.subTest(window=window):
+				self.assertEqual(
+					bankbote_copy({"transfer_window_days": window}, {}), ({}, ("transfer_window_days",))
+				)
+		self.assertEqual(bankbote_copy({"transfer_window_days": 9}, {"transfer_window_days": 12}), ({}, ()))

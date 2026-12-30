@@ -1,11 +1,11 @@
-<!-- translated from docs/en/bankbote-interface.md sha256 04454559c138e683be4c61b3706113f8a98dba510c07b28450d52f0bb6f0ed1b -->
+<!-- translated from docs/en/bankbote-interface.md sha256 044a80b2781589b4c6e2805fa037b1127904b5802da7a9f8027f152e436287cd -->
 # Schnittstelle für das Abgleichwerkzeug von Bankbote
 
 [English](../en/bankbote-interface.md)
 
 Bankbote, die Schwester-App, die Kontoauszüge in ERPNext liefert, soll ein Abgleichwerkzeug bekommen: eine Seite, auf der eine Person Bankzeilen mit Belegen abgleicht. Ist Automatisierungsbote auf derselben Site installiert, zeigt das Werkzeug neben seinen eigenen Kandidaten die offenen Vorschläge der Regeln dieser App, lässt eine Person sie bestätigen oder ablehnen und hält im Entscheidungslog dieser App fest, was eine Person von Hand gebucht hat. Diese Seite ist der Vertrag dieser Naht, Schnittstellenversion 1, wie Automatisierungsbote sie anbietet. Sie ist so geschrieben, dass die nutzende Seite und ein Testanbieter für deren Tests allein aus ihr gebaut werden können.
 
-Automatisierungsbote besitzt seine Regeln, die Engine, das Entscheidungslog, die Prüfungen, Bestätigen und Ablehnen und den Entwurf einer Regel aus einer Entscheidung. Das Werkzeug besitzt seine Seite, seine Kandidaten und deren Rangfolge und das Buchen und Abgleichen, das eine Person von Hand tut. Von Bankbote wird hier nichts importiert, und Automatisierungsbote arbeitet ohne Bankbote genauso.
+Automatisierungsbote besitzt seine Regeln, die Engine, das Entscheidungslog, die Prüfungen, Bestätigen und Ablehnen und den Entwurf einer Regel aus einer Entscheidung. Das Werkzeug besitzt seine Seite, seine Kandidaten und deren Rangfolge und den Aufbau, das Buchen und Abgleichen jedes Belegs für eine Bankzeile, auch derer des Pakets Buchhaltung, das sie über die eigene Schnittstelle von Bankbote bucht ([Paket Buchhaltung](accounting.md#einstellungen)). Von Bankbote wird hier nichts importiert; der Kern und die anderen Pakete arbeiten ohne Bankbote genauso, und das Paket Buchhaltung sagt, dass es Bankbote braucht.
 
 ## Den Anbieter finden
 
