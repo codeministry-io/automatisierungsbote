@@ -506,16 +506,20 @@ class SchemeTest(SchemeTestCase):
 				refuse("outstanding_changed", "What is outstanding changed.")
 			return make(*args, **kwargs)
 
-		with self.on(REMINDER_DAY):
-			with mock.patch("forderungsbote.api.make_dunning", side_effect=stale_once):
-				self.sweep()
-			first = latest("Payment Schedule", row_of(name))
-			self.assertEqual((first.outcome, first.executed), ("Proposal", 0))
-			self.assertIn("case_changed", [item["code"] for item in json.loads(first.reasons)])
-			self.assertEqual(dunnings(name), [])
+		with self.on(REMINDER_DAY), mock.patch("forderungsbote.api.make_dunning", side_effect=stale_once):
 			self.sweep()
-		again = latest("Payment Schedule", row_of(name))
-		self.assertEqual((again.executed, again.generation), (1, first.generation + 1))
+		first, again = (
+			frappe.get_doc(DECISION, found)
+			for found in frappe.get_all(
+				DECISION,
+				filters={"subject_type": "Payment Schedule", "subject": row_of(name)},
+				pluck="name",
+				order_by="generation asc",
+			)
+		)
+		self.assertEqual((first.outcome, first.executed), ("Proposal", 0))
+		self.assertIn("case_changed", [item["code"] for item in json.loads(first.reasons)])
+		self.assertEqual((again.executed, again.generation), (1, 2))
 		self.assertEqual(len(dunnings(name)), 1)
 
 	def test_a_concurrent_change_ends_the_transaction_as_a_deadlock_does(self):
@@ -582,7 +586,7 @@ class SchemeTest(SchemeTestCase):
 			name = invoice(119)
 		with (
 			self.on(REMINDER_DAY),
-			mock.patch("versandbote.api.send", side_effect=RuntimeError("no channel")),
+			mock.patch("versandbote.api.send", autospec=True, side_effect=RuntimeError("no channel")),
 		):
 			self.sweep()
 		decision = latest("Payment Schedule", row_of(name))
