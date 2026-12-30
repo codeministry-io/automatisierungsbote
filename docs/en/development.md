@@ -12,6 +12,8 @@ python3.14 -m venv .venv
 .venv/bin/pre-commit install
 ```
 
+`requirements-dev.txt` names einvoice-parser, the e-invoice reader of the app family, at the same commit as `pyproject.toml`; pip fetches it with git from GitHub. Until the library has releases, a newer commit keeps its version number and pip keeps the installed one, so an existing environment takes a newer commit only with `pip install --force-reinstall --no-deps` and that line, and a bench with `bench pip install --force-reinstall --no-deps` and the line from `pyproject.toml` after `bench update`. Dependabot does not update a dependency pinned to a commit; a newer commit is an update by hand in both files.
+
 ## Tests
 
 - **Without a bench:** `pytest --cov` runs the tests of the modules without Frappe (the core, the packs and the block "About Automatisierungsbote") and the tests that read the files of the app, the menu, the translations and the documentation. Lines and branches of the modules without Frappe are covered to 100 %, and the run fails below that. Only the test files listed under `testpaths` in `pyproject.toml` run without a bench, so a new test file of a module without Frappe is added there.

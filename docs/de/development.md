@@ -1,4 +1,4 @@
-<!-- translated from docs/en/development.md sha256 cda895d5a0f072f53c158b4bb8a6a8c107cbbb6f36b1b81ce28a419d6d87d99e -->
+<!-- translated from docs/en/development.md sha256 825fd7be9fc950bf466c2f9fb9ce1175c389354ce1d7371d7eb327d38e43bddd -->
 # Entwicklung
 
 [English](../en/development.md)
@@ -12,6 +12,8 @@ python3.14 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pre-commit install
 ```
+
+`requirements-dev.txt` nennt einvoice-parser, den E-Rechnungs-Leser der App-Familie, mit demselben Commit wie `pyproject.toml`; pip holt ihn mit git von GitHub. Solange die Bibliothek keine Releases hat, behält ein neuerer Commit ihre Versionsnummer und pip behält die installierte, daher übernimmt eine bestehende Umgebung einen neueren Commit nur mit `pip install --force-reinstall --no-deps` und dieser Zeile, und eine Bench nach `bench update` mit `bench pip install --force-reinstall --no-deps` und der Zeile aus `pyproject.toml`. Dependabot aktualisiert keine Abhängigkeit, die auf einen Commit festgelegt ist; ein neuerer Commit ist eine Änderung von Hand in beiden Dateien.
 
 ## Tests
 
