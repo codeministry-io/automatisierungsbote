@@ -573,3 +573,23 @@ class TaxPaymentSameVoucherTest(SameVoucherCase):
 			description="Lohnsteuer 12/2026 320,00 Umsatzsteuer 12/2026 680,00",
 		)
 		self.compare(name, **self.accounts(wage_tax_account=payroll))
+
+	def test_a_payment_with_a_trade_tax_line_on_an_expense_account_of_type_tax(self):
+		name = transaction(
+			GIRO,
+			DAY,
+			withdrawal=1000,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Umsatzsteuer 12/2026 700,00 Gewerbesteuer IV.Vj.26 300,00",
+		)
+		self.compare(name, **self.accounts())
+
+	def test_a_refund_together_with_a_charge(self):
+		name = transaction(
+			GIRO,
+			DAY,
+			deposit=95,
+			bank_party_iban=TAX_OFFICE_IBAN,
+			description="Erstattung Umsatzsteuer 2026 100,00 Säumniszuschläge Dez.26 5,00",
+		)
+		self.compare(name, **self.accounts())

@@ -2880,6 +2880,7 @@
 		"A returned direct debit is always confirmed by a person, because the row does not tell whether the invoice is open again.",
 		"A returned direct debit: recognised and only ever proposed, as a Bank Entry on the date of the row that debits the returned collection to the clearing account and the return fee to the fee expense account and credits the bank account, when the text names both amounts.",
 		"A setting is missing or not valid: {setting}.",
+		"A text of the row is too long to search for invoice numbers (more than {limit} characters, or more work than the matcher may take), so its numbers are not known.",
 		"A voucher is reserved for the row already.",
 		"Account of the rule",
 		"Account the rule may post to",

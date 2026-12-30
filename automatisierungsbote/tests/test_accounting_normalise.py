@@ -1,6 +1,7 @@
 """The results of the accounting pack and the normalisation of what a bank delivers: IBANs, amounts, currencies,
 references, invoice numbers and periods."""
 
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from unittest import TestCase
@@ -321,3 +322,25 @@ class PeriodTest(TestCase):
 		):
 			with self.subTest(value=value):
 				self.assertEqual(normalise_period(value), expected)
+
+
+class InvoiceNumbersMatcherTest(TestCase):
+	"""Invoice numbers are found by the family's matcher, as Bankbote's workbench finds them: in time bounded by the
+	text, never inside an amount, and not at all in a text too long to search."""
+
+	def test_a_pattern_that_makes_a_backtracking_engine_run_for_minutes(self):
+		started = time.monotonic()
+		self.assertEqual(invoice_numbers(r"\d*\d*\d*\d*\d*\d*x", "1" * 140).value, ())
+		self.assertLess(time.monotonic() - started, 5.0)
+
+	def test_the_same_numbers_as_the_workbench(self):
+		self.assertEqual(invoice_numbers(r"\d{4,5}", "Betrag 4711.50 Rechnung 4711").value, ("4711",))
+		self.assertEqual(invoice_numbers(r"RE-\d{4}|RE-\d{4}-\d{2}", "RE-2026-01").value, ("re-2026-01",))
+		self.assertEqual(invoice_numbers(r"RE \d{4}", "RE  2026").value, ("re 2026",))
+
+	def test_a_text_too_long_or_a_pattern_outside_the_subset_is_not_certain(self):
+		found = invoice_numbers(r"RE-\d+", "RE-1 " * 1000)
+		self.assertFalse(found.certain)
+		self.assertEqual(found.reasons[0].code.value, "text_not_searched")
+		self.assertEqual(invoice_numbers("(RE)-\\d+", "RE-1").reasons[0].code.value, "setting_invalid")
+		self.assertEqual(invoice_numbers(r"RE-\d+", None, "RE-7").value, ("re-7",))

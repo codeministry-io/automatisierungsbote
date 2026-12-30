@@ -1,5 +1,5 @@
 {
-	"about": "The safe subset of patterns of the app family: patterns it takes, patterns it refuses, and whether a pattern is found in a text, ignoring case. The same file is in Bankbote and Automatisierungsbote; a test in each runs every case.",
+	"about": "The safe subset of patterns of the app family: patterns it takes, patterns it refuses, whether a pattern is found in a text, and the numbers a pattern finds in a text (ignoring case, runs of whitespace read as one blank, standing on their own, never inside an amount, the longest at each place). The same file is in Bankbote and Automatisierungsbote; a test in each runs every case.",
 	"allowed": [
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		"a{50}",
@@ -273,6 +273,201 @@
 			"[A-Z]{2}\\d\\d",
 			"de12",
 			true
+		]
+	],
+	"numbers": [
+		[
+			"\\d{4,5}",
+			"Betrag 4711.50 Rechnung 4711",
+			[
+				"4711"
+			]
+		],
+		[
+			"\\d{5}",
+			"Nr.12345,00",
+			[]
+		],
+		[
+			"RE-\\d{4}|RE-\\d{4}-\\d{2}",
+			"RE-2026-01",
+			[
+				"RE-2026-01"
+			]
+		],
+		[
+			"RE \\d{4}",
+			"RE  2026",
+			[
+				"RE 2026"
+			]
+		],
+		[
+			"RE-\\d{4}-\\d{4}",
+			"Zahlung RE-2027-0042 vielen Dank",
+			[
+				"RE-2027-0042"
+			]
+		],
+		[
+			"RE-\\d{4}-\\d{4}",
+			"re-2027-0042",
+			[
+				"re-2027-0042"
+			]
+		],
+		[
+			"RE-\\d{4}-\\d{4}",
+			"RE-2027-0042, RE-2027-0043",
+			[
+				"RE-2027-0042",
+				"RE-2027-0043"
+			]
+		],
+		[
+			"RE-\\d{4}-\\d{4}",
+			"XRE-2027-0042",
+			[]
+		],
+		[
+			"RE-\\d{4}-\\d{4}",
+			"RE-2027-00421",
+			[]
+		],
+		[
+			"ACC-SINV-\\d{4}-\\d{5}",
+			"SVWZ+ACC-SINV-2027-00017 EREF+NOTPROVIDED",
+			[
+				"ACC-SINV-2027-00017"
+			]
+		],
+		[
+			"\\d{6}",
+			"Kundennr 123456 Rechnung 654321",
+			[
+				"123456",
+				"654321"
+			]
+		],
+		[
+			"\\d{6}",
+			"Kundennr123456",
+			[]
+		],
+		[
+			"\\d{6}",
+			"Müller123456 und Straße 123456",
+			[
+				"123456"
+			]
+		],
+		[
+			"\\d{4}",
+			"Rechnung 2026/0042 vom 15.01.2027",
+			[
+				"2026",
+				"0042"
+			]
+		],
+		[
+			"\\d{2}\\.\\d{2}\\.\\d{4}",
+			"Datum 15.01.2027",
+			[
+				"15.01.2027"
+			]
+		],
+		[
+			"\\d{4}",
+			"Betrag 1.234,56 EUR Rechnung 0815",
+			[
+				"0815"
+			]
+		],
+		[
+			"\\d{4}",
+			"Betrag 1234,56",
+			[]
+		],
+		[
+			"\\d{5,}",
+			"DE89370400440532013000",
+			[]
+		],
+		[
+			"RE\\d+",
+			"RE 4711 und RE4712",
+			[
+				"RE4712"
+			]
+		],
+		[
+			"RE ?\\d+",
+			"RE 4711 und RE4712",
+			[
+				"RE 4711",
+				"RE4712"
+			]
+		],
+		[
+			"\\d{3}-\\d{3}|\\d{3}",
+			"123-456 789",
+			[
+				"123-456",
+				"789"
+			]
+		],
+		[
+			"^RE-\\d+",
+			"RE-1 RE-2",
+			[
+				"RE-1"
+			]
+		],
+		[
+			"RE-\\d+$",
+			"RE-1 RE-2",
+			[
+				"RE-2"
+			]
+		],
+		[
+			"Ä\\d{3}",
+			"ä123 Ä456",
+			[
+				"ä123",
+				"Ä456"
+			]
+		],
+		[
+			"\\d{4}",
+			"4711",
+			[
+				"4711"
+			]
+		],
+		[
+			"\\d{4}",
+			"Rg.Nr.4711",
+			[
+				"4711"
+			]
+		],
+		[
+			"INV/\\d{4}/\\d{2}",
+			"Ref INV/2027/01\nZahlung",
+			[
+				"INV/2027/01"
+			]
+		],
+		[
+			"\\d{3}",
+			"12.345.678",
+			[]
+		],
+		[
+			"\\d{4}",
+			"IBAN DE89370400440532013000",
+			[]
 		]
 	]
 }
