@@ -7,6 +7,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core.conditions import OPERATORS as ALLOWED
 from automatisierungsbote.core.conditions import Conditions, Group, Operator, Row
+from automatisierungsbote.core.pattern import read_refusal
 from automatisierungsbote.core.registry import FactType
 from automatisierungsbote.records.conditions import (
 	OPERATORS,
@@ -312,7 +313,7 @@ class ValuesTest(TestCase):
 		)
 		(problem,) = problems(row("description", "equals", "x"), row("description", "matches pattern", "(a)"))
 		self.assertEqual((problem.row, problem.code), (2, "pattern_invalid"))
-		self.assertTrue(problem.detail)
+		self.assertEqual(read_refusal(problem.detail), ("pattern_group", {}))
 
 	def test_every_problem_of_every_row_is_named(self):
 		self.assertEqual(

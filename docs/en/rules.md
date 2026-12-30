@@ -44,7 +44,7 @@ A `regex` row uses a safe subset of regular expressions (`core/pattern.py`), mat
 - `*`, `+`, `?`, `{n}`, `{n,}` and `{n,m}` after a character, `.` or a class, with n and m at most 50;
 - `^` at the start and `$` at the end of an alternative, and `|` between alternatives.
 
-Groups, back references, look-arounds, lazy or possessive quantifiers and flags are refused when the rule is compiled. A pattern has at most 200 characters and at most 400 steps once its repetitions are written out. Matching is a search anywhere in the text unless the pattern is anchored, and it ignores case. A text longer than 10,000 characters is not searched; the row is then unknown.
+Groups, back references, look-arounds, lazy or possessive quantifiers and flags are refused when the rule is compiled. Each refusal has a code with its parameters, the same as in Bankbote, and the form of the rule words it in the language of the user, such as "look-arounds such as (?=...) are not supported: write the number itself". A pattern has at most 200 characters and at most 400 steps once its repetitions are written out. Matching is a search anywhere in the text unless the pattern is anchored, and it ignores case. A text longer than 10,000 characters is not searched; the row is then unknown.
 
 ## Three values
 

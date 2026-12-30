@@ -1941,3 +1941,27 @@ Send by E-Mail,Per E-Mail senden
 Send by Post,Per Post senden
 "The draft Dunning of this case has a letter text edited by hand that no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.","Die Entwurfsmahnung dieses Falls hat einen von Hand geänderten Mahntext, der nicht mehr zu ihrer Forderung passt. Öffnen Sie den Entwurf, ändern und speichern Sie den Text, bestätigen Sie ihn mit Text geprüft oder ersetzen Sie ihn mit Text neu rendern; lassen Sie den Fall dann neu bewerten."
 "Forderungsbote holds the draft Dunning of this case back ({0}): its letter text was edited by hand and no longer follows what it claims. Open the draft, change its words and save it, confirm it with Letter Checked, or replace it with Render Letter Again; then evaluate the case again.","Forderungsbote hält die Entwurfsmahnung dieses Falls zurück ({0}): Ihr Mahntext wurde von Hand geändert und passt nicht mehr zu ihrer Forderung. Öffnen Sie den Entwurf, ändern und speichern Sie den Text, bestätigen Sie ihn mit Text geprüft oder ersetzen Sie ihn mit Text neu rendern; lassen Sie den Fall dann neu bewerten."
+the pattern ends too early,das Muster endet zu früh
+the pattern is empty,das Muster ist leer
+a pattern has at most {limit} characters,ein Muster hat höchstens {limit} Zeichen
+the pattern repeats too much; it may have at most {limit} steps,das Muster wiederholt zu viel; es darf höchstens {limit} Schritte haben
+'$' may only end an alternative; escape it as '\$' to match a dollar sign,"'$' darf nur eine Alternative beenden; als '\$' schreiben, um ein Dollarzeichen zu finden"
+an empty alternative would match every text,eine leere Alternative würde auf jeden Text passen
+"groups are not supported: write whole alternatives without a group, such as RE-\d+|AR-\d+","Gruppen werden nicht unterstützt: ganze Alternativen ohne Gruppe schreiben, etwa RE-\d+|AR-\d+"
+look-arounds such as (?=...) are not supported: write the number itself,Look-arounds wie (?=...) werden nicht unterstützt: die Nummer selbst schreiben
+inline flags such as (?i) are not needed: the match ignores case,Schalter wie (?i) sind nicht nötig: der Abgleich achtet nicht auf Groß- und Kleinschreibung
+')' must be escaped as '\)' to match it,"')' muss als '\)' geschrieben werden, um es zu finden"
+'{char}' must follow something to repeat; escape it to match it,"'{char}' muss auf etwas folgen, das es wiederholt; mit \ davor wird es als Zeichen gefunden"
+'^' may only start an alternative; escape it as '\^' to match it,"'^' darf nur eine Alternative beginnen; als '\^' schreiben, um es zu finden"
+'{char}' must be escaped,'{char}' muss mit \ davor geschrieben werden
+"'\{char}' is not needed: a number is found only where it stands on its own, not inside a longer word","'\{char}' ist nicht nötig: eine Nummer wird nur gefunden, wo sie für sich steht, nicht innerhalb eines längeren Worts"
+'\{char}' is not supported,'\{char}' wird nicht unterstützt
+'[' must be escaped inside a class,'[' muss innerhalb einer Klasse mit \ davor geschrieben werden
+a range ends with a single character,ein Bereich endet mit einem einzelnen Zeichen
+the range {low}-{high} runs backwards,der Bereich {low}-{high} läuft rückwärts
+an empty class matches nothing,eine leere Klasse passt auf nichts
+a quantifier may not follow a quantifier,auf eine Wiederholung darf keine Wiederholung folgen
+"'{{' starts a repetition such as {{2}} or {{1,3}}; escape it to match it","'{{' beginnt eine Wiederholung wie {{2}} oder {{1,3}}; mit \ davor wird es als Zeichen gefunden"
+"a repetition such as {{1,3}} is not closed","eine Wiederholung wie {{1,3}} ist nicht geschlossen"
+a repetition is at most {limit},eine Wiederholung ist höchstens {limit}
+"the repetition {{{minimum},{maximum}}} runs backwards","die Wiederholung {{{minimum},{maximum}}} läuft rückwärts"

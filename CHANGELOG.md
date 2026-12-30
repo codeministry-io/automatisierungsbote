@@ -16,6 +16,9 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 - A rule whose texts with placeholders name a placeholder its action does not offer, or have a brace that is not part of one, is refused when it is saved, as the form of its parameters already refuses it.
 
 ### Changed
+### Changed
+
+- A pattern of the safe subset is refused with a code and its parameters, as Bankbote refuses it (the shared cases at Bankbote eb56aa2, with their codes), and the form of a rule words the refusal in the language of the user instead of an English sentence; what the subset takes, refuses and finds is unchanged.
 
 - The documents pack reads e-invoices with einvoice-parser, the e-invoice library of the app family, which the app now declares as a dependency (at one commit until the library has a release; the update of the bench or `bench setup requirements` installs it with git from GitHub). The structure of a document and its words stay as they are, payment means code 3 included, which the pack still reads as a direct debit; what reads differently ([Architecture](docs/en/architecture.md#reading-documents)):
   - A PDF that only restricts printing or copying is read; before, it was refused as encrypted. A PDF that needs a password stays refused.
