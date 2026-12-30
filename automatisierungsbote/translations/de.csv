@@ -1781,8 +1781,6 @@ Receivables: second dunning letter,Forderungen: 2. Mahnung
 Recipient,Empfänger
 Remind of Overdue Invoices,An überfällige Rechnungen erinnern
 The check cannot judge the case: {detail} is not known.,Die Prüfung kann den Fall nicht beurteilen: {detail} ist nicht bekannt.
-The contact of the invoice has an e-mail address,Der Kontakt der Rechnung hat eine E-Mail-Adresse
-"The invoice names no contact e-mail address. Enter it on the invoice, then evaluate it again.",Die Rechnung nennt keine E-Mail-Adresse eines Kontakts. Tragen Sie sie in der Rechnung ein und lassen Sie sie dann neu bewerten.
 "Whether overdue Sales Invoices of the company are cases of the receivables pack: its rules send payment reminders and dunning letters. While it is off, the pack does nothing for the company.","Ob überfällige Ausgangsrechnungen des Unternehmens Fälle des Pakets Forderungen sind: Seine Regeln verschicken Zahlungserinnerungen und Mahnungen. Solange es aus ist, tut das Paket für das Unternehmen nichts."
 Receivables,Forderungen,Automation Company Settings
 Remind of Overdue Invoices,An überfällige Rechnungen erinnern,Automation Company Settings
@@ -1840,7 +1838,6 @@ A consumer,Ein Verbraucher
 "A credit nobody assigned of at most this amount, such as a cent overpaid, does not keep a Dunning from going out automatically; 4.99 if empty, as the least outstanding amount of the starter rules.","Eine nicht zugeordnete Gutschrift oder Zahlung von höchstens diesem Betrag, etwa ein zu viel gezahlter Cent, hält eine Mahnung nicht davon ab, automatisch hinauszugehen; 4,99, wenn leer, wie der Mindestbetrag der Startregeln."
 A person made a Dunning of this level.,Eine Person hat eine Mahnung dieser Stufe erstellt.
 A row of the case is collected by SEPA direct debit,Eine Zeile des Falls wird per SEPA-Lastschrift eingezogen
-"A row of the case is collected by SEPA direct debit, so no Dunning goes out automatically.","Eine Zeile des Falls wird per SEPA-Lastschrift eingezogen, daher geht keine Mahnung automatisch hinaus."
 A sent letter cannot be recalled. Undo cancels the Dunning only.,Ein verschicktes Schreiben lässt sich nicht zurückholen. Rückgängig storniert nur die Mahnung.
 Actions of the level,Aktionen der Stufe
 Customer to dun,Zu mahnender Kunde
@@ -1858,12 +1855,9 @@ Every action of the level runs automatically.,Jede Aktion der Stufe läuft autom
 Flat sum the Dunning claims,"Pauschale, die die Mahnung fordert"
 Forderungsbote answers for the claims,Forderungsbote gibt Auskunft über die Forderungen
 Forderungsbote cannot compute the interest: {detail},Forderungsbote kann die Zinsen nicht berechnen: {detail}
-Forderungsbote computed the charges and the deadline for the day of this evaluation; a later evaluation computes them again.,Forderungsbote hat Kosten und Frist für den Tag dieser Bewertung berechnet; eine spätere Bewertung berechnet sie neu.
-"Forderungsbote is not installed, so no Dunning is made.","Forderungsbote ist nicht installiert, daher wird keine Mahnung erstellt."
 "Forderungsbote is not installed, so nothing is known of the claim and no Dunning is made.","Forderungsbote ist nicht installiert, daher ist über die Forderung nichts bekannt und es wird keine Mahnung erstellt."
 Forderungsbote refuses the Dunning ({0}): {1} Evaluate the case again.,Forderungsbote lehnt die Mahnung ab ({0}): {1} Lassen Sie den Fall neu bewerten.
 Forderungsbote would make the Dunning,Forderungsbote würde die Mahnung erstellen
-Forderungsbote would make the Dunning with a total of {detail}.,Forderungsbote würde die Mahnung mit einem Gesamtbetrag von {detail} erstellen.
 Forderungsbote would not make it,Forderungsbote würde sie nicht erstellen
 Forderungsbote would not make the Dunning ({detail}).,Forderungsbote würde die Mahnung nicht erstellen ({detail}).
 Handed to Versandbote: {0}.,An Versandbote übergeben: {0}.
@@ -1875,13 +1869,10 @@ Kind of customer,Art des Kunden
 Latest Dunning of the case,Letzte Mahnung des Falls
 Level reached so far,Bisher erreichte Stufe
 Make the Dunning of the level and hand it to dispatch,Mahnung der Stufe erstellen und zum Versand übergeben
-No row of the case is collected by SEPA direct debit,Keine Zeile des Falls wird per SEPA-Lastschrift eingezogen
-No row of the case is collected by SEPA direct debit.,Keine Zeile des Falls wird per SEPA-Lastschrift eingezogen.
 Nobody has made a Dunning of this level yet.,Noch niemand hat eine Mahnung dieser Stufe erstellt.
 Notes on the charges,Hinweise zu den Kosten
 Payment deadline,Zahlungsfrist
 Payment deadline of the Dunning,Zahlungsfrist der Mahnung
-The Dunning goes to {detail}.,Die Mahnung geht an {detail}.
 The action {detail} of the level names no dispatch rule of Versandbote.,Die Aktion {detail} der Stufe nennt keine Versandregel von Versandbote.
 "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent.","Die Aktionen {0} der Stufe nennen keine Versandregel von Versandbote, daher würde die Mahnung nicht verschickt."
 The bank data of a bank account of the company are older than allowed (its newest row: {detail}). Import the bank data of every account before Dunnings go out automatically.,"Die Bankdaten eines Bankkontos des Unternehmens sind älter als erlaubt (seine neueste Buchung: {detail}). Importieren Sie die Bankdaten jedes Kontos, bevor Mahnungen automatisch hinausgehen."
@@ -1895,7 +1886,6 @@ The invoice was settled before a person made a Dunning of this level.,"Die Rechn
 "The level {0} has no action, so the Dunning would not be sent. Add an action to the Dunning Type.","Die Stufe {0} hat keine Aktion, daher würde die Mahnung nicht verschickt. Fügen Sie der Mahnart eine Aktion hinzu."
 Total the Dunning claims,"Gesamtbetrag, den die Mahnung fordert"
 Versandbote can send every action of the level,Versandbote kann jede Aktion der Stufe verschicken
-"Versandbote is not installed, so no Dunning is made that could not be sent.","Versandbote ist nicht installiert, daher wird keine Mahnung erstellt, die nicht verschickt werden könnte."
 "Versandbote is not installed, so the Dunning cannot be sent.","Versandbote ist nicht installiert, daher kann die Mahnung nicht verschickt werden."
 Versandbote sends the Dunning by the rules {detail}.,Versandbote verschickt die Mahnung nach den Regeln {detail}.
 Versandbote sends the letters,Versandbote verschickt die Schreiben
@@ -1908,3 +1898,36 @@ Why the interest cannot be computed,Warum die Zinsen nicht berechnet werden kön
 "{action}, {execution}, by the rule {rule}","{action}, {execution}, nach der Regel {rule}"
 "{action}, {execution}, without a dispatch rule","{action}, {execution}, ohne Versandregel"
 "{from_date} to {to_date}: {days} days at {rate} % on {outstanding}, {amount}","{from_date} bis {to_date}: {days} Tage zu {rate} % auf {outstanding}, {amount}"
+"The case changed since the decision, so nothing was done; it is evaluated again ({detail}).","Der Fall hat sich seit der Entscheidung geändert, daher wurde nichts getan; er wird neu bewertet ({detail})."
+"The case changed since this proposal ({0}: {1}), so nothing was executed. It is evaluated again; confirm the new proposal with its new figures.","Der Fall hat sich seit diesem Vorschlag geändert ({0}: {1}), daher wurde nichts ausgeführt. Er wird neu bewertet; bestätigen Sie den neuen Vorschlag mit seinen neuen Zahlen."
+A company,Ein Unternehmen
+A dispatch of the latest Dunning was not reported sent ({detail}); a person decides whether the next letter goes out.,"Ein Versand der letzten Mahnung wurde nicht als verschickt gemeldet ({detail}); eine Person entscheidet, ob das nächste Schreiben hinausgeht."
+A partnership,Eine Personengesellschaft
+"A row of the case is collected by the creditor, such as by SEPA direct debit, so no Dunning goes out automatically.","Eine Zeile des Falls zieht der Gläubiger selbst ein, etwa per SEPA-Lastschrift, daher geht keine Mahnung automatisch hinaus."
+An individual,Eine Privatperson
+Computed for,Berechnet für
+Day of the evaluation,Tag der Bewertung
+Dispatches of the latest Dunning with their status,Versände der letzten Mahnung mit ihrem Status
+Every dispatch of the latest Dunning was reported sent,Jeder Versand der letzten Mahnung wurde als verschickt gemeldet
+Every dispatch of the latest Dunning {detail} was reported sent.,Jeder Versand der letzten Mahnung {detail} wurde als verschickt gemeldet.
+"Forderungsbote computed the charges and the deadline for the day named above; confirmed on a later day, the case is evaluated again and shows the figures of that day before anything is made.","Forderungsbote hat Kosten und Frist für den oben genannten Tag berechnet; an einem späteren Tag bestätigt, wird der Fall neu bewertet und zeigt die Zahlen dieses Tages, bevor etwas erstellt wird."
+"Forderungsbote is installed but speaks another interface than this app, so no Dunning is made. Install versions of both that fit.","Forderungsbote ist installiert, spricht aber eine andere Schnittstelle als diese App, daher wird keine Mahnung erstellt. Installieren Sie zueinander passende Versionen beider Apps."
+"Forderungsbote is not available ({0}), so no Dunning is made.","Forderungsbote ist nicht verfügbar ({0}), daher wird keine Mahnung erstellt."
+Forderungsbote would make the Dunning of the level {detail}.,Forderungsbote würde die Mahnung der Stufe {detail} erstellen.
+Installed and speaks the interface,Installiert und spricht die Schnittstelle
+"Installed, but speaks another interface","Installiert, spricht aber eine andere Schnittstelle"
+Language of the invoice,Sprache der Rechnung
+Modes of payment of the case rows,Zahlungsarten der Zeilen des Falls
+No row of the case is collected by the creditor,Keine Zeile des Falls zieht der Gläubiger selbst ein
+No row of the case is collected by the creditor.,Keine Zeile des Falls zieht der Gläubiger selbst ein.
+Not installed,Nicht installiert
+State of Forderungsbote on the site,Zustand von Forderungsbote auf der Site
+State of Versandbote on the site,Zustand von Versandbote auf der Site
+The case has no earlier Dunning.,Der Fall hat keine frühere Mahnung.
+The latest Dunning {detail} was never handed to dispatch; a person decides whether the next letter goes out.,"Die letzte Mahnung {detail} wurde nie zum Versand übergeben; eine Person entscheidet, ob das nächste Schreiben hinausgeht."
+"The proposal was computed for {0}, and it is {1} now.","Der Vorschlag wurde für den {0} berechnet, heute ist der {1}."
+Type of the customer,Kundentyp
+"Versandbote cannot say whether the latest Dunning {detail} was sent, so a person decides whether the next letter goes out.","Versandbote kann nicht sagen, ob die letzte Mahnung {detail} verschickt wurde, daher entscheidet eine Person, ob das nächste Schreiben hinausgeht."
+"Versandbote is installed but speaks another interface than this app, so the Dunning cannot be sent. Install versions of both that fit.","Versandbote ist installiert, spricht aber eine andere Schnittstelle als diese App, daher kann die Mahnung nicht verschickt werden. Installieren Sie zueinander passende Versionen beider Apps."
+"Versandbote is not available ({0}), so no Dunning is made that could not be sent.","Versandbote ist nicht verfügbar ({0}), daher wird keine Mahnung erstellt, die nicht verschickt werden könnte."
+"Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made.","Versandbote lehnt ab, die Mahnung nach den Regeln ihrer Stufe zu verschicken ({0}), daher wird sie nicht erstellt."

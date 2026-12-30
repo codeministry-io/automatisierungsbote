@@ -344,11 +344,17 @@ TRIAL_NOT_FOUND = "This trial does not exist any more, or it is not yours: start
 DOCUMENT_RULES_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
 DOCUMENT_RULES_LOADED = "{0} rules for documents were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 
+CASE_CHANGED = "The case changed since this proposal ({0}: {1}), so nothing was executed. It is evaluated again; confirm the new proposal with its new figures."
+
 # The receivables pack (packs/receivables/site.py, receivables_rules.py).
 REMINDER_RULES_LOADED = "{0} rules for dunning levels were loaded as drafts in the mode Shadow, {1} were there already. Nothing is released."
 REMINDER_SWITCHED_OFF = "Dunning is switched off for the company {0}, so nothing is made or sent."
-REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not installed, so no Dunning is made."
-REMINDER_NO_VERSANDBOTE = "Versandbote is not installed, so no Dunning is made that could not be sent."
+REMINDER_NO_FORDERUNGSBOTE = "Forderungsbote is not available ({0}), so no Dunning is made."
+REMINDER_NO_VERSANDBOTE = "Versandbote is not available ({0}), so no Dunning is made that could not be sent."
+REMINDER_ANOTHER_DAY = "The proposal was computed for {0}, and it is {1} now."
+REMINDER_DISPATCH_REFUSED = (
+	"Versandbote refuses to send the Dunning by the rules of its level ({0}), so it is not made."
+)
 REMINDER_REFUSED = "Forderungsbote refuses the Dunning ({0}): {1} Evaluate the case again."
 REMINDER_NO_ACTION = (
 	"The level {0} has no action, so the Dunning would not be sent. Add an action to the Dunning Type."

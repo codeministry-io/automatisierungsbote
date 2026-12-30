@@ -9,8 +9,15 @@ its lookup answers None.
 The pack sends a Dunning only by a dispatch rule of Versandbote, never through a bare channel, because a channel needs
 a subject and a text and the pack writes no letter texts. The rule of an action is `dispatch_rule` of the actions
 Forderungsbote's `dunning_level` and `dunning_actions` answer; without a rule no decision of the pack is certain
-(`no_dispatch_rule`). **Seam:** Versandbote's check of a rule without sending (`RULE_CHECK`) is asked where
-Versandbote offers it, and left out otherwise; Versandbote then checks the rule when it sends."""
+(`no_dispatch_rule`).
+
+**Seams**, each asked where the app offers it and left out otherwise:
+
+- Forderungsbote's cases of one invoice (`due_reminders(..., sales_invoice=...)`, `PER_CASE`): without it the
+  company's whole list is read once per request or job and the invoice's cases taken from it.
+- Versandbote's check of a rule without sending (`RULE_CHECK`): without it Versandbote checks the rule when it sends.
+- Versandbote's dispatches of a document with their status (`DISPATCHES`): without it nobody can say whether the
+  latest Dunning of a case was sent."""
 
 import inspect
 from collections.abc import Mapping, Sequence
@@ -41,6 +48,11 @@ RULE_FIELD = "dispatch_rule"
 RULE_CHECK = "check_rule"
 """`versandbote.api.check_rule(rule, doctype, name=None) -> str | None`: the refusal code `send` would give, nothing
 created."""
+DISPATCHES = "dispatches"
+"""`versandbote.api.dispatches(doctype, name) -> list[dict]`: the dispatches of a document, each with `name`, `rule`
+and `status`; asked of Versandbote."""
+PER_CASE = "sales_invoice"
+"""The argument of Forderungsbote's `due_reminders` that limits it to the cases of one invoice."""
 INTERFACES = {FORDERUNGSBOTE: 1, VERSANDBOTE: 1}
 """The interface number of each sister app the pack speaks, as its `api.describe()` names it."""
 PROBED = frozenset({VERSANDBOTE})
@@ -91,6 +103,41 @@ def _offered(app: str, functions: Mapping[str, Sequence[str]]) -> dict | None:
 	return {name: frappe.get_attr(f"{app}.api.{name}") for name in functions}
 
 
+def status(app: str, functions: Mapping[str, Sequence[str]]) -> str:
+	"""`present` where the app offers the functions, `missing` where it is not installed, and `other_interface` where
+	it is installed but speaks another interface or lacks one of them."""
+	import frappe
+
+	if app not in frappe.get_installed_apps():
+		return "missing"
+	return "present" if _offered(app, functions) is not None else "other_interface"
+
+
+def claims_status() -> str:
+	return status(FORDERUNGSBOTE, CLAIMS_FUNCTIONS)
+
+
+def dispatch_status() -> str:
+	return status(VERSANDBOTE, DISPATCH_FUNCTIONS)
+
+
+def per_case(owner: Mapping[str, object]) -> bool:
+	"""Whether Forderungsbote's `due_reminders` answers for the cases of one invoice."""
+	try:
+		return PER_CASE in inspect.signature(owner["due_reminders"]).parameters  # type: ignore[arg-type]
+	except TypeError, ValueError:
+		return False
+
+
+def dispatches(doctype: str, name: str) -> list[dict] | None:
+	"""The dispatches of a document with their status, as Versandbote answers them, or None where it cannot say."""
+	found = _offered(VERSANDBOTE, {DISPATCHES: ("doctype", "name")})
+	if found is None:
+		return None
+	answer = found[DISPATCHES](doctype=doctype, name=name)
+	return [dict(item) for item in answer if isinstance(item, Mapping)] if isinstance(answer, list) else None
+
+
 def forderungsbote() -> dict | None:
 	"""The functions of Forderungsbote's interface the pack calls, by name, or None without all of them."""
 	return _offered(FORDERUNGSBOTE, CLAIMS_FUNCTIONS)
@@ -114,16 +161,16 @@ def level_actions(owner: Mapping[str, object], dunning_type: str) -> list[dict]:
 	return [plain(action) for action in actions or () if isinstance(action, Mapping)]
 
 
-def rule_refusals(rules: Sequence[str], doctype: str) -> dict[str, str]:
-	"""Versandbote's refusal code for each rule it would not send a document of the type by, where Versandbote offers
-	a check of a rule; empty otherwise."""
-	found = _offered(VERSANDBOTE, {RULE_CHECK: ("rule", "doctype")})
+def rule_refusals(rules: Sequence[str], doctype: str, name: str | None = None) -> dict[str, str]:
+	"""Versandbote's refusal code for each rule it would not send a document of the type by (that document, where
+	named), where Versandbote offers a check of a rule; empty otherwise."""
+	found = _offered(VERSANDBOTE, {RULE_CHECK: ("rule", "doctype", "name")})
 	if found is None:
 		return {}
 	check = found[RULE_CHECK]
 	refusals = {}
 	for rule in rules:
-		refusal = check(rule=rule, doctype=doctype)
+		refusal = check(rule=rule, doctype=doctype, name=name)
 		if refusal:
 			refusals[rule] = str(refusal)
 	return refusals

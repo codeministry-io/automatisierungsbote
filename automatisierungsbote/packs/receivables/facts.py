@@ -41,6 +41,13 @@ POSSIBLE_PAYMENTS = "receivables.possible_payments"
 POSSIBLE_PAYMENT_NAMES = "receivables.possible_payment_names"
 CLAIMS_APP = "receivables.forderungsbote_installed"
 DISPATCH_APP = "receivables.versandbote_installed"
+CLAIMS_STATUS = "receivables.forderungsbote_status"
+DISPATCH_STATUS = "receivables.versandbote_status"
+LANGUAGE = "receivables.language"
+MODES = "receivables.modes_of_payment"
+CUSTOMER_TYPE = "receivables.customer_type"
+EVALUATED_ON = "receivables.evaluated_on"
+PREVIOUS_DISPATCHES = "receivables.previous_dispatches"
 DUE_DATE = "receivables.due_date"
 DAYS_OVERDUE = "receivables.days_overdue"
 OUTSTANDING = "receivables.outstanding"
@@ -64,6 +71,13 @@ REFUSAL = "receivables.refusal"
 ACTIONS = "receivables.level_actions"
 DISPATCH_REFUSALS = "receivables.dispatch_refusals"
 
+PRESENT, MISSING, OTHER_INTERFACE = "present", "missing", "other_interface"
+APP_STATES = (
+	(PRESENT, "Installed and speaks the interface"),
+	(MISSING, "Not installed"),
+	(OTHER_INTERFACE, "Installed, but speaks another interface"),
+)
+CUSTOMER_TYPES = (("Company", "A company"), ("Individual", "An individual"), ("Partnership", "A partnership"))
 BUSINESS, CONSUMER = "Business", "Consumer"
 CUSTOMER_KINDS = ((BUSINESS, "A business"), (CONSUMER, "A consumer"))
 AUTOMATIC = "Automatic"
@@ -86,6 +100,13 @@ FACTS = (
 	),
 	Fact(CLAIMS_APP, FactType.BOOLEAN, "Forderungsbote answers for the claims"),
 	Fact(DISPATCH_APP, FactType.BOOLEAN, "Versandbote sends the letters"),
+	Fact(CLAIMS_STATUS, FactType.CODE, "State of Forderungsbote on the site", choices=APP_STATES),
+	Fact(DISPATCH_STATUS, FactType.CODE, "State of Versandbote on the site", choices=APP_STATES),
+	Fact(LANGUAGE, FactType.CODE, "Language of the invoice"),
+	Fact(MODES, FactType.TEXT, "Modes of payment of the case rows"),
+	Fact(CUSTOMER_TYPE, FactType.CODE, "Type of the customer", choices=CUSTOMER_TYPES),
+	Fact(EVALUATED_ON, FactType.DATE, "Day of the evaluation"),
+	Fact(PREVIOUS_DISPATCHES, FactType.TEXT, "Dispatches of the latest Dunning with their status"),
 	Fact(DUE_DATE, FactType.DATE, "Earliest due date of the case"),
 	Fact(DAYS_OVERDUE, FactType.NUMBER, "Days overdue"),
 	Fact(OUTSTANDING, FactType.NUMBER, "Outstanding amount of the case"),
@@ -134,6 +155,7 @@ class OwnerCase:
 	last_reminder: str | None = None
 	last_reminder_date: date | None = None
 	collected_by_sepa_direct_debit: bool = False
+	collected_by_creditor: bool | None = None
 
 	@property
 	def rows(self) -> tuple[str, ...]:
@@ -162,6 +184,9 @@ def owner_case(answer: Mapping[str, object]) -> OwnerCase | None:
 			if answer.get("last_reminder_date")
 			else None,
 			collected_by_sepa_direct_debit=answer.get("collected_by_sepa_direct_debit") is True,
+			collected_by_creditor=answer["collected_by_creditor"] is True
+			if "collected_by_creditor" in answer
+			else None,
 		)
 	except KeyError, TypeError, ValueError, ArithmeticError:
 		return None
@@ -248,6 +273,9 @@ class PartyValues:
 	customer_name: str = ""
 	customer_disabled: bool = False
 	recipient: str = ""
+	language: str = ""
+	customer_type: str = ""
+	modes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -266,18 +294,21 @@ class Preview:
 
 @dataclass(frozen=True)
 class CaseValues:
-	"""Everything the facts of one case are made of: the party, the day, whether Forderungsbote is installed, and,
-	where it finds the case due, the bank data, the case and its preview from Forderungsbote, the actions of the level
-	and, by dispatch rule, why Versandbote would not send by it (None without Versandbote)."""
+	"""Everything the facts of one case are made of: the party, the day, the state of each sister app on the site,
+	and, where Forderungsbote finds the case due, the bank data, the case and its preview from Forderungsbote, the
+	actions of the level, by dispatch rule why Versandbote would not send by it, and the dispatches of the latest
+	Dunning with their status (None where Versandbote cannot say)."""
 
 	party: PartyValues
 	today: date
-	claims_app: bool = True
+	claims_status: str = PRESENT
+	dispatch_status: str = MISSING
 	bank: BankValues = field(default_factory=BankValues)
 	case: OwnerCase | None = None
 	preview: Preview | None = None
 	actions: tuple[Mapping[str, object], ...] = ()
-	dispatch_refusals: Mapping[str, str] | None = None
+	dispatch_refusals: Mapping[str, str] = field(default_factory=dict)
+	previous_dispatches: tuple[Mapping[str, object], ...] | None = None
 
 
 INVOICE_WAITING_FIELDS = ("docstatus", "outstanding_amount")
@@ -384,7 +415,7 @@ def read_refusals(text: object) -> dict[str, str] | None:
 
 def facts(values: CaseValues) -> dict[str, object]:
 	"""The facts of a case by key; what is not known is left out. Without Forderungsbote only the facts of the
-	party and the bank are known."""
+	party, the bank and the state of the sister apps are known."""
 	party, case = values.party, values.case
 	found: dict[str, object] = {
 		INVOICE_KEY: party.invoice,
@@ -393,10 +424,19 @@ def facts(values: CaseValues) -> dict[str, object]:
 		ROWS: json.dumps(list(party.rows)),
 		POSSIBLE_PAYMENTS: len(values.bank.possible_payments),
 		POSSIBLE_PAYMENT_NAMES: credits_text(values.bank.possible_payments),
-		CLAIMS_APP: values.claims_app,
-		DISPATCH_APP: values.dispatch_refusals is not None,
+		CLAIMS_APP: values.claims_status == PRESENT,
+		DISPATCH_APP: values.dispatch_status == PRESENT,
+		CLAIMS_STATUS: values.claims_status,
+		DISPATCH_STATUS: values.dispatch_status,
+		EVALUATED_ON: values.today,
+		MODES: json.dumps(sorted(set(party.modes)), ensure_ascii=False),
 	}
-	for key, value in ((RECIPIENT, party.recipient.strip()), (CUSTOMER_NAME, party.customer_name)):
+	for key, value in (
+		(RECIPIENT, party.recipient.strip()),
+		(CUSTOMER_NAME, party.customer_name),
+		(LANGUAGE, party.language),
+		(CUSTOMER_TYPE, party.customer_type),
+	):
 		if value:
 			found[key] = value
 	if values.bank.newest:
@@ -414,12 +454,21 @@ def facts(values: CaseValues) -> dict[str, object]:
 		NEXT_LEVEL: case.dunning_level,
 		DUNNING_TYPE: case.dunning_type,
 		CUSTOMER_KIND: case.customer_kind,
-		DIRECT_DEBIT: case.collected_by_sepa_direct_debit,
+		DIRECT_DEBIT: case.collected_by_sepa_direct_debit
+		if case.collected_by_creditor is None
+		else case.collected_by_creditor,
 		DUE_SINCE: case.due_since,
 		ACTIONS: actions_text(values.actions),
 	}
-	if values.dispatch_refusals is not None:
+	if values.dispatch_status == PRESENT:
 		found[DISPATCH_REFUSALS] = json.dumps(dict(sorted(values.dispatch_refusals.items())))
+	if values.previous_dispatches is not None:
+		found[PREVIOUS_DISPATCHES] = json.dumps(
+			[
+				{"dispatch": item.get("name"), "status": item.get("status")}
+				for item in values.previous_dispatches
+			]
+		)
 	if case.last_reminder:
 		found[LAST_REMINDER] = case.last_reminder
 	if case.last_reminder_date:

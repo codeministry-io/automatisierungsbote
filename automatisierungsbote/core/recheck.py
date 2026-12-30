@@ -6,7 +6,9 @@ The substance of a decision is the part of its canonical content a person acts o
 - the outcome, the effective mode and whether it is executed;
 - the rules it rests on, each with key, version and hash;
 - the preview of the action as a whole, so the voucher with its accounts, amounts, sides, party, invoice and date,
-  and whatever else the pack proposes;
+  and whatever else the pack proposes, apart from what it computes only for the day of the evaluation and keeps
+  under `OF_THE_DAY`, such as interest that grows by the day, so that a case that stays the same gets no new
+  generation every day;
 - every check with its name, whether it passed, its reason code and detail;
 - the reasons with code and detail, without the reason of the sweep itself and without `fallback_yields`;
 - for a model step, the template, its version, whether the answer was valid and the facts it added.
@@ -32,6 +34,15 @@ SWEEP_REASON = "sweep_result_changed"
 """The reason a decision names when the sweep recorded it because the result of its document changed."""
 NOT_SUBSTANCE = frozenset({SWEEP_REASON, "fallback_yields"})
 """The reasons that are no part of the substance of a decision."""
+OF_THE_DAY = "of_the_day"
+"""The key of a preview that holds what an action computes only for the day of the evaluation; no part of the
+substance."""
+
+
+def _lasting(preview: object) -> object:
+	if isinstance(preview, dict):
+		return {key: value for key, value in preview.items() if key != OF_THE_DAY}
+	return preview
 
 
 def substance(content: Mapping[str, Any]) -> dict[str, object]:
@@ -45,7 +56,7 @@ def substance(content: Mapping[str, Any]) -> dict[str, object]:
 		"rules": [
 			{"key": ref["key"], "version": ref["version"], "hash": ref["hash"]} for ref in content["rules"]
 		],
-		"preview": content["preview"],
+		"preview": _lasting(content["preview"]),
 		"checks": [
 			{"check": item["check"], "passed": item["passed"], "code": item["code"], "detail": item["detail"]}
 			for item in content["checks"]

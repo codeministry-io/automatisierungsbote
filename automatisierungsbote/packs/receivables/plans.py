@@ -26,6 +26,7 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 )
+from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.core.registry import Parameter, ParameterType
 from automatisierungsbote.packs.receivables import facts as keys
 
@@ -68,8 +69,8 @@ PARAMETERS = (
 
 NOT_RECALLED = "A sent letter cannot be recalled. Undo cancels the Dunning only."
 COMPUTED_FOR_THE_DAY = (
-	"Forderungsbote computed the charges and the deadline for the day of this evaluation; a later evaluation "
-	"computes them again."
+	"Forderungsbote computed the charges and the deadline for the day named above; confirmed on a later day, the case "
+	"is evaluated again and shows the figures of that day before anything is made."
 )
 TEXTS = (
 	TITLE,
@@ -82,6 +83,7 @@ TEXTS = (
 	"Kind of customer",
 	"Level reached so far",
 	"Outstanding amount",
+	"Computed for",
 	"Flat sum",
 	"Interest",
 	"Interest period",
@@ -177,16 +179,24 @@ def build(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict
 		"due_date": facts.get(keys.DUE_DATE),
 		"due_since": facts.get(keys.DUE_SINCE),
 		"claims_app": facts.get(keys.CLAIMS_APP),
+		"claims_status": facts.get(keys.CLAIMS_STATUS),
 		"refusal": facts.get(keys.REFUSAL) or "",
-		"flat_sum": facts.get(keys.FLAT_SUM),
-		"total_interest": facts.get(keys.INTEREST),
-		"grand_total": facts.get(keys.TOTAL),
-		"payment_deadline": facts.get(keys.DEADLINE),
-		"periods": keys.read_list(facts.get(keys.PERIODS)),
-		"charges_note": facts.get(keys.CHARGES_NOTE) or "",
-		"interest_problem": facts.get(keys.INTEREST_PROBLEM) or "",
+		OF_THE_DAY: {
+			"day": facts.get(keys.EVALUATED_ON),
+			"flat_sum": facts.get(keys.FLAT_SUM),
+			"total_interest": facts.get(keys.INTEREST),
+			"grand_total": facts.get(keys.TOTAL),
+			"payment_deadline": facts.get(keys.DEADLINE),
+			"periods": keys.read_list(facts.get(keys.PERIODS)),
+			"charges_note": facts.get(keys.CHARGES_NOTE) or "",
+			"interest_problem": facts.get(keys.INTEREST_PROBLEM) or "",
+		},
 		"actions": keys.read_list(facts.get(keys.ACTIONS)) if keys.ACTIONS in facts else None,
 		"dispatch_app": facts.get(keys.DISPATCH_APP),
+		"dispatch_status": facts.get(keys.DISPATCH_STATUS),
+		"previous_dispatches": keys.read_list(facts.get(keys.PREVIOUS_DISPATCHES))
+		if keys.PREVIOUS_DISPATCHES in facts
+		else None,
 		"dispatch_refusals": refusals or {},
 		"recipient": facts.get(keys.RECIPIENT) or "",
 		"direct_debit": facts.get(keys.DIRECT_DEBIT),
@@ -251,6 +261,12 @@ def _action(action: Mapping[str, object]) -> Row:
 	return Row("Action", Sentence("{action}, {execution}, without a dispatch rule", values))
 
 
+def computed(preview: Mapping[str, object]) -> Mapping[str, object]:
+	"""What Forderungsbote computed for the day of the evaluation, with that day; empty where the preview has none."""
+	found = preview.get(OF_THE_DAY)
+	return found if isinstance(found, Mapping) else {}
+
+
 def describe(preview: Mapping[str, object]) -> ProposalView:
 	"""The Dunning as a person reads it in the review queue: the case, what Forderungsbote computes for it, and the
 	actions of the level with the dispatch rule each names."""
@@ -271,26 +287,28 @@ def describe(preview: Mapping[str, object]) -> ProposalView:
 		),
 		Row("Outstanding amount", _money(preview.get("outstanding"), currency)),
 	]
+	day = computed(preview)
 	if preview.get("refusal"):
 		rows.append(Row("Forderungsbote would not make it", str(preview["refusal"])))
 	else:
 		rows += [
-			Row("Flat sum", _money(preview.get("flat_sum"), currency)),
+			Row("Computed for", day.get("day") or ""),
+			Row("Flat sum", _money(day.get("flat_sum"), currency)),
 			*(
 				_period(period, currency)
-				for period in preview.get("periods") or ()
+				for period in day.get("periods") or ()
 				if isinstance(period, Mapping)
 			),
-			Row("Interest", _money(preview.get("total_interest"), currency)),
-			Row("Total", _money(preview.get("grand_total"), currency)),
-			Row("Payment deadline", preview.get("payment_deadline") or ""),
+			Row("Interest", _money(day.get("total_interest"), currency)),
+			Row("Total", _money(day.get("grand_total"), currency)),
+			Row("Payment deadline", day.get("payment_deadline") or ""),
 		]
 		for label, key in (
 			("Notes on the charges", "charges_note"),
 			("Why the interest cannot be computed", "interest_problem"),
 		):
-			if preview.get(key):
-				rows.append(Row(label, str(preview[key])))
+			if day.get(key):
+				rows.append(Row(label, str(day[key])))
 	rows.append(Row("Recipient", preview.get("recipient") or ""))
 	rows += [_action(action) for action in preview.get("actions") or () if isinstance(action, Mapping)]
 	return ProposalView(

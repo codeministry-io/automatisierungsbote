@@ -14,6 +14,7 @@ known of a claim, the sweep finds no case, and nothing is made; without Versandb
 could not be sent."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -21,6 +22,7 @@ from typing import Any
 from automatisierungsbote.packs.receivables import comparison, owners
 from automatisierungsbote.packs.receivables.comparison import Reminder
 from automatisierungsbote.packs.receivables.facts import (
+	APP_STATES,
 	DUNNING,
 	INVOICE,
 	SCHEDULE,
@@ -80,25 +82,25 @@ def _in_scope(company: object, due: object) -> bool:
 	return enabled and bool(due) and getdate(due) >= since  # type: ignore[operator]
 
 
-def due_cases(company: str, day: date | None = None) -> list[OwnerCase]:
-	"""The cases Forderungsbote finds due in the company on the day (default today), kept for the request or job; empty
-	without Forderungsbote. Making a Dunning forgets them (`forget_due_cases`)."""
+def due_cases(company: str, day: date | None = None, invoice: str | None = None) -> list[OwnerCase]:
+	"""The cases Forderungsbote finds due in the company on the day (default today), or only those of one invoice,
+	kept for the request or job; empty without Forderungsbote. Where Forderungsbote answers for one invoice, the cases
+	of an invoice are asked for that invoice alone; otherwise they are taken from the company's whole list, read once.
+	Making a Dunning forgets what was kept (`forget_due_cases`)."""
 	import frappe
 
 	owner = owners.forderungsbote()
 	if owner is None or not company:
 		return []
 	day = day or _today()
-	key = (frappe.session.user, company, day)
+	alone = invoice is not None and owners.per_case(owner)
+	key = (frappe.session.user, company, day, invoice if alone else None)
 	kept = frappe.flags.get(CACHE) or {}
 	if key not in kept:
-		kept[key] = [
-			found
-			for answer in owner["due_reminders"](company=company, day=day)
-			if (found := owner_case(answer))
-		]
+		arguments = {"company": company, "day": day, **({owners.PER_CASE: invoice} if alone else {})}
+		kept[key] = [found for answer in owner["due_reminders"](**arguments) if (found := owner_case(answer))]
 		frappe.flags[CACHE] = kept
-	return kept[key]
+	return [case for case in kept[key] if invoice is None or case.sales_invoice == invoice]
 
 
 def forget_due_cases() -> None:
@@ -107,13 +109,14 @@ def forget_due_cases() -> None:
 	frappe.flags[CACHE] = {}
 
 
-def _is_due(company: str, doctype: str, name: str) -> bool:
-	"""Whether the document decides a case due now in the scope of the company; without Forderungsbote any document of
-	the scope, so that a case evaluated anyway says why nothing is known of it."""
+def _is_due(company: str, invoice: str, doctype: str, name: str) -> bool:
+	"""Whether the document decides a case of the invoice due now in the scope of the company; without Forderungsbote,
+	or with one that speaks another interface, any document of the scope, so that a case evaluated anyway says why
+	nothing is known of it."""
 	if owners.forderungsbote() is None:
 		return True
 	_enabled, since = switched_on(company)
-	return name in subjects(due_cases(company), doctype, since)
+	return name in subjects(due_cases(company, invoice=invoice), doctype, since)
 
 
 def _invoice_open(name: str) -> tuple[str, bool]:
@@ -137,7 +140,9 @@ def row_applies(document: Any) -> bool:
 		return False
 	company, open_ = _invoice_open(document.parent)
 	return (
-		open_ and _in_scope(company, document.get("due_date")) and _is_due(company, SCHEDULE, document.name)
+		open_
+		and _in_scope(company, document.get("due_date"))
+		and _is_due(company, document.parent, SCHEDULE, document.name)
 	)
 
 
@@ -177,7 +182,7 @@ def invoice_applies(document: Any) -> bool:
 		and document.get("is_opening") == "Yes"
 		and not document.get("payment_schedule")
 		and _in_scope(document.get("company"), document.get("due_date"))
-		and _is_due(document.get("company"), INVOICE, document.name)
+		and _is_due(document.get("company"), document.name, INVOICE, document.name)
 	)
 
 
@@ -200,7 +205,7 @@ def reminder_applies(document: Any) -> bool:
 	_company, open_ = _invoice_open(invoice)
 	due = min(row.due_date for row in document.overdue_payments)
 	company = document.get("company")
-	return open_ and _in_scope(company, due) and _is_due(company, DUNNING, document.name)
+	return open_ and _in_scope(company, due) and _is_due(company, invoice, DUNNING, document.name)
 
 
 def _subjects_query(doctype: str, company: str, day: date, start: Any = None) -> Any:
@@ -410,6 +415,15 @@ def _preview(owner: Mapping[str, Any], case: OwnerCase, day: date) -> Preview:
 	)
 
 
+def _modes(invoice: Any, rows: tuple[str, ...]) -> tuple[str, ...]:
+	"""The modes of payment of the rows of an invoice's payment schedule."""
+	return tuple(
+		row.mode_of_payment
+		for row in invoice.get("payment_schedule") or ()
+		if row.name in rows and row.mode_of_payment
+	)
+
+
 def provide(document: Any) -> dict[str, object]:
 	"""The facts of the document a case is decided on: of the party and the bank, and what Forderungsbote and
 	Versandbote answer for the case."""
@@ -421,7 +435,9 @@ def provide(document: Any) -> dict[str, object]:
 	name, rows = found
 	invoice = frappe.get_doc(INVOICE, name)
 	customer = (
-		frappe.db.get_value("Customer", invoice.customer, ["customer_name", "disabled"], as_dict=True)
+		frappe.db.get_value(
+			"Customer", invoice.customer, ["customer_name", "customer_type", "disabled"], as_dict=True
+		)
 		or frappe._dict()
 	)
 	party = PartyValues(
@@ -431,26 +447,36 @@ def provide(document: Any) -> dict[str, object]:
 		customer_name=customer.get("customer_name") or "",
 		customer_disabled=bool(customer.get("disabled")),
 		recipient=invoice.get("contact_email") or "",
+		language=invoice.get("language") or "",
+		customer_type=customer.get("customer_type") or "",
+		modes=_modes(invoice, rows),
 	)
 	today = _today()
+	claims, dispatch = owners.claims_status(), owners.dispatch_status()
 	owner = owners.forderungsbote()
 	if owner is None:
-		return facts(CaseValues(party, today, claims_app=False))
-	case = case_for(due_cases(invoice.company, today), document.doctype, document.name)
+		return facts(CaseValues(party, today, claims_status=claims, dispatch_status=dispatch))
+	case = case_for(due_cases(invoice.company, today, invoice.name), document.doctype, document.name)
 	if case is None:
-		return facts(CaseValues(party, today))
+		return facts(CaseValues(party, today, claims_status=claims, dispatch_status=dispatch))
+	party = replace(party, modes=_modes(invoice, case.rows))
 	actions = owners.level_actions(owner, case.dunning_type)
 	rules = [str(action["dispatch_rule"]) for action in actions if action.get("dispatch_rule")]
-	refusals = owners.rule_refusals(rules, DUNNING) if owners.versandbote() is not None else None
+	present = dispatch == "present"
 	return facts(
 		CaseValues(
 			party,
 			today,
+			claims_status=claims,
+			dispatch_status=dispatch,
 			bank=bank_values(invoice.company, invoice.customer, invoice.name, case.outstanding),
 			case=case,
 			preview=_preview(owner, case, today),
 			actions=tuple(actions),
-			dispatch_refusals=refusals,
+			dispatch_refusals=owners.rule_refusals(rules, DUNNING) if present else {},
+			previous_dispatches=owners.dispatches(DUNNING, case.last_reminder)
+			if present and case.last_reminder
+			else None,
 		)
 	)
 
@@ -478,25 +504,67 @@ def _note(subject: object, dispatches: list[dict]) -> None:
 	frappe.get_doc(DECISION, found[0]).add_comment("Info", _(messages.REMINDER_DISPATCHED).format(lines))
 
 
-def execute(preview: Mapping[str, Any]) -> dict[str, object]:
-	"""Has Forderungsbote make and submit the Dunning of the case with the outstanding amount and the level the
-	decision saw, and hands it to Versandbote by the dispatch rule of each action of its level. Refuses when the pack
-	is switched off for the company, without Forderungsbote or Versandbote, with Forderungsbote's refusal code when it
-	refuses the case, and when the level has no action or an action names no dispatch rule; then nothing stays made.
-	A second execution for the same case and day finds the Dunning and the dispatches of the first."""
+STALE = frozenset(
+	{
+		"outstanding_changed",
+		"level_changed",
+		"level_not_due",
+		"rows_differ",
+		"draft_exists",
+		"booked_after_date",
+	}
+)
+"""The refusals of Forderungsbote that say the case changed since the decision, which is then evaluated again."""
+
+
+def _sendable(actions: list[dict], dunning_type: str) -> None:
+	"""Refuses a level without an action, or with an action that names no dispatch rule."""
 	import frappe
 	from frappe import _
 
 	from automatisierungsbote import messages
+
+	if not actions:
+		frappe.throw(_(messages.REMINDER_NO_ACTION).format(dunning_type))
+	unnamed = [str(action.get("action") or "") for action in actions if not action.get(owners.RULE_FIELD)]
+	if unnamed:
+		frappe.throw(_(messages.REMINDER_NO_RULE).format(", ".join(unnamed)))
+
+
+def execute(preview: Mapping[str, Any]) -> dict[str, object]:
+	"""Has Forderungsbote make and submit the Dunning of the case with the outstanding amount and the level the
+	decision saw, and hands it to Versandbote by the dispatch rule of each action of its level.
+
+	Before anything is made it refuses when the pack is switched off for the company, without Forderungsbote or
+	Versandbote speaking their interfaces, and when the level has no action or an action names no dispatch rule. A
+	preview computed for another day, and a refusal of Forderungsbote that says the case changed (`STALE`), raise
+	`CaseChanged`, so that the case is evaluated again; any other refusal raises with its code. Once the Dunning is
+	made, Versandbote's check of each rule for it, where Versandbote offers one, refuses with its code, and the
+	Dunning is rolled back with the rest of the execution. A second execution for the same case and day finds the
+	Dunning and the dispatches of the first."""
+	import frappe
+	from frappe import _
+
+	from automatisierungsbote import messages
+	from automatisierungsbote.core.results import CaseChanged
+	from automatisierungsbote.packs.receivables.plans import computed
 
 	company = frappe.db.get_value(INVOICE, preview["invoice"], "company")
 	if not switched_on(company)[0]:
 		frappe.throw(_(messages.REMINDER_SWITCHED_OFF).format(company))
 	owner, dispatch = owners.forderungsbote(), owners.versandbote()
 	if owner is None:
-		frappe.throw(_(messages.REMINDER_NO_FORDERUNGSBOTE))
+		frappe.throw(
+			_(messages.REMINDER_NO_FORDERUNGSBOTE).format(_(dict(APP_STATES)[owners.claims_status()]))
+		)
 	if dispatch is None:
-		frappe.throw(_(messages.REMINDER_NO_VERSANDBOTE))
+		frappe.throw(
+			_(messages.REMINDER_NO_VERSANDBOTE).format(_(dict(APP_STATES)[owners.dispatch_status()]))
+		)
+	day = computed(preview).get("day")
+	if day != _today():
+		raise CaseChanged("computed_for_another_day", _(messages.REMINDER_ANOTHER_DAY).format(day, _today()))
+	_sendable(owners.level_actions(owner, preview["dunning_type"]), preview["dunning_type"])
 	try:
 		name = owner["make_dunning"](
 			sales_invoice=preview["invoice"],
@@ -508,14 +576,17 @@ def execute(preview: Mapping[str, Any]) -> dict[str, object]:
 			expected_level_reached=preview["level_reached"],
 		)
 	except frappe.ValidationError as error:
-		frappe.throw(_(messages.REMINDER_REFUSED).format(_refusal(error), " ".join(str(error).split())))
+		code, text = _refusal(error), " ".join(str(error).split())
+		if code in STALE:
+			raise CaseChanged(code, text) from None
+		frappe.throw(_(messages.REMINDER_REFUSED).format(code, text))
 	forget_due_cases()
 	actions = [owners.plain(action) for action in owner["dunning_actions"](dunning=name)]
-	if not actions:
-		frappe.throw(_(messages.REMINDER_NO_ACTION).format(preview["dunning_type"]))
-	unnamed = [str(action.get("action") or "") for action in actions if not action.get(owners.RULE_FIELD)]
-	if unnamed:
-		frappe.throw(_(messages.REMINDER_NO_RULE).format(", ".join(unnamed)))
+	_sendable(actions, preview["dunning_type"])
+	refusals = owners.rule_refusals([str(action[owners.RULE_FIELD]) for action in actions], DUNNING, name)
+	if refusals:
+		refused = ", ".join(f"{rule}: {code}" for rule, code in sorted(refusals.items()))
+		frappe.throw(_(messages.REMINDER_DISPATCH_REFUSED).format(refused))
 	sent = []
 	for action in actions:
 		rule = str(action[owners.RULE_FIELD])
