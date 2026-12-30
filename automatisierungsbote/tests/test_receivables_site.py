@@ -562,3 +562,56 @@ class WhatWouldReallyHappenTest(SchemeTestCase):
 		self.assertFalse(site.invoice_applies(frappe.get_doc({**values, "is_opening": "No"})))
 		with mock.patch.object(site, "_is_due", return_value=True):
 			self.assertTrue(site.invoice_applies(frappe.get_doc({**values, "is_opening": "Yes"})))
+
+
+class DescribedInterfaceTest(SchemeTestCase):
+	"""A sister app with `api.describe()` counts as present only with the interface number the pack speaks and every
+	function the pack calls; the pinned commits without it are probed by the arguments of the functions."""
+
+	def test_describe_decides_presence_and_version(self):
+		names = sorted(owners.CLAIMS_FUNCTIONS)
+		for described, present in (
+			({"interface": owners.INTERFACES["forderungsbote"], "functions": names}, True),
+			({"interface": owners.INTERFACES["forderungsbote"] + 1, "functions": names}, False),
+			({"interface": owners.INTERFACES["forderungsbote"], "functions": names[1:]}, False),
+			({}, False),
+			(None, True),
+		):
+			with (
+				self.subTest(described=described),
+				mock.patch.object(owners, "_described", return_value=described),
+			):
+				self.assertEqual(owners.forderungsbote() is not None, present)
+
+	def test_the_actions_of_a_level_come_from_dunning_level_where_it_gives_them(self):
+		answer = {
+			"actions": [
+				{"action": "Send by E-Mail", "execution": "Automatic", "dispatch_rule": DISPATCH_RULE}
+			]
+		}
+		with mock.patch.object(owners, "_offered", return_value=lambda dunning_type: answer):
+			self.assertEqual(
+				owners.level_actions(level("Zahlungserinnerung")),
+				[
+					{
+						"action": "Send by E-Mail",
+						"channel": None,
+						"print_format": None,
+						"execution": "Automatic",
+						"dispatch_rule": DISPATCH_RULE,
+					}
+				],
+			)
+		with mock.patch.object(owners, "_offered", return_value=lambda dunning_type: {"dunning_level": 1}):
+			self.assertEqual(
+				[action["dispatch_rule"] for action in owners.level_actions(level("Zahlungserinnerung"))],
+				[DISPATCH_RULE],
+			)
+
+	def test_check_rule_is_asked_where_versandbote_offers_it(self):
+		with mock.patch.object(owners, "_offered", return_value=lambda rule, doctype: "rule_disabled"):
+			self.assertEqual(
+				owners.rule_refusals([DISPATCH_RULE], "Dunning"), {DISPATCH_RULE: "rule_disabled"}
+			)
+		with mock.patch.object(owners, "_offered", return_value=None):
+			self.assertEqual(owners.rule_refusals([DISPATCH_RULE], "Dunning"), {})
