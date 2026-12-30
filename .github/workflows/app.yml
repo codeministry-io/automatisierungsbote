@@ -276,4 +276,3 @@ jobs:
           bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
           (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
-
