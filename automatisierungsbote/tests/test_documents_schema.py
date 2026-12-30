@@ -30,10 +30,10 @@ READING = {
 	"addressee": {"kind": "company", "name_as_printed": "Muster Handel GmbH", "evidence": "line 1"},
 	"payment": {
 		"means": "transfer",
-		"debited_iban": "DE89370400440532013000",
+		"debited_iban": "DE31123456780000000040",
 		"accounts": [
-			{"iban": "DE02120300000000202051", "role": "payee"},
-			{"iban": "DE89370400440532013000", "role": "debited_own_account"},
+			{"iban": "DE04123456780000000041", "role": "payee"},
+			{"iban": "DE31123456780000000040", "role": "debited_own_account"},
 			{"iban": "DE91100000000123456789", "role": "other"},
 		],
 	},
@@ -208,7 +208,7 @@ class TestRecord(TestCase):
 		self.assertEqual(read.facts["reading.seller.phone"], "123456")
 		self.assertNotIn("reading.payment.means", read.facts)
 		self.assertEqual(read.facts["reading.repairs"], Decimal(3))
-		self.assertEqual(read.facts["reading.payment.debited_iban"], "DE89370400440532013000")
+		self.assertEqual(read.facts["reading.payment.debited_iban"], "DE31123456780000000040")
 		self.assertEqual(len(read.facts["reading.lines"]), 2)
 
 	def test_a_long_note_is_within_bounds(self):
@@ -227,15 +227,15 @@ class TestMapping(TestCase):
 			SupplierReading(
 				name="Beispiel Werkzeuge GmbH",
 				vat_ids=("DE123456789",),
-				account_numbers=("DE02120300000000202051",),
+				account_numbers=("DE04123456780000000041",),
 			),
 		)
 
 	def test_an_account_without_a_role_counts_and_an_own_or_other_account_does_not(self):
 		reading = schema.supplier_reading(
-			{"payment": {"accounts": [{"iban": "DE02120300000000202051"}, {"iban": "X", "role": "other"}]}}
+			{"payment": {"accounts": [{"iban": "DE04123456780000000041"}, {"iban": "X", "role": "other"}]}}
 		)
-		self.assertEqual(reading.account_numbers, ("DE02120300000000202051",))
+		self.assertEqual(reading.account_numbers, ("DE04123456780000000041",))
 		self.assertIsNone(reading.name)
 		self.assertEqual(reading.vat_ids, ())
 

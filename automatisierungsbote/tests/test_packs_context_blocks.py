@@ -22,9 +22,9 @@ BEFORE = {
 	"bank_no_context": "758b927b556fd24ac1ae90b1626118a32d585b6e2bdb5cea94e5bc90dd62f448",
 	"bank_readings": "aff30e45fcb66697c017b73bf5796a1732ad99c1fc5c61817fb80ab8dd3ed966",
 	"bank_company_only": "bc6054450e881cde87957b902f1a52f77ccad6eee6b0855f0a958eac01f0a531",
-	"text_master": "21079de773e0d7dfe961643b1fac48ec5055f933a6dcdcfe01970a3c6475c5f0",
+	"text_master": "315537a885a311778a99fb446c42faf72e394018e77555fc55a19dfc2df8403d",
 	"text_nomaster": "a281718cee1220327e04c83a36dc1c950007b267aa419eb8495776803b9aff68",
-	"pages_master": "10b2ef69401ab4cf66d8efa5da937461c08b72b9ce42b89ce4f2e230752586ad",
+	"pages_master": "6a1bee4dede2957258a5b5b366d9b5a5ce597dba2c39579a348ad0cb464d38a7",
 	"pages_nomaster": "062491df0e2794912b6422361c05e10b66652efde7aaa1f1c9104d5db6a9e39b",
 }
 # The two readings of `documents.structure` made the same two requests as the single templates.
