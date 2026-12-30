@@ -157,7 +157,7 @@ def dispatches(dunning: str) -> list:
 	return frappe.get_all(
 		"Dispatch",
 		filters={"document_type": "Dunning", "document_name": dunning},
-		fields=["name", "rule", "status", "channel"],
+		fields=["name", "rule", "status", "channel", "error"],
 	)
 
 
@@ -420,7 +420,7 @@ class SchemeTest(SchemeTestCase):
 		)
 		self.assertEqual(getdate(reminder.payment_deadline), getdate("2026-03-23"))
 		(sent,) = dispatches(reminder.name)
-		self.assertEqual((sent.rule, sent.channel, sent.status), (self.rule, "email", "Queued"))
+		self.assertEqual((sent.rule, sent.channel, sent.status), (self.rule, "email", "Queued"), sent.error)
 		self.assertEqual(attachments(sent.name), [pdf_name(reminder.name), pdf_name(name)])
 		self.assertTrue(
 			frappe.db.exists("Email Queue", {"reference_doctype": "Dunning", "reference_name": reminder.name})
@@ -911,9 +911,7 @@ class RulesOfVersandboteTest(SchemeTestCase):
 		with self.on(POSTED):
 			name = invoice(119)
 		other = self.rule_on_submit()
-		self.assertEqual(
-			owners.rules_sending_by_itself(self.rule, "Dunning"), [{"name": other, "title": ON_SUBMIT}]
-		)
+		self.assertEqual(owners.rules_sending_by_itself(self.rule), [{"name": other, "title": ON_SUBMIT}])
 		with self.on(REMINDER_DAY):
 			self.sweep()
 			decision = latest("Payment Schedule", row_of(name))
