@@ -30,7 +30,7 @@ class PackageTest(TestCase):
 			project["dependencies"],
 			[
 				"einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser"
-				"@8bd305dcaf736716451f29d172d5b234ce9ff8f6",
+				"@7db4efd82eb9c015d7df4061997b484184a60a4a",
 				"litellm==1.103.2",
 				"pypdfium2==5.15.2",
 			],

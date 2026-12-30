@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core.display import Term
 from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.packs.receivables import checks
 from automatisierungsbote.packs.receivables.plans import SEND_REMINDER
@@ -186,6 +187,12 @@ class ChecksTest(TestCase):
 			"receivables.recipient_known",
 		):
 			self.assertNotIn(gone, names)
+
+	def test_the_actions_a_reason_names_are_terms_the_user_interface_translates(self):
+		for code in ("action_by_confirmation", "no_dispatch_rule"):
+			with self.subTest(code=code):
+				sentence = checks.explain(code, "Send by E-Mail, Send by Post")
+				self.assertEqual(sentence.values, {"detail": [Term("Send by E-Mail"), Term("Send by Post")]})
 
 	def test_every_reason_reads_as_a_sentence(self):
 		for code, text in checks.SENTENCES.items():

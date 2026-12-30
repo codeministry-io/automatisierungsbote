@@ -179,7 +179,10 @@ class TextsTest(TestCase):
 		self.assertEqual(
 			(periods[0]["rate"], periods[0]["days"], periods[0]["carried_from"]), ("10.27", 16, None)
 		)
-		self.assertEqual(facts.read_list(facts.actions_text([EMAIL])), [{**EMAIL, "channel": None}])
+		self.assertEqual(
+			facts.read_list(facts.actions_text([EMAIL])),
+			[{**EMAIL, "channel": None, "dispatch_rule_title": None}],
+		)
 		for text in (None, "not json", "{}", "[1]"):
 			self.assertEqual(facts.read_list(text), [])
 		self.assertEqual(
@@ -300,7 +303,9 @@ class FactsTest(TestCase):
 				facts.CHARGES_NOTE: "DUNN-03-26-00001 is not carried forward.",
 			},
 		)
-		self.assertEqual(facts.read_list(found[facts.ACTIONS]), [{**EMAIL, "channel": None}])
+		self.assertEqual(
+			facts.read_list(found[facts.ACTIONS]), [{**EMAIL, "channel": None, "dispatch_rule_title": None}]
+		)
 		self.assertEqual(facts.read_list(found[facts.PERIODS])[0]["amount"], "0.54")
 
 	def test_a_case_forderungsbote_would_not_dun_names_its_refusal_and_no_charges(self):

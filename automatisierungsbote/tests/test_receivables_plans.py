@@ -275,7 +275,7 @@ class DescribeTest(TestCase):
 							"from_date": date(2026, 3, 22),
 							"to_date": date(2026, 4, 6),
 							"days": 16,
-							"rate": "10.27",
+							"rate": Decimal("10.27"),
 							"outstanding": Money(Decimal("119.00"), "EUR"),
 							"amount": Money(Decimal("0.54"), "EUR"),
 						},
@@ -301,6 +301,32 @@ class DescribeTest(TestCase):
 		)
 		self.assertEqual([item.text for item in view.why], [plans.NOT_RECALLED, plans.COMPUTED_FOR_THE_DAY])
 		self.assertEqual(view.why_states, ("info", "info"))
+
+	def test_an_action_shows_the_title_of_its_rule_and_the_option_values_are_terms(self):
+		titled = {**EMAIL, "dispatch_rule": "5p9lllnopl", "dispatch_rule_title": "Mahnung per E-Mail"}
+		preview = plans.build({**FACTS, keys.ACTIONS: actions_text([titled])}, RULE)
+		row = plans.describe(preview).voucher.rows[-1]
+		self.assertEqual(
+			row.value,
+			Sentence(
+				"{action}, {execution}, by the rule {rule}",
+				{
+					"action": Term("Send by E-Mail"),
+					"execution": Term("By Confirmation"),
+					"rule": "Mahnung per E-Mail",
+				},
+			),
+		)
+		for value in (
+			"Business",
+			"Consumer",
+			"Send by E-Mail",
+			"Send by Post",
+			"Hand Over to Collection",
+			"Automatic",
+			"By Confirmation",
+		):
+			self.assertIn(value, plans.TEXTS)
 
 	def test_a_refusal_of_forderungsbote_and_an_action_without_a_rule_are_shown(self):
 		preview = plans.build(

@@ -339,3 +339,6 @@ class TranslationsTest(TestCase):
 			with self.subTest(text=english):
 				for placeholder in ("{0}", "{1}"):
 					self.assertEqual(english.count(placeholder), german.count(placeholder))
+
+	def test_an_option_value_reads_as_a_word_of_its_own(self):
+		self.assertEqual(self.german["Off"], "Aus")
