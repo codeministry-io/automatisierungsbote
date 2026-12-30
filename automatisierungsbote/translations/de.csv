@@ -1938,3 +1938,4 @@ Bank fee account,Bankgebührenkonto
 Pattern for sales invoice numbers,Muster für Ausgangsrechnungsnummern
 Pattern for purchase invoice numbers,Muster für Eingangsrechnungsnummern
 Bankbote's Reconciliation Settings of {0} name no transit account.,Die Abgleich-Einstellungen von Bankbote für {0} nennen kein Geldtransitkonto.
+"A text of the row is too long to search for invoice numbers (more than {limit} characters, or more work than the matcher may take), so its numbers are not known.","Ein Text der Zeile ist zu lang, um nach Rechnungsnummern zu suchen (mehr als {limit} Zeichen oder mehr Arbeit, als der Abgleicher leisten darf), daher sind seine Nummern nicht bekannt."

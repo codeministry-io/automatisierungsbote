@@ -43,6 +43,8 @@ PHRASES: Mapping[Code, str] = {
 	Code.FIELD_UNKNOWN: "Not known: {field}.",
 	Code.FIELD_INVALID: "Cannot be read: {field}.",
 	Code.SETTING_INVALID: "A setting is missing or not valid: {setting}.",
+	Code.TEXT_NOT_SEARCHED: "A text of the row is too long to search for invoice numbers (more than {limit} "
+	"characters, or more work than the matcher may take), so its numbers are not known.",
 	Code.BANKBOTE_REFUSED: "Bankbote would not post this voucher now ({refusal}); a person decides.",
 	Code.BANKBOTE_MISSING: "The accounting pack needs Bankbote with enabled Reconciliation Settings of the company: "
 	"they hold the transit account, the fee account, the transfer window and the patterns of invoice numbers, and "
