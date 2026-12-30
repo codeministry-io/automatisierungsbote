@@ -26,7 +26,15 @@ class PackageTest(TestCase):
 		self.assertEqual(project["license"], "AGPL-3.0-or-later")
 		self.assertEqual(project["dynamic"], ["version"])
 		self.assertEqual(project["requires-python"], ">=3.14")
-		self.assertEqual(project["dependencies"], ["litellm==1.103.2", "pypdfium2==5.15.2"])
+		self.assertEqual(
+			project["dependencies"],
+			[
+				"einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser"
+				"@8bd305dcaf736716451f29d172d5b234ce9ff8f6",
+				"litellm==1.103.2",
+				"pypdfium2==5.15.2",
+			],
+		)
 		self.assertEqual(
 			self.project["tool"]["bench"]["frappe-dependencies"],
 			{"frappe": ">=16.0.0,<17.0.0", "erpnext": ">=16.0.0,<17.0.0"},

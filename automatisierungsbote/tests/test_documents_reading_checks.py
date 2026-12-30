@@ -25,10 +25,10 @@ GOOD = {
 	"buyer": {"name": "Muster Handel GmbH", "vat_id": "DE987654321"},
 	"payment": {
 		"due_date": "2026-11-17",
-		"debited_iban": "DE89 3704 0044 0532 0130 00",
+		"debited_iban": "DE31 1234 5678 0000 0000 40",
 		"accounts": [
-			{"iban": "DE02120300000000202051", "role": "payee"},
-			{"iban": "DE89370400440532013000", "role": "debited_own_account"},
+			{"iban": "DE04123456780000000041", "role": "payee"},
+			{"iban": "DE31123456780000000040", "role": "debited_own_account"},
 		],
 	},
 	"totals": {
@@ -367,23 +367,23 @@ class TestBlocking(TestCase):
 
 class TestIban(TestCase):
 	def test_a_known_iban_is_valid_with_or_without_blanks_and_in_any_case(self):
-		for iban in ("DE02120300000000202051", "de02 1203 0000 0000 2020 51", "GB82WEST12345698765432"):
+		for iban in ("DE04123456780000000041", "de04 1234 5678 0000 0000 41", "GB82WEST12345698765432"):
 			self.assertTrue(checks.valid_iban(iban), iban)
 
 	def test_a_wrong_checksum_or_shape_is_no_iban(self):
-		for iban in ("DE02120300000000202052", "DE0212030000000020205", "12345", "", "DE02-1203"):
+		for iban in ("DE04123456780000000042", "DE0412345678000000004", "12345", "", "DE04-1234"):
 			self.assertFalse(checks.valid_iban(iban), iban)
 
 	def test_every_account_is_checked_the_debited_one_too(self):
-		result = run(changed(payment__debited_iban="DE89370400440532013001")).result("iban_checksum")
+		result = run(changed(payment__debited_iban="DE31123456780000000049")).result("iban_checksum")
 		self.assertEqual((result.status, result.code), (Status.FAILED, "iban_checksum_wrong"))
 		self.assertEqual(result.where, ("payment.debited_iban",))
 		reading = changed()
-		reading["payment"]["accounts"][0]["iban"] = "DE02120300000000202050"
+		reading["payment"]["accounts"][0]["iban"] = "DE04123456780000000040"
 		self.assertEqual(run(reading).result("iban_checksum").where, ("payment.accounts[1].iban",))
 
 	def test_a_masked_account_is_no_iban_to_check(self):
-		reading = changed(payment__debited_iban="DE89 3704 XXXX XXXX 0130 00")
+		reading = changed(payment__debited_iban="DE31 1234 XXXX XXXX 0000 40")
 		self.assertEqual(run(reading).result("iban_checksum").status, Status.OK)
 
 	def test_without_an_account_it_cannot_be_checked(self):
@@ -404,7 +404,7 @@ class TestRoles(TestCase):
 		self.assertFalse(run(reading).usable)
 
 	def test_the_comparison_ignores_blanks_and_case(self):
-		reading = changed(payment__debited_iban="de89 3704 0044 0532 0130 00")
+		reading = changed(payment__debited_iban="de31 1234 5678 0000 0000 40")
 		reading["payment"]["accounts"][1]["role"] = "payee"
 		self.assertEqual(run(reading).result("debited_account_not_payee").status, Status.FAILED)
 

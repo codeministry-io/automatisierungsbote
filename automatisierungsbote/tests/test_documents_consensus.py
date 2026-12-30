@@ -90,7 +90,7 @@ class CanonicalTest(TestCase):
 			(K.QUANTITY, "100", "100"),
 			(K.ID, "RE 2026/42", "RE202642"),
 			(K.VAT_ID, "de 123 456 789", "DE123456789"),
-			(K.IBAN, "DE89 3704 0044 0532 0130 00", "DE89370400440532013000"),
+			(K.IBAN, "DE31 1234 5678 0000 0000 40", "DE31123456780000000040"),
 			(K.EMAIL, "mailto:Office@Example.com", "office@example.com"),
 			(K.PHONE, "+49 30 123-45", "49301234" + "5"),
 			(K.CURRENCY, "eur", "EUR"),
@@ -294,7 +294,7 @@ class ConfirmationTest(TestCase):
 
 	def test_a_debited_account_only_one_kind_of_reading_gives_is_left_out_and_the_means_stays(self):
 		one = document()
-		one["payment"].update(means="direct_debit", debited_iban="DE89 XXXX XXXX XXXX XX30 00")
+		one["payment"].update(means="direct_debit", debited_iban="DE31 XXXX XXXX XXXX XX00 40")
 		other = document()
 		other["payment"]["means"] = "direct_debit"
 		result = settle_pair(one, other)
@@ -305,7 +305,7 @@ class ConfirmationTest(TestCase):
 
 	def test_a_value_both_kinds_give_is_kept_without_an_observation(self):
 		one = document(totals__amount_due="119.00")
-		one["payment"]["debited_iban"] = "DE89 XXXX XXXX XXXX XX30 00"
+		one["payment"]["debited_iban"] = "DE31 XXXX XXXX XXXX XX00 40"
 		result = settle_pair(one, copy.deepcopy(one))
 		self.assertEqual((result.structure["totals"]["amount_due"], result.observations), ("119.00", ()))
 		self.assertEqual(c.DROPPABLE, ("totals.amount_due", "payment.debited_iban"))
@@ -682,20 +682,20 @@ class PaymentTest(TestCase):
 
 	def test_an_account_only_one_kind_of_reading_prints_is_dropped(self):
 		accounts = [
-			{"iban": "DE02120300000000202051", "role": "payee"},
+			{"iban": "DE04123456780000000041", "role": "payee"},
 		]
 		one, other = document(), document()
-		one["payment"]["accounts"] = [*accounts, {"iban": "DE89370400440532013000", "role": "payee"}]
+		one["payment"]["accounts"] = [*accounts, {"iban": "DE31123456780000000040", "role": "payee"}]
 		other["payment"]["accounts"] = accounts
 		result = settle_pair(one, other)
 		self.assertEqual(
-			[a["iban"] for a in result.structure["payment"]["accounts"]], ["DE02120300000000202051"]
+			[a["iban"] for a in result.structure["payment"]["accounts"]], ["DE04123456780000000041"]
 		)
 		self.assertIn(c.Observation(c.ACCOUNT_UNCONFIRMED, "payment.accounts"), result.observations)
 
 	def test_confirmed_accounts_raise_no_observation(self):
 		one = document()
-		one["payment"]["accounts"] = [{"iban": "DE02 1203 0000 0020 2051", "role": "payee"}]
+		one["payment"]["accounts"] = [{"iban": "DE04 1234 5678 0000 0041", "role": "payee"}]
 		self.assertEqual(settle_pair(one, copy.deepcopy(one)).observations, ())
 
 	def test_an_account_without_an_iban_is_ignored(self):
@@ -893,7 +893,7 @@ class EinvoiceTest(TestCase):
 		xml["payment"]["means"] = ""
 		xml["_meta"]["means_undefined"] = True
 		page = document()
-		page["payment"].update(means="direct_debit", debited_iban="DE02120300000000202051")
+		page["payment"].update(means="direct_debit", debited_iban="DE04123456780000000041")
 		result = settle_pair(page, copy.deepcopy(page), einvoice=xml)
 		self.assertEqual(result.structure["payment"]["means"], "direct_debit")
 
@@ -1065,7 +1065,7 @@ class ImagesAloneTest(TestCase):
 		result = read_twice(document(), bare)
 		self.assertEqual(result.reason, Reason(c.LINES_NOT_CONFIRMED))
 		one = document()
-		one["payment"]["accounts"] = [{"iban": "DE02120300000000202051", "role": "payee"}]
+		one["payment"]["accounts"] = [{"iban": "DE04123456780000000041", "role": "payee"}]
 		result = read_twice(one, document())
 		self.assertEqual(result.structure["payment"]["accounts"], [])
 		self.assertIn(c.Observation(c.ACCOUNT_UNCONFIRMED, "payment.accounts"), result.observations)

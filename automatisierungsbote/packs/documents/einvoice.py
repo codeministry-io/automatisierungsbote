@@ -1,26 +1,22 @@
 """An e-invoice of EN 16931 read into the structure of a document, without Frappe and without a model.
 
-The syntaxes are the two the standard names: UN/CEFACT Cross Industry Invoice (CII) and UBL 2.1, invoice and credit
-note. A file is either that XML or a PDF with such an XML embedded, as the hybrid formats carry it. `read` takes the
-bytes of a file and answers the structure or, for what is no e-invoice, None and the reason; it never raises.
-
-The structure is the one `schema.py` defines (its `SECTIONS` and `LISTS`); every value is a string and "" says the e-invoice does
+The reading itself is einvoice-parser's: UN/CEFACT CII and OASIS UBL 2.1, invoice and credit note, as XML or
+embedded in a PDF, without the network and without the file system. This module shapes its neutral model into the
+structure `schema.py` defines (its `SECTIONS` and `LISTS`): every value is a string and "" says the e-invoice does
 not carry it, so that a reading of the printed document can be compared with it field by field. Amounts and
 quantities are plain decimal numbers with their sign, dates are ISO dates, and the codes of the e-invoice are
-mapped to the words of `DOCUMENT_TYPES`, `VAT_CATEGORIES` and `PAYMENT_MEANS`.
+mapped to the words of `DOCUMENT_TYPES`, `VAT_CATEGORIES` and `PAYMENT_MEANS`. `read` takes the bytes of a file and
+answers the structure or, for what is no e-invoice, None and the reason; it never raises.
 
-XML is parsed with the standard library's expat and a document with a DOCTYPE is refused: entities and external
-entities can only be declared in one, so neither is ever expanded or fetched."""
+The pack is tolerant: the findings of the parser do not refuse, and a value it could not read is ""."""
 
-import io
-import re
-import xml.etree.ElementTree as ET
-from datetime import date
-from decimal import Decimal, InvalidOperation
+import datetime
+from decimal import Decimal
 from typing import NamedTuple
-from xml.parsers import expat
 
-from pypdf import PasswordType, PdfReader
+import einvoice_parser
+from einvoice_parser import Address, Container, Line, Party, Payment, Reading, Reason, Refusal, Totals
+from einvoice_parser.codelists import unit_group  # noqa: F401
 
 from automatisierungsbote.packs.documents.schema import (  # noqa: F401
 	DOCUMENT_TYPES,
@@ -32,9 +28,9 @@ from automatisierungsbote.packs.documents.schema import (  # noqa: F401
 	complete,
 )
 
-MAX_BYTES = 10 * 1024 * 1024
+MAX_BYTES = einvoice_parser.MAX_BYTES
 """The largest file read: a PDF or an XML above it is not parsed."""
-MAX_EMBEDDED = 20
+MAX_EMBEDDED = einvoice_parser.MAX_EMBEDDED
 """How many embedded XML files of a PDF are looked at."""
 
 TOO_LARGE = "too_large"
@@ -47,17 +43,15 @@ NO_EMBEDDED_XML = "no_embedded_xml"
 
 CII = "CII"
 UBL = "UBL"
-# The names the hybrid formats give the XML they embed; any other embedded XML is looked at after these.
-KNOWN_NAMES = ("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml", "ubl-invoice.xml")
+_SYNTAXES = {"cii": CII, "ubl": UBL}
 
-# UN/ECE Recommendation 20 codes that name the same unit as another one: the piece is H87, EA, NAR, XPP and C62.
-UNIT_GROUPS = {"H87": "C62", "EA": "C62", "NAR": "C62", "XPP": "C62"}
-
-_DISCOUNT = re.compile(r"#SKONTO#TAGE=(\d+)#PROZENT=([\d.,]+)", re.IGNORECASE)
-_XML_NAME = re.compile(r"\.xml$", re.IGNORECASE)
-_DATE = re.compile(r"(\d{4})-?(\d{2})-?(\d{2})(?:T.*|Z|[+-]\d{2}:\d{2})?")
-_BYTE_ORDER_MARK = b"\xef\xbb\xbf"
-_PDF_MARK = b"%PDF-"
+# The parser's refusals the pack words otherwise; every other reason is passed on as it is, also the parser's
+# `internal_error`, so that a failure of the parser shows as one.
+_REASONS = {
+	Reason.NOT_BYTES: TOO_LARGE,
+	Reason.TOO_DEEP: NOT_XML,
+	Reason.UNSUPPORTED_FORMAT: NOT_AN_EINVOICE,
+}
 
 
 class Result(NamedTuple):
@@ -67,519 +61,184 @@ class Result(NamedTuple):
 	reason: str
 
 
-class _Refused(Exception):
-	def __init__(self, reason: str):
-		super().__init__(reason)
-		self.reason = reason
+def _number(value: Decimal | None) -> str:
+	return "" if value is None else format(value, "f")
 
 
-def unit_group(code: str) -> str:
-	"""The code of the unit group a UN/ECE unit code belongs to, so that H87 and EA compare equal to C62."""
-	code = code.strip().upper()
-	return UNIT_GROUPS.get(code, code)
+def _date(value: datetime.date | None) -> str:
+	return value.isoformat() if value is not None else ""
+
+
+def _address(address: Address) -> dict:
+	return {
+		"street": address.line_one,
+		"address_line_2": " ".join(line for line in (address.line_two, address.line_three) if line),
+		"postcode": address.postcode,
+		"city": address.city,
+		"country": address.country_text,
+	}
+
+
+def _identifier(party: Party) -> str:
+	return party.identifiers[0].value if party.identifiers else ""
+
+
+def _party(party: Party | None) -> dict:
+	party = party or Party()
+	return {
+		"name": party.name,
+		"trading_name": party.trade_name,
+		**_address(party.address),
+		"vat_id": party.vat_id,
+		"tax_number": party.tax_number,
+		"registration": party.legal_registration.value if party.legal_registration else "",
+		"contact_name": party.contact.person,
+		"email": party.contact.email,
+		"phone": party.contact.phone,
+		"customer_number": _identifier(party),
+		"identifier": _identifier(party),
+	}
+
+
+def _means(payment: Payment) -> str:
+	return next((word for code in payment.means_codes if (word := PAYMENT_MEANS.get(code, ""))), "")
+
+
+def _status(means: str, totals: Totals) -> str:
+	if means == "direct_debit":
+		return "debit_announced"
+	paid = totals.due is not None and totals.due == 0 and totals.prepaid is not None and totals.prepaid > 0
+	return "paid" if paid else ""
+
+
+def _payment(payment: Payment, totals: Totals) -> dict:
+	means = _means(payment)
+	discount = payment.discounts[0] if payment.discounts else None
+	return {
+		"means": means,
+		"status": _status(means, totals),
+		"accounts": [
+			{
+				"iban": account.iban or account.account,
+				"bic": account.bic,
+				"account_holder": account.holder,
+				"bank_name": account.bank,
+			}
+			for account in payment.accounts
+		],
+		"mandate_reference": payment.mandate,
+		"creditor_identifier": payment.creditor_id,
+		"debited_iban": payment.debited_account,
+		"payment_reference": payment.reference,
+		"terms_text": payment.terms_text,
+		"due_date": _date(payment.due_date),
+		"discount_percent": _number(discount.percent) if discount else "",
+		"discount_days": _number(discount.days) if discount else "",
+		"discount_amount": _number(discount.amount) if discount else "",
+		"discount_date": _date(discount.until) if discount else "",
+	}
+
+
+def _sum(line: Line, *, charge: bool) -> str:
+	"""The allowance or the charge of a line as the sum of its adjustments, "" where it has none."""
+	amounts = [item.amount for item in line.adjustments if item.charge is charge and item.amount is not None]
+	return format(sum(amounts, Decimal(0)), "f") if amounts else ""
+
+
+def _line(line: Line) -> dict:
+	return {
+		"position": line.position,
+		"item_name": line.item,
+		"description": line.description,
+		"seller_item_number": line.seller_item_id,
+		"quantity": _number(line.quantity),
+		"unit": line.unit,
+		"unit_net_price": _number(line.unit_price),
+		"allowance_amount": _sum(line, charge=False),
+		"charge_amount": _sum(line, charge=True),
+		"line_net_amount": _number(line.net),
+		"vat_rate": _number(line.vat_rate),
+		"vat_category": VAT_CATEGORIES.get(line.vat_category, ""),
+		"period_start": _date(line.period_start),
+		"period_end": _date(line.period_end),
+		"order_line_reference": line.order_line_reference,
+	}
+
+
+def _type(code: str, root: str) -> str:
+	if code:
+		return DOCUMENT_TYPES.get(code, "other")
+	return "credit_note" if root == "CreditNote" else ""
+
+
+def _structure(reading: Reading) -> dict:
+	document = reading.document
+	totals = document.totals
+	payment = document.payment
+	preceding = document.preceding[0] if document.preceding else None
+	payee = document.payee or Party()
+	delivery = document.delivery or Party()
+	structure = complete(
+		{
+			"document": {
+				"number": document.number,
+				"issue_date": _date(document.issue_date),
+				"type": _type(document.type_code, reading.format.root),
+				"currency": document.currency,
+				"buyer_reference": document.buyer_reference,
+				"order_reference": document.order_reference,
+				"contract_reference": document.contract_reference,
+				"preceding_invoice_number": preceding.number if preceding else "",
+				"preceding_invoice_date": _date(preceding.date) if preceding else "",
+				"delivery_date": _date(document.delivery_date),
+				"period_start": _date(document.period_start),
+				"period_end": _date(document.period_end),
+				"notes": [{"text": note} for note in document.notes],
+			},
+			"seller": _party(document.seller),
+			"buyer": _party(document.buyer),
+			"payee": {"name": payee.name, "identifier": _identifier(payee)},
+			"delivery": {"name": delivery.name, **_address(delivery.address)},
+			"payment": _payment(payment, totals),
+			"totals": {
+				"sum_of_line_net": _number(totals.lines_net),
+				"allowances": _number(totals.allowances),
+				"charges": _number(totals.charges),
+				"total_net": _number(totals.net),
+				"total_vat": _number(totals.vat),
+				"total_gross": _number(totals.gross),
+				"prepaid": _number(totals.prepaid),
+				"rounding": _number(totals.rounding),
+				"amount_due": _number(totals.due),
+			},
+			"vat_breakdown": [
+				{
+					"category": VAT_CATEGORIES.get(row.category, ""),
+					"rate": _number(row.rate),
+					"taxable_amount": _number(row.taxable_amount),
+					"tax_amount": _number(row.tax_amount),
+					"exemption_reason": row.exemption_reason,
+				}
+				for row in document.vat
+			],
+			"lines": [_line(line) for line in document.lines],
+		}
+	)
+	means_codes = list(payment.means_codes)
+	structure["_meta"] = {
+		"syntax": _SYNTAXES.get(str(reading.format.syntax), str(reading.format.syntax).upper()),
+		"type_code": document.type_code,
+		"means_codes": means_codes,
+		"means_undefined": bool(means_codes) and not _means(payment),
+	}
+	if reading.container == Container.PDF:
+		structure["_meta"]["attachment"] = reading.attachment
+	return structure
 
 
 def read(content: bytes) -> Result:
 	"""The e-invoice of a standalone XML file or of the XML embedded in a PDF; None and the reason otherwise."""
-	if len(content) > MAX_BYTES:
-		return Result(None, TOO_LARGE)
-	if content.removeprefix(_BYTE_ORDER_MARK).lstrip().startswith(b"<"):
-		return parse_xml(content)
-	if _PDF_MARK in content[:1024]:
-		return _read_pdf(content)
-	return Result(None, NOT_AN_EINVOICE)
-
-
-def parse_xml(content: bytes) -> Result:
-	"""The structure of an XML file: a CII or UBL invoice or credit note."""
-	if len(content) > MAX_BYTES:
-		return Result(None, TOO_LARGE)
-	try:
-		root = _parse(content)
-	except _Refused as refused:
-		return Result(None, refused.reason)
-	name = _local(root)
-	if name == "CrossIndustryInvoice":
-		return Result(_cii(root), "")
-	if name in ("Invoice", "CreditNote"):
-		return Result(_ubl(root), "")
-	return Result(None, NOT_AN_EINVOICE)
-
-
-def _read_pdf(content: bytes) -> Result:
-	try:
-		reader = PdfReader(io.BytesIO(content))
-		# A file that only restricts printing or copying has an empty user password.
-		if reader.is_encrypted and reader.decrypt("") == PasswordType.NOT_DECRYPTED:
-			return Result(None, ENCRYPTED_PDF)
-		files = reader.attachments
-		names = sorted((name for name in files if _XML_NAME.search(name)), key=_rank)[:MAX_EMBEDDED]
-		embedded = [(name, blob) for name in names for blob in files[name]]
-	except Exception:  # a damaged file can fail with any error of the reader
-		return Result(None, UNREADABLE_PDF)
-	failure = NO_EMBEDDED_XML
-	for name, blob in embedded:
-		result = parse_xml(blob)
-		if result.data is not None:
-			result.data["_meta"]["attachment"] = name
-			return result
-		failure = failure if failure != NO_EMBEDDED_XML else result.reason
-	return Result(None, failure)
-
-
-def _rank(name: str) -> int:
-	"""The names of the hybrid formats first, in the order of KNOWN_NAMES, then any other XML file."""
-	base = name.rsplit("/", 1)[-1].lower()
-	return KNOWN_NAMES.index(base) if base in KNOWN_NAMES else len(KNOWN_NAMES)
-
-
-def _refuse_doctype(*_arguments: object) -> None:
-	raise _Refused(DOCTYPE)
-
-
-def _qualified(name: str) -> str:
-	"""expat gives a namespaced name as "uri}local"; the tree of ElementTree spells it "{uri}local"."""
-	return "{" + name if "}" in name else name
-
-
-def _parse(content: bytes) -> ET.Element:
-	"""The root of an XML document without a DOCTYPE; raises _Refused with the reason."""
-	builder = ET.TreeBuilder()
-	parser = expat.ParserCreate(None, "}")
-	parser.buffer_text = True
-	parser.StartElementHandler = lambda name, attributes: builder.start(
-		_qualified(name), {_qualified(key): value for key, value in attributes.items()}
-	)
-	parser.EndElementHandler = lambda name: builder.end(_qualified(name))
-	parser.CharacterDataHandler = builder.data
-	parser.StartDoctypeDeclHandler = _refuse_doctype
-	try:
-		parser.Parse(content, True)
-	except expat.ExpatError:
-		raise _Refused(NOT_XML) from None
-	return builder.close()
-
-
-# Elements are read by their local names, so that a prefix other than the usual one reads the same.
-
-
-def _local(node: ET.Element) -> str:
-	return node.tag.rsplit("}", 1)[-1]
-
-
-def _all(node: ET.Element | None, *path: str) -> list[ET.Element]:
-	found = [] if node is None else [node]
-	for name in path:
-		found = [child for item in found for child in item if _local(child) == name]
-	return found
-
-
-def _one(node: ET.Element | None, *path: str) -> ET.Element | None:
-	found = _all(node, *path)
-	return found[0] if found else None
-
-
-def _s(node: ET.Element | None, *path: str) -> str:
-	found = _one(node, *path)
-	return (found.text or "").strip() if found is not None else ""
-
-
-def _attribute(node: ET.Element | None, name: str) -> str:
-	return (node.get(name) or "").strip() if node is not None else ""
-
-
-def _num(text: str) -> str:
-	"""An amount or quantity as a plain decimal number with its sign; "" for what is no finite number."""
-	try:
-		number = Decimal(text.strip())
-	except InvalidOperation:
-		return ""
-	return format(number, "f") if number.is_finite() else ""
-
-
-def _iso(text: str) -> str:
-	"""A date of YYYYMMDD or YYYY-MM-DD, with a time or zone after it or not, as an ISO date; "" for no date."""
-	found = _DATE.fullmatch(text.strip())
-	try:
-		return date(*(int(part) for part in found.groups())).isoformat() if found else ""
-	except ValueError:
-		return ""
-
-
-def _meta(syntax: str, type_code: str, means_codes: list[str], means: str) -> dict:
-	return {
-		"syntax": syntax,
-		"type_code": type_code,
-		"means_codes": means_codes,
-		"means_undefined": bool(means_codes) and not means,
-	}
-
-
-def _discount(terms: str) -> tuple[str, str]:
-	"""The days and the percent of a discount written as `#SKONTO#TAGE=8#PROZENT=2.00#`."""
-	found = _DISCOUNT.search(terms)
-	return (found.group(1), _num(found.group(2).replace(",", "."))) if found else ("", "")
-
-
-def _status(means: str, due: str, prepaid: str) -> str:
-	if means == "direct_debit":
-		return "debit_announced"
-	paid = bool(due) and Decimal(due) == 0 and bool(prepaid) and Decimal(prepaid) > 0
-	return "paid" if paid else ""
-
-
-def _adjustments(sums: list[tuple[bool, str]]) -> tuple[str, str]:
-	"""The allowance and the charge of a line as the sum of its adjustments, "" where it has none."""
-	allowances = [Decimal(amount) for charge, amount in sums if not charge and amount]
-	charges = [Decimal(amount) for charge, amount in sums if charge and amount]
-	return (
-		format(sum(allowances, Decimal(0)), "f") if allowances else "",
-		format(sum(charges, Decimal(0)), "f") if charges else "",
-	)
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# CII
-
-
-def _cii_date(node: ET.Element | None, *path: str) -> str:
-	return _iso(_s(node, *path, "DateTimeString"))
-
-
-def _cii_party(party: ET.Element | None) -> dict:
-	address = _one(party, "PostalTradeAddress")
-	legal = _one(party, "SpecifiedLegalOrganization")
-	contact = _one(party, "DefinedTradeContact")
-	found = {
-		"name": _s(party, "Name"),
-		"trading_name": _s(legal, "TradingBusinessName"),
-		"street": _s(address, "LineOne"),
-		"address_line_2": " ".join(
-			line for line in (_s(address, "LineTwo"), _s(address, "LineThree")) if line
-		),
-		"postcode": _s(address, "PostcodeCode"),
-		"city": _s(address, "CityName"),
-		"country": _s(address, "CountryID"),
-		"registration": _s(legal, "ID"),
-		"contact_name": _s(contact, "PersonName"),
-		"email": _s(contact, "EmailURIUniversalCommunication", "URIID"),
-		"phone": _s(contact, "TelephoneUniversalCommunication", "CompleteNumber"),
-		"customer_number": _s(party, "ID"),
-		"identifier": _s(party, "ID"),
-	}
-	for registration in _all(party, "SpecifiedTaxRegistration", "ID"):
-		scheme = _attribute(registration, "schemeID").upper()
-		if scheme in ("VA", "FC"):
-			found["vat_id" if scheme == "VA" else "tax_number"] = (registration.text or "").strip()
-	return found
-
-
-def _cii_payment(settlement: ET.Element | None, terms: ET.Element | None, sums: ET.Element | None) -> tuple:
-	"""The payment, the codes of the means and the word of the means."""
-	codes, accounts, means, debited = [], [], "", ""
-	for entry in _all(settlement, "SpecifiedTradeSettlementPaymentMeans"):
-		code = _s(entry, "TypeCode")
-		codes.append(code)
-		means = means or PAYMENT_MEANS.get(code, "")
-		creditor = _one(entry, "PayeePartyCreditorFinancialAccount")
-		bank = _one(entry, "PayeeSpecifiedCreditorFinancialInstitution")
-		number = _s(creditor, "IBANID") or _s(creditor, "ProprietaryID")
-		if number or _s(bank, "BICID"):
-			accounts.append(
-				{
-					"iban": number,
-					"bic": _s(bank, "BICID"),
-					"account_holder": _s(creditor, "AccountName"),
-					"bank_name": _s(bank, "Name"),
-				}
-			)
-		debited = debited or _s(entry, "PayerPartyDebtorFinancialAccount", "IBANID")
-	text = _s(terms, "Description")
-	days, percent = _discount(text)
-	due = _num(_s(sums, "DuePayableAmount"))
-	payment = {
-		"means": means,
-		"status": _status(means, due, _num(_s(sums, "TotalPrepaidAmount"))),
-		"accounts": accounts,
-		"mandate_reference": _s(terms, "DirectDebitMandateID"),
-		"creditor_identifier": _s(settlement, "CreditorReferenceID"),
-		"debited_iban": debited,
-		"payment_reference": _s(settlement, "PaymentReference"),
-		"terms_text": text,
-		"due_date": _cii_date(terms, "DueDateDateTime"),
-		"discount_percent": percent,
-		"discount_days": days,
-	}
-	return payment, codes, means
-
-
-def _cii_line(line: ET.Element) -> dict:
-	product = _one(line, "SpecifiedTradeProduct")
-	agreement = _one(line, "SpecifiedLineTradeAgreement")
-	quantity = _one(line, "SpecifiedLineTradeDelivery", "BilledQuantity")
-	settlement = _one(line, "SpecifiedLineTradeSettlement")
-	tax = _one(settlement, "ApplicableTradeTax")
-	allowance, charge = _adjustments(
-		[
-			(
-				_s(item, "ChargeIndicator", "Indicator").lower() == "true",
-				_num(_s(item, "ActualAmount")),
-			)
-			for item in _all(settlement, "SpecifiedTradeAllowanceCharge")
-		]
-	)
-	return {
-		"position": _s(line, "AssociatedDocumentLineDocument", "LineID"),
-		"item_name": _s(product, "Name"),
-		"description": _s(product, "Description"),
-		"seller_item_number": _s(product, "SellerAssignedID"),
-		"quantity": _num(quantity.text or "") if quantity is not None else "",
-		"unit": _attribute(quantity, "unitCode"),
-		"unit_net_price": _num(_s(agreement, "NetPriceProductTradePrice", "ChargeAmount")),
-		"allowance_amount": allowance,
-		"charge_amount": charge,
-		"line_net_amount": _num(
-			_s(settlement, "SpecifiedTradeSettlementLineMonetarySummation", "LineTotalAmount")
-		),
-		"vat_rate": _num(_s(tax, "RateApplicablePercent")),
-		"vat_category": VAT_CATEGORIES.get(_s(tax, "CategoryCode"), ""),
-		"period_start": _cii_date(settlement, "BillingSpecifiedPeriod", "StartDateTime"),
-		"period_end": _cii_date(settlement, "BillingSpecifiedPeriod", "EndDateTime"),
-		"order_line_reference": _s(agreement, "BuyerOrderReferencedDocument", "LineID"),
-	}
-
-
-def _cii(root: ET.Element) -> dict:
-	header = _one(root, "ExchangedDocument")
-	trade = _one(root, "SupplyChainTradeTransaction")
-	agreement = _one(trade, "ApplicableHeaderTradeAgreement")
-	delivery = _one(trade, "ApplicableHeaderTradeDelivery")
-	settlement = _one(trade, "ApplicableHeaderTradeSettlement")
-	sums = _one(settlement, "SpecifiedTradeSettlementHeaderMonetarySummation")
-	terms = _one(settlement, "SpecifiedTradePaymentTerms")
-	preceding = _one(settlement, "InvoiceReferencedDocument")
-	code = _s(header, "TypeCode")
-	payment, means_codes, means = _cii_payment(settlement, terms, sums)
-	data = {
-		"document": {
-			"number": _s(header, "ID"),
-			"issue_date": _cii_date(header, "IssueDateTime"),
-			"type": DOCUMENT_TYPES.get(code, "other" if code else ""),
-			"currency": _s(settlement, "InvoiceCurrencyCode"),
-			"buyer_reference": _s(agreement, "BuyerReference"),
-			"order_reference": _s(agreement, "BuyerOrderReferencedDocument", "IssuerAssignedID"),
-			"contract_reference": _s(agreement, "ContractReferencedDocument", "IssuerAssignedID"),
-			"preceding_invoice_number": _s(preceding, "IssuerAssignedID"),
-			"preceding_invoice_date": _cii_date(preceding, "FormattedIssueDateTime"),
-			"delivery_date": _cii_date(delivery, "ActualDeliverySupplyChainEvent", "OccurrenceDateTime"),
-			"period_start": _cii_date(settlement, "BillingSpecifiedPeriod", "StartDateTime"),
-			"period_end": _cii_date(settlement, "BillingSpecifiedPeriod", "EndDateTime"),
-			"notes": [{"text": _s(note)} for note in _all(header, "IncludedNote", "Content") if _s(note)],
-		},
-		"seller": _cii_party(_one(agreement, "SellerTradeParty")),
-		"buyer": _cii_party(_one(agreement, "BuyerTradeParty")),
-		"payee": _cii_party(_one(settlement, "PayeeTradeParty")),
-		"delivery": _cii_party(_one(delivery, "ShipToTradeParty")),
-		"payment": payment,
-		"totals": {
-			"sum_of_line_net": _num(_s(sums, "LineTotalAmount")),
-			"allowances": _num(_s(sums, "AllowanceTotalAmount")),
-			"charges": _num(_s(sums, "ChargeTotalAmount")),
-			"total_net": _num(_s(sums, "TaxBasisTotalAmount")),
-			"total_vat": _num(_s(sums, "TaxTotalAmount")),
-			"total_gross": _num(_s(sums, "GrandTotalAmount")),
-			"prepaid": _num(_s(sums, "TotalPrepaidAmount")),
-			"rounding": _num(_s(sums, "RoundingAmount")),
-			"amount_due": _num(_s(sums, "DuePayableAmount")),
-		},
-		"vat_breakdown": [
-			{
-				"category": VAT_CATEGORIES.get(_s(tax, "CategoryCode"), ""),
-				"rate": _num(_s(tax, "RateApplicablePercent")),
-				"taxable_amount": _num(_s(tax, "BasisAmount")),
-				"tax_amount": _num(_s(tax, "CalculatedAmount")),
-				"exemption_reason": _s(tax, "ExemptionReason"),
-			}
-			for tax in _all(settlement, "ApplicableTradeTax")
-			if _s(tax, "TypeCode") in ("", "VAT")
-		],
-		"lines": [_cii_line(line) for line in _all(trade, "IncludedSupplyChainTradeLineItem")],
-	}
-	structure = complete(data)
-	structure["_meta"] = _meta(CII, code, means_codes, means)
-	return structure
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# UBL
-
-
-def _ubl_party(party: ET.Element | None) -> dict:
-	address = _one(party, "PostalAddress")
-	legal = _one(party, "PartyLegalEntity")
-	contact = _one(party, "Contact")
-	registered = _s(legal, "RegistrationName")
-	known_as = _s(party, "PartyName", "Name")
-	found = {
-		"name": registered or known_as,
-		"trading_name": known_as if registered and known_as != registered else "",
-		"street": _s(address, "StreetName"),
-		"address_line_2": " ".join(
-			line for line in (_s(address, "AdditionalStreetName"), _s(address, "AddressLine", "Line")) if line
-		),
-		"postcode": _s(address, "PostalZone"),
-		"city": _s(address, "CityName"),
-		"country": _s(address, "Country", "IdentificationCode"),
-		"registration": _s(legal, "CompanyID"),
-		"contact_name": _s(contact, "Name"),
-		"email": _s(contact, "ElectronicMail"),
-		"phone": _s(contact, "Telephone"),
-		"identifier": _s(party, "PartyIdentification", "ID"),
-	}
-	found["customer_number"] = found["identifier"]
-	for scheme in _all(party, "PartyTaxScheme"):
-		name = _s(scheme, "TaxScheme", "ID").upper()
-		if name:
-			found["vat_id" if name == "VAT" else "tax_number"] = _s(scheme, "CompanyID")
-	return found
-
-
-def _ubl_delivery(delivery: ET.Element | None) -> dict:
-	address = _one(delivery, "DeliveryLocation", "Address")
-	return {
-		"name": _s(delivery, "DeliveryParty", "PartyName", "Name"),
-		"street": _s(address, "StreetName"),
-		"address_line_2": _s(address, "AdditionalStreetName"),
-		"postcode": _s(address, "PostalZone"),
-		"city": _s(address, "CityName"),
-		"country": _s(address, "Country", "IdentificationCode"),
-	}
-
-
-def _ubl_line(line: ET.Element, credit: bool) -> dict:
-	item = _one(line, "Item")
-	quantity = _one(line, "CreditedQuantity" if credit else "InvoicedQuantity")
-	tax = _one(item, "ClassifiedTaxCategory")
-	allowance, charge = _adjustments(
-		[
-			(_s(entry, "ChargeIndicator").lower() == "true", _num(_s(entry, "Amount")))
-			for entry in _all(line, "AllowanceCharge")
-		]
-	)
-	return {
-		"position": _s(line, "ID"),
-		"item_name": _s(item, "Name"),
-		"description": _s(item, "Description"),
-		"seller_item_number": _s(item, "SellersItemIdentification", "ID"),
-		"quantity": _num(quantity.text or "") if quantity is not None else "",
-		"unit": _attribute(quantity, "unitCode"),
-		"unit_net_price": _num(_s(line, "Price", "PriceAmount")),
-		"allowance_amount": allowance,
-		"charge_amount": charge,
-		"line_net_amount": _num(_s(line, "LineExtensionAmount")),
-		"vat_rate": _num(_s(tax, "Percent")),
-		"vat_category": VAT_CATEGORIES.get(_s(tax, "ID"), ""),
-		"period_start": _iso(_s(line, "InvoicePeriod", "StartDate")),
-		"period_end": _iso(_s(line, "InvoicePeriod", "EndDate")),
-		"order_line_reference": _s(line, "OrderLineReference", "LineID"),
-	}
-
-
-def _ubl_payment(root: ET.Element, totals: dict) -> tuple:
-	codes, accounts, means, mandate, reference, debited = [], [], "", "", "", ""
-	for entry in _all(root, "PaymentMeans"):
-		code = _s(entry, "PaymentMeansCode")
-		codes.append(code)
-		means = means or PAYMENT_MEANS.get(code, "")
-		reference = reference or _s(entry, "PaymentID")
-		account = _one(entry, "PayeeFinancialAccount")
-		if account is not None:
-			accounts.append(
-				{
-					"iban": _s(account, "ID"),
-					"bic": _s(account, "FinancialInstitutionBranch", "ID"),
-					"account_holder": _s(account, "Name"),
-					"bank_name": "",
-				}
-			)
-		mandate = mandate or _s(entry, "PaymentMandate", "ID")
-		debited = debited or _s(entry, "PaymentMandate", "PayerFinancialAccount", "ID")
-	creditor = ""
-	for identification in _all(root, "AccountingSupplierParty", "Party", "PartyIdentification", "ID"):
-		if _attribute(identification, "schemeID").upper() == "SEPA":
-			creditor = (identification.text or "").strip()
-	text = _s(root, "PaymentTerms", "Note")
-	days, percent = _discount(text)
-	payment = {
-		"means": means,
-		"status": _status(means, totals["amount_due"], totals["prepaid"]),
-		"accounts": accounts,
-		"mandate_reference": mandate,
-		"creditor_identifier": creditor,
-		"debited_iban": debited,
-		"payment_reference": reference,
-		"terms_text": text,
-		"due_date": _iso(_s(root, "DueDate") or _s(root, "PaymentMeans", "PaymentDueDate")),
-		"discount_percent": percent,
-		"discount_days": days,
-	}
-	return payment, codes, means
-
-
-def _ubl(root: ET.Element) -> dict:
-	credit = _local(root) == "CreditNote"
-	code = _s(root, "CreditNoteTypeCode" if credit else "InvoiceTypeCode")
-	preceding = _one(root, "BillingReference", "InvoiceDocumentReference")
-	delivery = _one(root, "Delivery")
-	money = _one(root, "LegalMonetaryTotal")
-	totals = {
-		"sum_of_line_net": _num(_s(money, "LineExtensionAmount")),
-		"allowances": _num(_s(money, "AllowanceTotalAmount")),
-		"charges": _num(_s(money, "ChargeTotalAmount")),
-		"total_net": _num(_s(money, "TaxExclusiveAmount")),
-		"total_vat": _num(_s(root, "TaxTotal", "TaxAmount")),
-		"total_gross": _num(_s(money, "TaxInclusiveAmount")),
-		"prepaid": _num(_s(money, "PrepaidAmount")),
-		"rounding": _num(_s(money, "PayableRoundingAmount")),
-		"amount_due": _num(_s(money, "PayableAmount")),
-	}
-	payment, means_codes, means = _ubl_payment(root, totals)
-	data = {
-		"document": {
-			"number": _s(root, "ID"),
-			"issue_date": _iso(_s(root, "IssueDate")),
-			"type": DOCUMENT_TYPES.get(code, "other" if code else ("credit_note" if credit else "")),
-			"currency": _s(root, "DocumentCurrencyCode"),
-			"buyer_reference": _s(root, "BuyerReference"),
-			"order_reference": _s(root, "OrderReference", "ID"),
-			"contract_reference": _s(root, "ContractDocumentReference", "ID"),
-			"preceding_invoice_number": _s(preceding, "ID"),
-			"preceding_invoice_date": _iso(_s(preceding, "IssueDate")),
-			"delivery_date": _iso(_s(delivery, "ActualDeliveryDate")),
-			"period_start": _iso(_s(root, "InvoicePeriod", "StartDate")),
-			"period_end": _iso(_s(root, "InvoicePeriod", "EndDate")),
-			"notes": [{"text": _s(note)} for note in _all(root, "Note") if _s(note)],
-		},
-		"seller": _ubl_party(_one(root, "AccountingSupplierParty", "Party")),
-		"buyer": _ubl_party(_one(root, "AccountingCustomerParty", "Party")),
-		"payee": _ubl_party(_one(root, "PayeeParty")),
-		"delivery": _ubl_delivery(delivery),
-		"payment": payment,
-		"totals": totals,
-		"vat_breakdown": [
-			{
-				"category": VAT_CATEGORIES.get(_s(subtotal, "TaxCategory", "ID"), ""),
-				"rate": _num(_s(subtotal, "TaxCategory", "Percent")),
-				"taxable_amount": _num(_s(subtotal, "TaxableAmount")),
-				"tax_amount": _num(_s(subtotal, "TaxAmount")),
-				"exemption_reason": _s(subtotal, "TaxCategory", "TaxExemptionReason"),
-			}
-			for subtotal in _all(root, "TaxTotal", "TaxSubtotal")
-		],
-		"lines": [
-			_ubl_line(line, credit) for line in _all(root, "CreditNoteLine" if credit else "InvoiceLine")
-		],
-	}
-	structure = complete(data)
-	structure["_meta"] = _meta(UBL, code, means_codes, means)
-	return structure
+	result = einvoice_parser.read(content)
+	if isinstance(result, Refusal):
+		return Result(None, _REASONS.get(result.reason, result.reason.value))
+	return Result(_structure(result), "")

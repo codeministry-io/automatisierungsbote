@@ -1,12 +1,47 @@
 """An e-invoice of EN 16931 read into the structure of a document."""
 
 import io
-from unittest import TestCase, mock
+import json
+import tomllib
+import zlib
+from importlib import metadata
+from pathlib import Path
+from unittest import TestCase
 
 from pypdf import PdfReader
 
 from automatisierungsbote.packs.documents import einvoice
 from automatisierungsbote.tests import documents_files as files
+
+
+def deflated_pdf(*embedded: tuple[str, bytes]) -> bytes:
+	"""A PDF that carries the files deflated, so that it weighs far less than they inflate to."""
+	objects = {
+		1: b"<< /Type /Catalog /Pages 2 0 R /Names 3 0 R >>",
+		2: b"<< /Type /Pages /Kids [] /Count 0 >>",
+	}
+	entries = []
+	for index, (name, content) in enumerate(embedded):
+		number = 10 + 2 * index
+		body = zlib.compress(content, 9)
+		objects[number] = (
+			b"<< /Type /EmbeddedFile /Filter /FlateDecode /Length %d >>\nstream\n%s\nendstream"
+			% (len(body), body)
+		)
+		objects[number + 1] = f"<< /Type /Filespec /F ({name}) /EF << /F {number} 0 R >> >>".encode()
+		entries.append(f"({name}) {number + 1} 0 R")
+	objects[3] = ("<< /EmbeddedFiles << /Names [" + " ".join(entries) + "] >> >>").encode()
+	out = bytearray(b"%PDF-1.7\n")
+	offsets = {}
+	for number in sorted(objects):
+		offsets[number] = len(out)
+		out += b"%d 0 obj\n%s\nendobj\n" % (number, objects[number])
+	start, size = len(out), max(objects) + 1
+	out += b"xref\n0 %d\n0000000000 65535 f \n" % size
+	for number in range(1, size):
+		out += (b"%010d 00000 n \n" % offsets[number]) if number in offsets else b"0000000000 65535 f \n"
+	out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (size, start)
+	return bytes(out)
 
 
 def data(content: bytes) -> dict:
@@ -464,16 +499,14 @@ class TestRefusals(TestCase):
 		self.assertEqual(einvoice.read(b"<order><id>1</id></order>"), (None, einvoice.NOT_AN_EINVOICE))
 
 	def test_bytes_that_are_neither_xml_nor_pdf(self):
-		self.assertEqual(einvoice.read(b"hello"), (None, einvoice.NOT_AN_EINVOICE))
-		self.assertEqual(einvoice.read(b""), (None, einvoice.NOT_AN_EINVOICE))
+		self.assertEqual(einvoice.read(b"hello"), (None, einvoice.NOT_XML))
+		self.assertEqual(einvoice.read(b""), (None, einvoice.NOT_XML))
 
 	def test_a_file_above_the_limit(self):
-		with mock.patch.object(einvoice, "MAX_BYTES", 100):
-			self.assertEqual(einvoice.read(files.cii()), (None, einvoice.TOO_LARGE))
+		self.assertEqual(einvoice.read(files.cii() + b" " * einvoice.MAX_BYTES), (None, einvoice.TOO_LARGE))
 
-	def test_parse_xml_is_limited_too(self):
-		with mock.patch.object(einvoice, "MAX_BYTES", 100):
-			self.assertEqual(einvoice.parse_xml(files.cii()), (None, einvoice.TOO_LARGE))
+	def test_something_that_is_no_bytes(self):
+		self.assertEqual(einvoice.read("<a/>"), (None, einvoice.TOO_LARGE))
 
 
 class TestEmbeddedInvoice(TestCase):
@@ -521,12 +554,10 @@ class TestEmbeddedInvoice(TestCase):
 		self.assertEqual(einvoice.read(pdf), (None, einvoice.DOCTYPE))
 
 	def test_an_embedded_file_above_the_limit(self):
-		reader = mock.Mock(is_encrypted=False, attachments={"factur-x.xml": [b"<a>" + b" " * 200 + b"</a>"]})
-		with (
-			mock.patch.object(einvoice, "MAX_BYTES", 100),
-			mock.patch.object(einvoice, "PdfReader", return_value=reader),
-		):
-			self.assertEqual(einvoice.read(b"%PDF-1.4"), (None, einvoice.TOO_LARGE))
+		oversized = b"<a>" + b" " * einvoice.MAX_BYTES + b"</a>"
+		self.assertEqual(einvoice.read(deflated_pdf(("factur-x.xml", oversized))), (None, einvoice.TOO_LARGE))
+		pdf = deflated_pdf(("factur-x.xml", oversized), ("z.xml", files.cii()))
+		self.assertEqual(data(pdf)["_meta"]["attachment"], "z.xml")
 
 	def test_only_so_many_embedded_files_are_looked_at(self):
 		many = {f"{number:02d}.xml": b"<order/>" for number in range(einvoice.MAX_EMBEDDED)}
@@ -545,3 +576,28 @@ class TestEmbeddedInvoice(TestCase):
 
 	def test_a_damaged_pdf(self):
 		self.assertEqual(einvoice.read(b"%PDF-1.4\nnot a document"), (None, einvoice.UNREADABLE_PDF))
+
+
+class DeclarationTest(TestCase):
+	"""The reader is declared at one commit, equal in pyproject.toml and requirements-dev.txt, and the tests run
+	against that commit."""
+
+	def test_the_reader_is_declared_at_the_commit_the_tests_use(self):
+		root = Path(__file__).resolve().parents[2]
+		declared = [
+			line
+			for line in tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+				"dependencies"
+			]
+			if line.startswith("einvoice-parser")
+		]
+		pinned = [
+			line.strip()
+			for line in (root / "requirements-dev.txt").read_text(encoding="utf-8").splitlines()
+			if line.startswith("einvoice-parser")
+		]
+		self.assertEqual(len(declared), 1)
+		self.assertEqual(pinned, declared)
+		url, commit = declared[0].removeprefix("einvoice-parser @ git+").rsplit("@", 1)
+		installed = json.loads(metadata.distribution("einvoice-parser").read_text("direct_url.json"))
+		self.assertEqual((installed["url"], installed["vcs_info"]["commit_id"]), (url, commit))

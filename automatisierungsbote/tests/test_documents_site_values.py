@@ -234,7 +234,7 @@ class RowsTest(TestCase):
 				"website": "example.com",
 			},
 			["Teststrasse 1, 12345 Teststadt"],
-			[BankAccount("DE02120300000000202051", "Example Bank")],
+			[BankAccount("DE04123456780000000041", "Example Bank")],
 		)
 		other = values.entity({"name": "Example Holding GmbH"})
 		found = values.master_data(own, [other])
