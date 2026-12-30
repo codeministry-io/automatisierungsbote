@@ -1,4 +1,4 @@
-<!-- translated from docs/en/receivables.md sha256 93929ebfe1897e84c7bb86fef822a44545cb760c455416470ba168ef9266c08e -->
+<!-- translated from docs/en/receivables.md sha256 f4feb79924f34a5e9c81579fe377b8df43229788c8ad3af5a18c055c00a2fb57 -->
 # Paket Forderungen
 
 [English](../en/receivables.md)
@@ -18,9 +18,9 @@ Alles, was der Kern bietet, gilt: Regelversionen, die Modi Schatten, Vorschlag u
 
 - **Forderungsbote** (`encircle360-oss/forderungsbote`) auf derselben Site, mit seiner Schnittstelle des Mahnens nach Stufen (`forderungsbote.api.due_reminders`, `preview_dunning`, `make_dunning`, `dunning_actions`). Die Stufen sind Mahnarten mit einer Stufennummer; Deutsche Mahnstufen laden in der Liste der Mahnarten lädt das vereinbarte deutsche Schema: eine Zahlungserinnerung fünf Tage nach Fälligkeit, automatisch, ohne Kosten, vierzehn Tage Frist; eine 1. Mahnung nach dieser Frist mit der Pauschale von 40 Euro und Zinsen für Unternehmer, eine Variante für Verbraucher ohne Pauschale; eine 2. Mahnung ebenso, die Pauschale insgesamt einmal gefordert; die Mahnungen nach Bestätigung.
 - **Versandbote** (`encircle360-oss/versandbote`) auf derselben Site, mit `versandbote.api.send`, und eine Versandregel für Mahnungen mit dem Ereignis Von Hand für jede Aktion einer Stufe: Sie sagt, an wen, von welchem Konto, mit welcher E-Mail-Vorlage und welchem Anhang die Mahnung verschickt wird.
-- **Die Versandregel einer Aktion.** Das Paket verschickt eine Mahnung nur nach einer Versandregel, nie über einen bloßen Kanal, weil Versandbote über einen Kanal nur mit einem Betreff und einem Text verschickt, die der Aufrufer schreibt und die das Paket nicht hat. Die Regel einer Aktion ist das Feld `dispatch_rule` von `Dunning Type Action` von Forderungsbote, wie `dunning_actions` und `dunning_level` es liefern. Forderungsbote bekommt dieses Feld gerade; der Commit, den die CI festlegt, hat es noch nicht, und dort liest das Paket das Feld über seinen Namen, wo die Site es hat (der CI-Job legt ein Ersatzfeld an). Ohne Regel ist keine Entscheidung des Pakets sicher (`no_dispatch_rule`). Wo Versandbote eine Prüfung einer Regel ohne Versand anbietet (`versandbote.api.check_rule(rule, doctype, name=None)`, der Ablehnungscode, den `send` geben würde), fragt das Paket sie beim Entscheiden; sonst prüft Versandbote die Regel erst beim Versand.
+- **Die Versandregel einer Aktion.** Das Paket verschickt eine Mahnung nur nach einer Versandregel, nie über einen bloßen Kanal, weil Versandbote über einen Kanal nur mit einem Betreff und einem Text verschickt, die der Aufrufer schreibt und die das Paket nicht hat. Die Regel einer Aktion ist `dispatch_rule` von `Dunning Type Action` von Forderungsbote, wie `dunning_level` (bevor die Mahnung besteht) und `dunning_actions` es liefern; Deutsche Mahnstufen laden übernimmt die Regel jeder Stufe. Ohne Regel ist keine Entscheidung des Pakets sicher (`no_dispatch_rule`). Wo Versandbote eine Prüfung einer Regel ohne Versand anbietet (`versandbote.api.check_rule(rule, doctype, name=None)`, der Ablehnungscode, den `send` geben würde), fragt das Paket sie beim Entscheiden; bis Versandbote sie anbietet, prüft Versandbote die Regel erst beim Versand.
 
-Das Paket sucht beide Apps zur Laufzeit: Eine App gilt als vorhanden, wenn sie installiert ist und ihr `api.describe()` die Schnittstellennummer nennt, die das Paket spricht (1), und jede Funktion, die das Paket aufruft; ein Commit einer App ohne `describe()` gilt als vorhanden, wenn er die Funktionen, die das Paket aufruft, mit den Argumenten anbietet, die das Paket übergibt. Keine von beiden wird importiert, wenn die App importiert wird.
+Das Paket sucht beide Apps zur Laufzeit: Eine App gilt als vorhanden, wenn sie installiert ist und ihr `api.describe()` die Schnittstellennummer nennt, die das Paket spricht (1), und jede Funktion, die das Paket aufruft. Versandbote bietet `describe()` noch nicht an; bis dahin gilt es als vorhanden, wenn es `send` mit den Argumenten anbietet, die das Paket übergibt. Keine von beiden wird importiert, wenn die App importiert wird.
 
 ## Einschalten
 
@@ -143,7 +143,6 @@ Rückgängig storniert die Mahnung. **Ein verschicktes Schreiben lässt sich nic
 
 ## Grenzen
 
-- Die Versandregel einer Aktion wird aus einem Feld gelesen, das Forderungsbote noch nicht hat (siehe Voraussetzungen); bis es das hat, ist keine Entscheidung des Pakets sicher.
 - Ob der Kanal einer Aktion und der Kanal ihrer Versandregel übereinstimmen, wird nicht geprüft: Die Regel entscheidet, wie die Mahnung verschickt wird.
 - Eine Mahnung je Fall. Ein Kunde mit mehreren überfälligen Rechnungen bekommt eine Mahnung je Rechnung, weil eine Entscheidung der Engine ein Dokument betrifft.
 - Der Fall einer Zeile eines Zahlungsplans ist eine Zeile einer Untertabelle, die kein eigenes Formular hat. Das Feld Dokument der Entscheidung nennt diese Zeile; die Beschreibung des Dokuments im Formular und in der Liste der Entscheidungen nennt ihre Rechnung und ihre Fälligkeit und verlinkt die Rechnung. Wie die Prüfliste das zeigt, wurde nicht im Browser angesehen.
