@@ -187,7 +187,9 @@ class SameVoucherCase(AccountingSiteTestCase):
 		create = frappe.get_attr(
 			"erpnext.accounts.doctype.bank_reconciliation_tool.bank_reconciliation_tool.create_bank_entry_and_reconcile"
 		)
-		voucher = self.preview(action, name, **parameters)["voucher"]
+		preview = self.preview(action, name, **parameters)
+		voucher = preview["voucher"]
+		self.assertTrue(voucher, preview["reasons"])
 
 		def make():
 			entries = [
@@ -492,7 +494,7 @@ class TaxPaymentSameVoucherTest(SameVoucherCase):
 	voucher as the pack's own builder made, also where one VAT account is the account of the tax templates."""
 
 	ACTION = "bank.tax_payment"
-	TEXT = "StNr 000/000/00000 Lohnsteuer 12/2026 300,00 Umsatzsteuer 12/2026 700,00 Säumniszuschläge 7,00"
+	TEXT = "StNr 000/000/00000 Lohnsteuer 12/2026 300,00 Umsatzsteuer 12/2026 700,00 Säumniszuschläge Dez.26 7,00"
 
 	def accounts(self, **changes) -> dict:
 		return {
