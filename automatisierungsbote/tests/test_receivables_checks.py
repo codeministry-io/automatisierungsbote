@@ -198,6 +198,7 @@ class ChecksTest(TestCase):
 		for code, text in checks.SENTENCES.items():
 			with self.subTest(code=code):
 				sentence = checks.explain(code, "x")
-				self.assertEqual((sentence.text, sentence.values), (text, {"detail": "x"}))
+				detail = [Term("x")] if code in checks.ACTION_CODES else "x"
+				self.assertEqual((sentence.text, sentence.values), (text, {"detail": detail}))
 		self.assertIsNone(checks.explain("unknown", ""))
 		self.assertEqual(checks.TEXTS, (*checks.TITLES.values(), *checks.SENTENCES.values()))

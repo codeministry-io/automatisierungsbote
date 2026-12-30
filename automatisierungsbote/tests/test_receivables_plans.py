@@ -127,7 +127,7 @@ class BuildTest(TestCase):
 				"within_automatic_days": True,
 			},
 		)
-		self.assertEqual(preview["actions"], [EMAIL])
+		self.assertEqual(preview["actions"], [{**EMAIL, "dispatch_rule_title": None}])
 		day = preview[OF_THE_DAY]
 		self.assertEqual(
 			{key: day[key] for key in day if key != "periods"},
@@ -372,14 +372,20 @@ class DescribeTest(TestCase):
 		self.assertEqual(view.headline.values, {"level": "", "invoice": "", "dunning_type": ""})
 
 	def test_amounts_and_days_that_do_not_read_are_left_empty(self):
-		period = {"from_date": "not a date", "to_date": None, "outstanding": "x", "amount": "Infinity"}
+		period = {
+			"from_date": "not a date",
+			"to_date": None,
+			"outstanding": "x",
+			"amount": "Infinity",
+			"rate": "x",
+		}
 		view = plans.describe({OF_THE_DAY: {"periods": [period], "flat_sum": Decimal(3)}, "currency": 3})
 		rows = {row.label: row.value for row in view.voucher.rows}
 		self.assertEqual(rows["Flat sum"], Money(Decimal(3), None))
 		values = rows["Interest period"].values
 		self.assertEqual(
-			(values["from_date"], values["to_date"], values["outstanding"], values["amount"]),
-			("not a date", "", "", ""),
+			(values["from_date"], values["to_date"], values["outstanding"], values["amount"], values["rate"]),
+			("not a date", "", "", "", "x"),
 		)
 
 
