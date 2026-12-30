@@ -416,6 +416,8 @@ class CaseViewTest(TestCase):
 			],
 		)
 		self.assertEqual(view.summary.amount, Decimal("119.00"))
+		values = {row.label: row.value for row in view.rows}
+		self.assertEqual(values["Kind of customer"], Term("Business"))
 
 	def test_a_later_level_is_read_by_its_invoice_and_the_dunning(self):
 		view = plans.describe_case({keys.LAST_REMINDER: "DUNN-03-26-00001", keys.CLAIMS_APP: False})

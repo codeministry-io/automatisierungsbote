@@ -6,7 +6,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.core.display import Term
+from automatisierungsbote.core.display import Sentence, Term
 from automatisierungsbote.core.recheck import OF_THE_DAY
 from automatisierungsbote.packs.receivables import checks
 from automatisierungsbote.packs.receivables.plans import SEND_REMINDER
@@ -194,6 +194,33 @@ class ChecksTest(TestCase):
 			with self.subTest(code=code):
 				sentence = checks.explain(code, "Send by E-Mail, Send by Post")
 				self.assertEqual(sentence.values, {"detail": [Term("Send by E-Mail"), Term("Send by Post")]})
+
+	def test_dates_and_amounts_in_a_reason_are_values_the_user_interface_formats(self):
+		self.assertEqual(
+			checks.explain("bank_data_stale", "2026-11-30").values, {"detail": date(2026, 11, 30)}
+		)
+		self.assertEqual(
+			checks.explain("bank_data_fresh", "2026-11-30").values, {"detail": date(2026, 11, 30)}
+		)
+		self.assertEqual(checks.explain("bank_data_stale", "-").values, {"detail": "-"})
+		credits = checks.explain(
+			"unassigned_payment",
+			"ACC-BTN-2026-00003 (119.00, 2026-03-19), ACC-PAY-2026-00001 (-3.5, 2026-03-01)",
+		).values["detail"]
+		self.assertEqual(
+			credits,
+			[
+				Sentence(
+					"{name} ({amount}, {day})",
+					{"name": "ACC-BTN-2026-00003", "amount": Decimal("119.00"), "day": date(2026, 3, 19)},
+				),
+				Sentence(
+					"{name} ({amount}, {day})",
+					{"name": "ACC-PAY-2026-00001", "amount": Decimal("-3.5"), "day": date(2026, 3, 1)},
+				),
+			],
+		)
+		self.assertEqual(checks.explain("unassigned_payment", "not a list").values, {"detail": "not a list"})
 
 	def test_every_reason_reads_as_a_sentence(self):
 		for code, text in checks.SENTENCES.items():
