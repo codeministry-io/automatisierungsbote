@@ -17,6 +17,7 @@ from automatisierungsbote.packs.documents.history import (
 	summarise,
 )
 from automatisierungsbote.packs.documents.supplier import MatchReason, SupplierReading
+from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	ABBR,
@@ -192,6 +193,42 @@ def purchase_invoice(
 	return invoice.name
 
 
+def file_of(content: bytes, **values) -> str:
+	"""A private File of the content, in Home unless it is attached to a record."""
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": "beleg.pdf",
+				"content": content,
+				"is_private": 1,
+				**({} if values.get("attached_to_doctype") else {"folder": "Home"}),
+				**values,
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
+
+
+def journal_entry(debit: str, credit: str, amount: int, submit: bool = True) -> str:
+	"""A Journal Entry of the company over one amount from one account to another."""
+	entry = frappe.get_doc(
+		{
+			"doctype": "Journal Entry",
+			"company": COMPANY,
+			"posting_date": DAY,
+			"accounts": [
+				{"account": debit, "debit_in_account_currency": amount},
+				{"account": credit, "credit_in_account_currency": amount},
+			],
+		}
+	).insert()
+	if submit:
+		entry.submit()
+	return entry.name
+
+
 class DocumentsSiteTest(AccountingSiteTestCase):
 	@classmethod
 	def setUpClass(cls):
@@ -283,6 +320,32 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 				),
 			),
 		)
+
+	def test_a_file_attached_to_a_posted_invoice_or_journal_entry_names_that_document(self):
+		for doctype, make_one in (
+			("Purchase Invoice", lambda: purchase_invoice(PAPER, DAY, [(self.office, 14)])),
+			("Journal Entry", lambda: journal_entry(self.office, self.post, 14)),
+		):
+			with self.subTest(doctype=doctype):
+				content = invented.pdf([f"Beleg {doctype} {frappe.generate_hash(length=8)}"])
+				case = file_of(content)
+				self.assertIsNone(documents_site.posted_with(case, COMPANY))
+				name = make_one()
+				file_of(content, attached_to_doctype=doctype, attached_to_name=name)
+				self.assertEqual(documents_site.posted_with(case, COMPANY), f"{doctype} {name}")
+				self.assertEqual(chain_site.SiteReads().posted_with(case, COMPANY), f"{doctype} {name}")
+				self.assertIsNone(documents_site.posted_with(case, "No such company"))
+
+	def test_a_draft_or_a_cancelled_document_with_the_file_is_no_posted_document(self):
+		content = invented.pdf([f"Beleg Entwurf {frappe.generate_hash(length=8)}"])
+		case = file_of(content)
+		draft = journal_entry(self.office, self.post, 15, submit=False)
+		file_of(content, attached_to_doctype="Journal Entry", attached_to_name=draft)
+		cancelled = purchase_invoice(PAPER, DAY, [(self.office, 15)])
+		file_of(content, attached_to_doctype="Purchase Invoice", attached_to_name=cancelled)
+		frappe.get_doc("Purchase Invoice", cancelled).cancel()
+		self.assertIsNone(documents_site.posted_with(case, COMPANY))
+		self.assertIsNone(documents_site.posted_with("no such file", COMPANY))
 
 	def test_the_chain_reads_the_tax_templates_the_chart_and_the_company(self):
 		tax_template()

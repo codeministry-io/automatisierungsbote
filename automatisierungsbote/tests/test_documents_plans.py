@@ -428,6 +428,18 @@ class OtherActionsTest(TestCase):
 		self.assertEqual((preview["document_type"], preview["files"][0]["name"]), ("reminder", "invoice.pdf"))
 		self.assertEqual(plans.filing({}, {})["document_type"], "other")
 
+	def test_a_file_on_a_posted_document_is_filed_away_naming_that_document(self):
+		preview = plans.filing(
+			{
+				"document_type": "invoice",
+				"posted_document": "Purchase Invoice ACC-PINV-2026-00001",
+				"bundle_files": BUNDLE,
+			},
+			{},
+		)
+		self.assertEqual(preview["posted_document"], "Purchase Invoice ACC-PINV-2026-00001")
+		self.assertIsNone(plans.filing({}, {})["posted_document"])
+
 	def test_the_bundle_files_are_the_list_of_the_intake(self):
 		self.assertEqual(plans.filing({"bundle_files": "{}"}, {})["files"], [])
 		self.assertEqual(plans.filing({"bundle_files": "[1]"}, {})["files"], [])

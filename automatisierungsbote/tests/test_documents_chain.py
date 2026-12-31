@@ -59,6 +59,7 @@ class Reads:
 		lines=THREE,
 		rule=None,
 		computed=None,
+		posted=None,
 	):
 		self.values = {
 			"einvoice": einvoice,
@@ -71,6 +72,7 @@ class Reads:
 			"lines": lines,
 			"rule": rule,
 			"computed": computed,
+			"posted": posted,
 		}
 		self.asked = []
 		self.planned = []
@@ -109,6 +111,10 @@ class Reads:
 
 	def seen(self, company):
 		return self.values["seen"]
+
+	def posted_with(self, file, company):
+		self.asked.append(("posted_with", file, company))
+		return self.values["posted"]
 
 	def tax_rule_template(self, company, supplier_name, day):
 		self.asked.append(("tax_rule", supplier_name, day))
@@ -323,6 +329,37 @@ class OtherRoutesTest(TestCase):
 		self.assertEqual(
 			(stage.facts["document_route"], stage.facts["hold_reason"]), ("hold", "duplicate_type_conflict")
 		)
+
+	def test_a_file_attached_to_a_posted_document_is_filed_away_and_never_drafted(self):
+		dollars = document(document__currency="USD", document__type="receipt")
+		for value in (document(), dollars):
+			with self.subTest(currency=value["document"]["currency"]):
+				reads = Reads(posted="Purchase Invoice ACC-PINV-2026-00001")
+				stage, _ = run(reads, value=value, document_file="FILE-1")
+				self.assertEqual(
+					(stage.facts["document_route"], stage.facts["posted_document"], stage.ask),
+					("file_away", "Purchase Invoice ACC-PINV-2026-00001", False),
+				)
+				self.assertIn(("posted_with", "FILE-1", COMPANY), reads.asked)
+
+	def test_a_file_attached_to_a_posted_document_is_filed_away_even_without_a_settled_reading(self):
+		stage, _ = run(Reads(posted="Journal Entry ACC-JV-2026-00001"), given=[], document_file="FILE-1")
+		self.assertEqual((stage.facts["document_route"], stage.facts["hold_reason"]), ("file_away", None))
+
+	def test_a_file_on_no_posted_document_is_routed_by_its_reading(self):
+		dollars = document(document__currency="USD", document__type="receipt")
+		stage, reads = run(value=dollars, document_file="FILE-1")
+		self.assertEqual((stage.facts["document_route"], stage.facts["posted_document"]), ("book", None))
+		self.assertIn(("posted_with", "FILE-1", COMPANY), reads.asked)
+		stage, reads = run(Reads(posted="Purchase Invoice ACC-PINV-2026-00001"))
+		self.assertEqual(stage.facts["document_route"], "book")
+		self.assertNotIn("posted_with", [item[0] for item in reads.asked if isinstance(item, tuple)])
+
+	def test_the_route_of_a_file_on_a_posted_document_comes_before_every_other(self):
+		result = consensus.Consensus(consensus.State.SETTLED, structure=document())
+		prepared = line_accounts.prepare(result, "company")
+		self.assertEqual(chain.route_of(result, prepared, None, "Journal Entry JE-1").route, Route.FILE_AWAY)
+		self.assertEqual(chain.route_of(result, prepared, None).route, Route.BOOK)
 
 	def test_what_is_no_invoice_is_filed_away_even_where_it_prints_the_number_of_one(self):
 		seen = (
