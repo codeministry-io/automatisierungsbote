@@ -133,16 +133,16 @@ jobs:
         working-directory: /home/runner/frappe-bench
         env:
           CI: 'Yes'
-          BANKBOTE_BRANCH: main
-          BANKBOTE_COMMIT: fc8954bd112b8aaa5ba609125ba2d14e4522ff44
+          BANKBOTE_BRANCH: feat/ist-0.18.0
+          BANKBOTE_COMMIT: a62fcdc5d21c5c98c7b49c26beb6dcdfd9de8150
           FORDERUNGSBOTE_BRANCH: main
           FORDERUNGSBOTE_COMMIT: a73a891e393364a5fac61577e7861be5cbf2c56d
           VERSANDBOTE_BRANCH: main
           VERSANDBOTE_COMMIT: 3605a84d4adc13786fc00f7a5fb8b584832624eb
         run: |
           bench get-app erpnext --branch version-16
-          bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
-          git -C apps/bankbote fetch --quiet --depth 1 https://github.com/encircle360-oss/bankbote "$BANKBOTE_COMMIT"
+          bench get-app bankbote https://github.com/codeministry-io/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
+          git -C apps/bankbote fetch --quiet --depth 1 https://github.com/codeministry-io/bankbote "$BANKBOTE_COMMIT"
           git -C apps/bankbote checkout --quiet "$BANKBOTE_COMMIT"
           bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch "$FORDERUNGSBOTE_BRANCH" --skip-assets
           git -C apps/forderungsbote fetch --quiet --depth 1 https://github.com/encircle360-oss/forderungsbote "$FORDERUNGSBOTE_COMMIT"
