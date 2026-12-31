@@ -2009,3 +2009,10 @@ A draft Dunning of this case is dated another day. Open it and submit or delete 
 Forderungsbote holds the draft Dunning of this case back ({0}): it is dated another day. Open it and submit or delete it; then evaluate the case again.,Forderungsbote hält die Entwurfsmahnung dieses Falls zurück ({0}): Sie ist auf einen anderen Tag datiert. Öffnen Sie sie und buchen oder löschen Sie sie; lassen Sie den Fall dann neu bewerten.
 Versandbote does not find the Dunning,Versandbote findet die Mahnung nicht
 the acting user may not send the Dunning by the rule,der handelnde Benutzer darf die Mahnung nach der Regel nicht verschicken
+Further Names on Documents,Weitere Namen auf Belegen
+Further Names on Documents,Weitere Namen auf Belegen,Automation Company Settings
+Incoming Documents,Belegeingang,Automation Company Settings
+"Further names incoming documents print for this company, one per line and each as it is printed, such as the name of the owner, or that name with the trade after it. A document is addressed to the company when it prints one of them in full and no other VAT ID. Empty: only the name of the company counts.","Weitere Namen, die eingehende Belege für dieses Unternehmen drucken, einer je Zeile und jeder so, wie er gedruckt ist, etwa der Name der Inhaberin oder dieser Name mit dem Beruf dahinter. Ein Beleg ist an das Unternehmen gerichtet, wenn er einen davon vollständig und keine andere USt-IdNr. druckt. Leer: Nur der Name des Unternehmens zählt."
+Further names of the company on documents,Weitere Namen des Unternehmens auf Belegen
+"The further name {0} has only one word, which would name others as well. Enter the name in full.","Der weitere Name {0} hat nur ein Wort, das auch andere nennen würde. Trage den Namen vollständig ein."
+The further name {0} is the name of the company {1}.,Der weitere Name {0} ist der Name des Unternehmens {1}.
