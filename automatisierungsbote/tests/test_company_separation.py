@@ -283,6 +283,28 @@ class SweepAndHealthTest(SeparationTestCase):
 		self.assertEqual(self.health(user("manager"), OTHER_COMPANY)[1], [OTHER_COMPANY])
 
 
+class PrintedNamesTest(SeparationTestCase):
+	"""A further name that is the name of another company is refused; the company is named only to a manager whom no
+	User Permission keeps from it."""
+
+	def refusal(self, email: str) -> str:
+		document = frappe.get_doc(SETTINGS, COMPANY)
+		document.printed_names = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		with as_user(email), self.assertRaises(frappe.ValidationError) as refused:
+			document.save()
+		return str(refused.exception)
+
+	def test_the_other_company_is_not_named_to_a_manager_restricted_to_one(self):
+		printed = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		self.assertEqual(self.refusal(self.manager), messages.PRINTED_NAME_TAKEN_UNNAMED.format(printed))
+
+	def test_a_manager_without_a_restriction_reads_which_company_it_is(self):
+		printed = frappe.db.get_value("Company", OTHER_COMPANY, "company_name")
+		self.assertEqual(
+			self.refusal(user("manager")), messages.PRINTED_NAME_TAKEN.format(printed, OTHER_COMPANY)
+		)
+
+
 class RuleFormTest(SeparationTestCase):
 	"""The form of a rule says nothing of a company the person may not work with."""
 
