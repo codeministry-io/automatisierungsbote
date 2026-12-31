@@ -4,6 +4,39 @@
 
 All notable changes to Automatisierungsbote are recorded in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The German mirror is [CHANGELOG.de.md](CHANGELOG.de.md); a change is entered in both in the same pull request.
 
+## [Unreleased]
+
+### Added
+
+- Automation Company Settings has the field Further Names on Documents: names incoming documents print for the company besides its own, one per line, such as the name of the owner of a sole proprietorship. A document that prints one of them in full, and no other VAT ID, is addressed to the company, and two readings that only differ in calling the addressee the company or a person agree. Another word, such as a legal form, makes it another name, and another company in a further line of the address keeps the document from the company. Where a reading said a person or nothing, or an e-invoice gives only the name, the new check `documents.addressee_confirmed` has a person confirm the draft; an empty field changes nothing ([Documents pack](docs/en/documents.md#further-names-of-the-company)).
+- A sender that hands documents to the site may ask which of its files arrived, by their content hash, at `automatisierungsbote.arrivals.arrived`, also after a file was filed away, moved or replaced by a copy ([Documents pack](docs/en/documents.md#which-files-of-a-sender-arrived)).
+- What Bankbote says of a voucher it books, such as that the output tax of a customer's payment is not transferred, is a note in the proposal and a comment on the voucher; it was dropped ([Accounting pack](docs/en/accounting.md)).
+
+### Changed
+
+- A file in the intake whose content is attached to a posted Purchase Invoice or Journal Entry of the company already, such as a receipt a person booked by hand, is filed away whatever it reads and never drafted as a second invoice; the comment names the posted document, and a draft or a cancelled document does not count. The check of the currency still blocks a draft in another currency ([Documents pack](docs/en/documents.md#facts-of-the-document)).
+- A file in the intake that copies an earlier file of the same content, in the same folder or with a decision already, is no case of its own: sending one document twice, as a webhook that fires again does, makes one case and not two. The copy gets a comment that names the earlier file ([Documents pack](docs/en/documents.md#which-file-is-a-case)).
+
+### Removed
+
+- On a site that ran a fork release with the delivery pack (up to 0.11.4-ist.1), the upgrade suspends the released rules that name its actions and triggers and says what is left: the decisions, the marks of the mails sent and the folder Outgoing Documents stay, and nothing is sent any more ([Operation](docs/en/operation.md#a-site-that-had-the-delivery-pack)).
+
+### Fixed
+
+- An invoice of a seller of another member state is no longer held because only one kind of reading gives its reverse charge as a VAT row, where the VAT ID of the seller, which both give, decides the tax case anyway ([Documents pack](docs/en/documents.md#the-rules)).
+- The photo of a phone that carries further pictures after the photo, such as its preview, is read as an image instead of having no page.
+- A photo taken sideways is turned as its EXIF orientation says before it is read.
+- The checks of a draft invoice read the lists of the preview as the engine hands them over. `documents.reverse_charge_posts` failed every reverse charge with an input tax and a tax owed of 0.00 although the preview held both rows, and `documents.tax_rates_known` passed a reverse charge whose German rate was only proposed, so that such a draft could be made without a person. The decision form shows the tax rows ERPNext worked out again.
+- The template ERPNext's Tax Rule gives a supplier no longer keeps a domestic document from the template that has its rate: a document at 7 % of a supplier whose rule gives the template of 19 % failed with `tax_rate_unknown`. Among several domestic templates the one with exactly the printed rates is taken ([Documents pack](docs/en/documents.md#the-tax-template)).
+- A reverse charge row only one kind of reading gives is also taken where the invoice prints no VAT total and no tax on the row, as most such invoices do; it was still held with `core_field_weak`.
+- A printed tax a cent or two off the net total times the rate, because the seller rounds the tax of each line, no longer fails `documents.totals_reproduce` on every invoice of that seller: the tax is booked as printed and the draft says so, within a bound of one cent for one or two lines and two cents from three lines on ([Documents pack](docs/en/documents.md#the-tax-template)).
+- A purchase invoice drafted from a document keeps the due date the document gives, or the posting day where it gives none; the default payment terms of the supplier or the company put it 30 days later. A draft brought up to date takes the due date anew, and a due date before the date of the invoice, or one ERPNext keeps other than proposed, makes no draft ([Documents pack](docs/en/documents.md#actions)).
+- A line of a fraction of a unit, such as 0.211 hours on an e-invoice, is one piece at its net amount with what it printed in its description, its allowance and its charge included, and no price where it printed none; the draft failed because the unit of the item takes whole numbers only.
+- A rounding difference is no longer widened by lines of 0.00: a document of one line of an amount and two of 0.00 explains one cent, not two. A line that prints no amount still counts.
+- A frozen reading keeps its lists when it is brought to the full structure; they came out empty.
+- An evaluation that lost to another transaction, such as a deadlock, runs again right after its job, up to two times, before it is logged; the evaluation a person asked for and the first one of a document were left to a sweep that might never take them up ([Engine](docs/en/engine.md#transactions-and-savepoints)).
+- The refusal of a further name of a company no longer names the other company that has it to a user whose User Permissions keep them from it. A decision the person may not read, and its document, are no longer locked by Confirm, Change, Reject and Undo, and the document is locked before its decision everywhere, so that a person and the engine do not stop each other.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

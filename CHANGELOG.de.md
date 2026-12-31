@@ -1,9 +1,42 @@
-<!-- translated from CHANGELOG.md sha256 e0b8008c556db47e0879ee7b17205bf0ea71a4224dd7f90f28c7769544cb493f -->
+<!-- translated from CHANGELOG.md sha256 4d757b9c922c2e6e637870834e2ceb5184a8e96cd33e61fba4721153edda309e -->
 # Änderungen
 
 [English](CHANGELOG.md)
 
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
+
+## [Unreleased]
+
+### Hinzugefügt
+
+- Die Automation Company Settings haben das Feld Weitere Namen auf Belegen: Namen, die eingehende Belege für das Unternehmen neben seinem eigenen drucken, einer je Zeile, etwa der Name der Inhaberin eines Einzelunternehmens. Ein Beleg, der einen davon vollständig und keine andere USt-IdNr. druckt, ist an das Unternehmen gerichtet, und zwei Lesungen, die den Adressaten nur einmal das Unternehmen und einmal eine Person nennen, stimmen überein. Ein weiteres Wort, etwa eine Rechtsform, macht daraus einen anderen Namen, und ein anderes Unternehmen in einer weiteren Zeile der Anschrift hält den Beleg vom Unternehmen fern. Wo eine Lesung eine Person oder nichts nannte oder eine E-Rechnung nur den Namen liefert, lässt die neue Prüfung `documents.addressee_confirmed` eine Person den Entwurf bestätigen; ein leeres Feld ändert nichts ([Paket Belege](docs/de/documents.md#weitere-namen-des-unternehmens)).
+- Ein Absender, der der Site Dokumente übergibt, kann über `automatisierungsbote.arrivals.arrived` nach dem Hash des Inhalts fragen, welche seiner Dateien angekommen sind, auch nachdem eine abgelegt, verschoben oder durch eine Kopie ersetzt wurde ([Paket Belege](docs/de/documents.md#welche-dateien-eines-absenders-angekommen-sind)).
+- Was Bankbote zu einem Beleg sagt, den es bucht, etwa dass die Umsatzsteuer einer Kundenzahlung nicht umgebucht wird, steht als Hinweis im Vorschlag und als Kommentar am Beleg; es ging verloren ([Paket Buchhaltung](docs/de/accounting.md)).
+
+### Geändert
+
+- Eine Datei im Eingang, deren Inhalt schon an einer eingereichten Eingangsrechnung oder einem eingereichten Buchungssatz der Firma hängt, etwa ein Beleg, den eine Person von Hand gebucht hat, wird abgelegt, was sie auch liest, und nie als zweite Rechnung entworfen; der Kommentar nennt den gebuchten Beleg, ein Entwurf oder ein stornierter Beleg zählt nicht. Die Prüfung der Währung sperrt einen Entwurf in anderer Währung weiter ([Paket Belege](docs/de/documents.md#fakten-des-belegs)).
+- Eine Datei im Eingang, die eine frühere Datei desselben Inhalts kopiert, im selben Ordner oder schon mit einer Entscheidung, ist kein eigener Fall: Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook tut, entsteht ein Fall und nicht zwei. Die Kopie bekommt einen Kommentar, der die frühere Datei nennt ([Paket Belege](docs/de/documents.md#welche-datei-ein-fall-ist)).
+
+### Entfernt
+
+- Auf einer Site, die eine Fork-Version mit dem Paket Lieferung hatte (bis 0.11.4-ist.1), setzt die Aktualisierung die freigegebenen Regeln aus, die dessen Aktionen und Auslöser nennen, und sagt, was bleibt: die Entscheidungen, die Marken der versendeten E-Mails und der Ordner Outgoing Documents, und es wird nichts mehr versendet ([Betrieb](docs/de/operation.md#eine-site-mit-dem-früheren-paket-lieferung)).
+
+### Behoben
+
+- Eine Rechnung eines Verkäufers aus einem anderen Mitgliedstaat wird nicht mehr angehalten, weil nur eine Art von Lesung ihre Steuerschuldnerschaft des Leistungsempfängers als Steuerzeile liefert, wo die USt-IdNr. des Verkäufers, die beide liefern, den Steuerfall ohnehin entscheidet ([Paket Belege](docs/de/documents.md#die-regeln)).
+- Das Foto eines Telefons, das hinter dem Foto weitere Bilder trägt, etwa seine Vorschau, wird als Bild gelesen, statt keine Seite zu haben.
+- Ein quer aufgenommenes Foto wird vor dem Lesen gedreht, wie seine EXIF-Ausrichtung es sagt.
+- Die Prüfungen eines Rechnungsentwurfs lesen die Listen der Vorschau so, wie die Maschine sie übergibt. `documents.reverse_charge_posts` ließ jede Steuerschuldumkehr mit einer Vorsteuer und einer geschuldeten Steuer von 0,00 fehlschlagen, obwohl die Vorschau beide Zeilen enthielt, und `documents.tax_rates_known` ließ eine Steuerschuldumkehr bestehen, deren deutscher Satz nur vorgeschlagen war, sodass ein solcher Entwurf ohne eine Person entstehen konnte. Das Formular der Entscheidung zeigt wieder die Steuerzeilen, die ERPNext ausgerechnet hat.
+- Die Vorlage, die ERPNexts Steuerregel einem Lieferanten gibt, hält einen inländischen Beleg nicht mehr von der Vorlage fern, die seinen Satz hat: Ein Beleg zu 7 % eines Lieferanten, dessen Regel die Vorlage für 19 % gibt, schlug mit `tax_rate_unknown` fehl. Unter mehreren inländischen Vorlagen wird die mit genau den gedruckten Sätzen genommen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Eine Zeile mit Steuerschuldumkehr, die nur eine Art von Lesung liefert, wird auch übernommen, wo die Rechnung keine Steuersumme und keine Steuer in der Zeile druckt, wie die meisten solchen Rechnungen; sie wurde noch mit `core_field_weak` angehalten.
+- Eine gedruckte Steuer, die um einen oder zwei Cent von Nettosumme mal Satz abweicht, weil der Verkäufer die Steuer jeder Zeile rundet, lässt `documents.totals_reproduce` nicht mehr bei jeder Rechnung dieses Verkäufers fehlschlagen: Die Steuer wird wie gedruckt gebucht, und der Entwurf sagt das, innerhalb einer Grenze von einem Cent bei einer oder zwei Zeilen und zwei Cent ab drei Zeilen ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Eine Eingangsrechnung, die aus einem Beleg entworfen wird, behält die Fälligkeit, die der Beleg nennt, oder das Buchungsdatum, wo er keine nennt; die voreingestellten Zahlungsbedingungen des Lieferanten oder des Unternehmens legten sie 30 Tage später. Ein aktualisierter Entwurf übernimmt die Fälligkeit neu, und eine Fälligkeit vor dem Datum der Rechnung oder eine, die ERPNext anders behält als vorgeschlagen, ergibt keinen Entwurf ([Belegpaket](docs/de/documents.md#aktionen)).
+- Eine Zeile über einen Bruchteil einer Einheit, etwa 0,211 Stunden auf einer E-Rechnung, ist ein Stück zu ihrem Nettobetrag, und ihre Beschreibung nennt, was gedruckt war, samt Abschlag und Zuschlag und ohne Preis, wo keiner gedruckt war; der Entwurf scheiterte, weil die Einheit der Position nur ganze Zahlen nimmt.
+- Zeilen über 0,00 weiten eine Rundungsdifferenz nicht mehr: Ein Beleg mit einer Zeile mit Betrag und zwei über 0,00 erklärt einen Cent, nicht zwei. Eine Zeile, die keinen Betrag druckt, zählt weiter.
+- Eine eingefrorene Lesung behält ihre Listen, wenn sie zur vollen Struktur ergänzt wird; sie kamen leer heraus.
+- Eine Bewertung, die gegen eine andere Transaktion verloren hat, etwa bei einer Verklemmung, läuft gleich nach ihrem Auftrag erneut, bis zu zweimal, bevor sie protokolliert wird; die Bewertung, die eine Person angestoßen hat, und die erste eines Belegs blieben einem Durchlauf überlassen, der sie womöglich nie aufnahm ([Engine](docs/de/engine.md#transaktionen-und-sicherungspunkte)).
+- Die Ablehnung eines weiteren Namens eines Unternehmens nennt das andere Unternehmen, das ihn hat, nicht mehr einem Benutzer, den die Benutzerberechtigungen davon fernhalten. Eine Entscheidung, die die Person nicht lesen darf, und ihr Beleg werden durch Bestätigen, Ändern, Ablehnen und Zurücknehmen nicht mehr gesperrt, und der Beleg wird überall vor seiner Entscheidung gesperrt, damit eine Person und die Engine einander nicht aufhalten.
 
 ## [0.12.0] - 2026-12-30
 
