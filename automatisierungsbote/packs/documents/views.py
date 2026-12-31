@@ -222,7 +222,7 @@ def _side(
 
 def _tax_lines(preview: Mapping[str, Any], currency: object) -> tuple[Line, ...]:
 	posted = preview.get("tax_posted")
-	if isinstance(posted, list):
+	if isinstance(posted, list | tuple):
 		return tuple(
 			_side(
 				Link(ACCOUNT, str(row.get("account"))),
@@ -415,13 +415,13 @@ def _stored_record(found: Mapping[str, object]) -> Mapping[str, object]:
 		stored = json.loads(str(found.get("document_record") or "null"))
 	except ValueError:
 		return {}
-	return stored if isinstance(stored, dict) else {}
+	return stored if isinstance(stored, Mapping) else {}
 
 
 def _record_detail(found: Mapping[str, object], code: str) -> str:
 	"""The detail of the reason the record of the document gives, where it is the reason `code`."""
 	reason = _stored_record(found).get("reason")
-	if not isinstance(reason, dict) or reason.get("code") != code:
+	if not isinstance(reason, Mapping) or reason.get("code") != code:
 		return ""
 	return _text(reason.get("detail")) or ""
 
