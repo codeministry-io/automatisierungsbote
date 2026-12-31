@@ -237,7 +237,7 @@ class ReadingsTest(TestCase):
 			pair = given(*[reading(OWNER, kind, "DE777777777")] * 2)
 			brought = template.comparable(pair, {templates.PRINTED_NAMES_FACT: OWNER})
 			settled = settle(QuestionKind.RECORD, "reading", brought, template.core_fields)
-			self.assertEqual(settled.facts[addressee.KIND_FACT], kind)
+			self.assertEqual(settled.facts.get(addressee.KIND_FACT, ""), kind)
 
 	def test_an_e_invoice_gives_the_kind_of_its_buyer(self):
 		value = reading(OWNER, "")
