@@ -23,7 +23,7 @@ def leave_what_the_pack_made():
 	of a mail."""
 	from automatisierungsbote import engine
 	from automatisierungsbote.packs.documents import intake_site
-	from automatisierungsbote.tests import helpers
+	from automatisierungsbote.tests import documents_files, helpers
 
 	helpers.make_data()
 	target = frappe.get_doc(
@@ -52,7 +52,7 @@ def leave_what_the_pack_made():
 		{
 			"doctype": "File",
 			"file_name": "statement.pdf",
-			"content": b"%PDF-1.4 an invented statement",
+			"content": documents_files.pdf(["An invented statement"]),
 			"is_private": 1,
 			"folder": folder,
 		}
