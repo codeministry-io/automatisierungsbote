@@ -703,22 +703,32 @@ def _rows_of_one_kind(
 	return all(checked.result(name).status == reading_checks.Status.OK for name in ROW_CHECKS)
 
 
+def _seat_in_another_member_state(structure: Mapping[str, object]) -> bool:
+	"""Whether each of the country of the address and the VAT ID of the seller that a reading gives names another member
+	state. A country that is no ISO code, such as a name written out, is unknown and names none."""
+	seat = fixed_rules.seat_of(structure)
+	seller = fixed_rules.section(structure, "seller")
+	named = (
+		(seat.printed, fixed_rules.text(seller, "country")),
+		(seat.vat_id, fixed_rules.text(seller, "vat_id")),
+	)
+	return all(
+		not given or (country and fixed_rules.region_of(country) is fixed_rules.Region.EU)
+		for country, given in named
+	)
+
+
 def _reverse_charge_of_the_seat(reads: Sequence[_Read], merged: Mapping[str, object]) -> bool:
 	"""Whether the VAT rows say no more than the seat of the seller does: both kinds of reading give the seller a VAT ID
-	of another member state, the printed address does not contradict it, and every row is a reverse charge at the rate
+	of another member state, no reading's address contradicts it, and every row is a reverse charge at the rate
 	0 whose wording, if any, names the reverse charge and no insurance tax. The fixed rules then offer the same tax
 	cases with the rows as without them."""
 	members = _members(reads, "seller.vat_id")
-	seat = fixed_rules.seat_of(merged)
 	rows = merged["vat_breakdown"]
 	return (
 		bool(members)
 		and _confirmed(members, True)
-		and not seat.conflict
-		and all(
-			country and fixed_rules.region_of(country) is fixed_rules.Region.EU
-			for country in (seat.country, seat.vat_id)
-		)
+		and all(_seat_in_another_member_state(read.structure) for read in reads)
 		and not fixed_rules.prints_insurance_tax({"vat_breakdown": rows})
 		and all(
 			row["category"] == fixed_rules.REVERSE_CHARGE_CATEGORY
