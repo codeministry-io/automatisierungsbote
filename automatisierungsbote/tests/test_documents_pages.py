@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import struct
 import tomllib
 from pathlib import Path
 from unittest import TestCase, mock
@@ -109,6 +110,30 @@ class TestRenderImage(TestCase):
 		result = pages.render(content)
 		self.assertEqual((result.reason, result.total, len(result.images)), ("", 1, 1))
 		self.assertEqual(decoded(result.images[0]).size, (60, 40))
+
+	def test_a_photo_taken_sideways_is_turned_as_its_orientation_says(self):
+		photo = Image.new("RGB", (60, 40), "red")
+		photo.paste("blue", (0, 0, 30, 40))
+		exif = Image.Exif()
+		exif[0x0112] = 6
+		buffer = io.BytesIO()
+		photo.save(buffer, "JPEG", exif=exif)
+		for long_edge, size in ((pages.LONG_EDGE, (40, 60)), (30, (20, 30))):
+			with self.subTest(long_edge=long_edge):
+				page = decoded(pages.render(buffer.getvalue(), long_edge).images[0])
+				self.assertEqual(page.size, size)
+				top, bottom = page.getpixel((10, 2)), page.getpixel((10, size[1] - 3))
+				self.assertGreater(top[2], top[0])
+				self.assertGreater(bottom[0], bottom[2])
+
+	def test_a_photo_whose_orientation_cannot_be_read_is_taken_as_it_is(self):
+		buffer = io.BytesIO()
+		Image.new("RGB", (60, 40), "red").save(buffer, "JPEG", exif=b"Exif\x00\x00broken")
+		result = pages.render(buffer.getvalue())
+		self.assertEqual((result.reason, decoded(result.images[0]).size), ("", (60, 40)))
+		with mock.patch.object(pages.ImageOps, "exif_transpose", side_effect=struct.error("short")):
+			result = pages.render(buffer.getvalue())
+		self.assertEqual((result.reason, decoded(result.images[0]).size), ("", (60, 40)))
 
 	def test_transparency_becomes_white(self):
 		for mode, colour in (("RGBA", (0, 0, 0, 0)), ("LA", (0, 0))):

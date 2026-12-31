@@ -212,6 +212,33 @@ class ReadingsTest(TestCase):
 		other = reading("Max Beispielfrau"), reading("Max Beispielfrau", "person")
 		self.assertFalse(settled(*other, names).settled)
 
+	def test_a_reading_that_names_no_buyer_says_nothing_of_the_company(self):
+		"""Both kinds of reading must say who the document is addressed to, also with two models."""
+		said, silent = reading(OWNER), reading("", "")
+		labels = ("text", "pages", "text#2", "pages#2")
+		readings = [
+			consensus.given_of(label, value)
+			for label, value in zip(labels, (said, silent, said, silent), strict=True)
+		]
+		made = run(Reads(master=SOLE), given=readings)[0].facts
+		self.assertEqual(
+			(made["document_route"], made["reading_reason"], made["hold_reason"]),
+			("hold", consensus.CORE_FIELD_WEAK, consensus.CORE_FIELD_WEAK),
+		)
+		changed = addressee.as_company(given(reading(OWNER, "person"), reading("", "person")))
+		self.assertEqual([item.facts[addressee.KIND_FACT] for item in changed], ["company", "person"])
+		by_addressee = addressee.as_company(given(said, reading("", "", as_printed=OWNER)))
+		self.assertEqual([item.facts[addressee.KIND_FACT] for item in by_addressee], ["company", "company"])
+
+	def test_what_the_engine_records_is_what_a_reading_said(self):
+		"""The engine does not know the VAT ID of the company, so it makes no company of readings that name none."""
+		template = templates.structure(lambda name: b"")
+		for kind in ("person", ""):
+			pair = given(*[reading(OWNER, kind, "DE777777777")] * 2)
+			brought = template.comparable(pair, {templates.PRINTED_NAMES_FACT: OWNER})
+			settled = settle(QuestionKind.RECORD, "reading", brought, template.core_fields)
+			self.assertEqual(settled.facts[addressee.KIND_FACT], kind)
+
 	def test_an_e_invoice_gives_the_kind_of_its_buyer(self):
 		value = reading(OWNER, "")
 		files = json.dumps([{"file": "X", "name": "x.xml", "role": "data", "hash": "a", "reason": ""}])
