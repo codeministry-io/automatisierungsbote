@@ -153,6 +153,9 @@ ATTEMPTS_KEY = "automatisierungsbote:attempts:{subject_type}:{subject}:{generati
 ATTEMPTS_SECONDS = 86400
 """The cache key of how often the job of a generation of a document has started and not ended, and for how long the
 count is kept: after a day the sweep takes the document up again."""
+LOST_RETRIES = 2
+"""How often the job of a generation that lost to another transaction (a deadlock, a lock wait timeout) is scheduled
+again before it is logged as a failure in the Error Log, where a person sees it."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
 GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}"
@@ -335,18 +338,20 @@ def _job_limits() -> tuple[str, int]:
 	return job_limits(longest)
 
 
-def _enqueue(subject_type: str, subject: str, generation: int) -> None:
+def _enqueue(subject_type: str, subject: str, generation: int, retry: int = 0) -> None:
 	try:
 		queue, timeout = _job_limits()
 		frappe.enqueue(
 			JOB,
 			queue=queue,
 			timeout=timeout,
-			job_id=job_id(subject_type, subject, generation),
+			# A retry has a job id of its own: the job that schedules it still runs under the first one.
+			job_id=job_id(subject_type, subject, generation) + (f":retry{retry}" if retry else ""),
 			deduplicate=True,
 			subject_type=subject_type,
 			subject=subject,
 			generation=generation,
+			**({"retry": retry} if retry else {}),
 		)
 	except Exception as error:
 		_log(
@@ -360,10 +365,12 @@ def _enqueue(subject_type: str, subject: str, generation: int) -> None:
 # The job
 
 
-def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None:
+def evaluate(subject_type: str, subject: str, generation: int = 1, retry: int = 0) -> str | None:
 	"""The job: evaluates one generation of one document and returns the name of the decision it recorded, or None
 	when it recorded nothing. Never raises, so that no retry of the queue repeats it blindly and no traceback with
-	the values of the case reaches the Error Log."""
+	the values of the case reaches the Error Log. An evaluation that lost to another transaction runs again after this
+	job, at most `LOST_RETRIES` times: the one a person asked for, or the first one of a document, is not left to a
+	sweep that may never take it up, such as that of a document whose latest decision is final."""
 	before = frappe.session.user
 	_started(subject_type, subject, generation)
 	frappe.db.savepoint(JOB_STEP)
@@ -371,7 +378,19 @@ def evaluate(subject_type: str, subject: str, generation: int = 1) -> str | None
 		decision = _evaluate(subject_type, subject, int(generation))
 	except Exception as error:
 		rollback_to(JOB_STEP)
-		_failed(subject_type, subject, generation, error)
+		if _lost(error) and int(retry) < LOST_RETRIES:
+			_log(
+				"evaluation_lost",
+				subject=_key(subject_type, subject),
+				generation=generation,
+				count=int(retry) + 1,
+				error=type(error).__name__,
+			)
+			frappe.db.after_commit.add(
+				partial(_enqueue, subject_type, subject, int(generation), int(retry) + 1)
+			)
+		else:
+			_failed(subject_type, subject, generation, error)
 		decision = None
 	finally:
 		frappe.set_user(before)  # nosemgrep: frappe-setuser -- restores the user the job ran as
@@ -409,6 +428,11 @@ def _exhausted(subject_type: str, subject: str, generation: int) -> bool:
 		)
 	except Exception:
 		return False
+
+
+def _lost(error: Exception) -> bool:
+	"""Whether an evaluation only lost to another transaction, and may pass when it runs again."""
+	return isinstance(error, frappe.QueryDeadlockError | frappe.QueryTimeoutError)
 
 
 def _failed(subject_type: str, subject: str, generation: object, error: Exception) -> None:
@@ -1462,12 +1486,15 @@ def _recheck(registry: Registry, row) -> str:
 	holds, such as a person confirming it, is skipped; a case that would need a model step is left to a person,
 	and nothing asks a model."""
 	key = _key(row.subject_type, row.subject)
+	# The document first and then its decision, in the order of the job and of a person (`decisions._locked`).
+	if not frappe.db.exists("DocType", row.subject_type):
+		return SKIPPED
+	if not frappe.db.get_value(row.subject_type, row.subject, "name", for_update=True, skip_locked=True):
+		return SKIPPED
 	fields = frappe.db.get_value(
 		DECISION, row.name, list(RECHECK_FIELDS), as_dict=True, for_update=True, skip_locked=True
 	)
-	if not fields or not frappe.db.exists("DocType", row.subject_type):
-		return SKIPPED
-	if not frappe.db.get_value(row.subject_type, row.subject, "name", for_update=True, skip_locked=True):
+	if not fields:
 		return SKIPPED
 	rows = decisions.decisions_of(row.subject_type, row.subject)
 	if recheck_problem(fields, rows):
