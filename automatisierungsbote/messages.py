@@ -237,6 +237,7 @@ PRINTED_NAME_SHORT = (
 	"The further name {0} has only one word, which would name others as well. Enter the name in full."
 )
 PRINTED_NAME_TAKEN = "The further name {0} is the name of the company {1}."
+PRINTED_NAME_TAKEN_UNNAMED = "The further name {0} is the name of another company."
 
 STARTER_NO_SETTINGS = "The company {0} has no Bank Posting Settings."
 STARTER_NO_KEY = "The abbreviation of the company {0} gives no plain name for the keys of its rules."
