@@ -61,6 +61,9 @@ UOM = "Nos"
 ITEM_NAME_LENGTH = 140
 NOT_TAKEN_OVER = "The lines of the document were not taken over: one line per tax rate."
 FILED_COMMENT = "Filed away by the rules: the document is a {0}, not an invoice."
+POSTED_FILED_COMMENT = (
+	"Filed away by the rules: a file of the same content is attached to {0}, which is posted already."
+)
 PROPOSAL_COMMENT = (
 	"A credit note of the tax alone refers to this invoice. Its tax case is reverse charge by the seat of the issuer. "
 	"This is a proposal: nothing of the invoice was changed."
@@ -75,6 +78,7 @@ TEXTS = (
 	FILE_GONE,
 	NOT_TAKEN_OVER,
 	FILED_COMMENT,
+	POSTED_FILED_COMMENT,
 	PROPOSAL_COMMENT,
 	QUEUE_FILED_COMMENT,
 	QUEUE_HELD_COMMENT,
@@ -707,11 +711,13 @@ def attachment(facts: Mapping[str, object], parameters: Mapping[str, object]) ->
 
 
 def filing(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
-	"""A document that is no invoice, moved out of the intake with its reason; nothing is booked."""
+	"""A document that is no invoice, or whose file is attached to a posted document already, moved out of the intake
+	with its reason; nothing is booked."""
 	return {
 		"action": FILE_AWAY,
 		"company": facts.get("document_company"),
 		"document_type": str(facts.get("document_type") or "other"),
+		"posted_document": facts.get("posted_document"),
 		"files": _files(facts),
 		"blockers": [],
 	}

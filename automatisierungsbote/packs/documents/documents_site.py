@@ -162,6 +162,41 @@ def seen_documents(company: str) -> tuple[SeenDocument, ...]:
 	)
 
 
+POSTED_WITH = ("Purchase Invoice", "Journal Entry")
+"""The documents a person books a receipt with by hand, whose attached file the rules then never draft again."""
+
+
+def posted_with(file: str, company: str) -> str | None:
+	"""The posted (submitted) Purchase Invoice or Journal Entry of the company that a file of the same content as the
+	File `file` is attached to, as its DocType and name, the oldest first; None where there is none. A draft or a
+	cancelled document is not posted. The content is Frappe's content hash of the File."""
+	import frappe
+
+	digest = frappe.db.get_value("File", file, "content_hash")
+	if not digest:
+		return None
+	for doctype in POSTED_WITH:
+		names = frappe.get_all(
+			"File",
+			filters={"content_hash": digest, "attached_to_doctype": doctype},
+			pluck="attached_to_name",
+		)
+		found = (
+			frappe.get_all(
+				doctype,
+				filters={"name": ["in", names], "company": company, "docstatus": 1},
+				pluck="name",
+				order_by="creation, name",
+				limit=1,
+			)
+			if names
+			else []
+		)
+		if found:
+			return f"{doctype} {found[0]}"
+	return None
+
+
 def master_data_proposals(
 	supplier: str, reading: SupplierReading, suppliers: Sequence[SupplierRecord] | None = None
 ) -> tuple[MasterDataProposal, ...]:

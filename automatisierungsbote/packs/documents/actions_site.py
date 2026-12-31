@@ -493,7 +493,8 @@ def undo_attachment(reference: Mapping[str, Any], reason: str) -> None:
 
 
 def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
-	"""Moves the files of the document out of the intake with a comment that says why; nothing is booked."""
+	"""Moves the files of the document out of the intake with a comment that says why: the type of a document that is
+	no invoice, or the posted document a file of the same content is attached to; nothing is booked."""
 	import frappe
 
 	plain = _plain(preview)
@@ -502,11 +503,21 @@ def file_away(preview: Mapping[str, Any]) -> dict[str, str]:
 	for item in plain["files"]:
 		document = frappe.get_doc(FILE, item["file"])
 		kind = plain["document_type"].replace("_", " ")
+		posted = plain.get("posted_document")
 		entry = _entry_of(document.name)
 		if entry:
-			frappe.get_doc(QUEUE, entry).add_comment("Info", frappe._(plans.QUEUE_FILED_COMMENT).format(kind))
+			text = (
+				frappe._(plans.POSTED_FILED_COMMENT).format(posted)
+				if posted
+				else frappe._(plans.QUEUE_FILED_COMMENT).format(kind)
+			)
+			frappe.get_doc(QUEUE, entry).add_comment("Info", text)
 			continue
-		comment = frappe._(plans.FILED_COMMENT).format(kind)
+		comment = (
+			frappe._(plans.POSTED_FILED_COMMENT).format(posted)
+			if posted
+			else frappe._(plans.FILED_COMMENT).format(kind)
+		)
 		folders[document.name] = document.folder
 		document.db_set("folder", FILED, update_modified=False)
 		document.add_comment("Info", comment)
