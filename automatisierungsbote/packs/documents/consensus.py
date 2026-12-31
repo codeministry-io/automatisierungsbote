@@ -693,14 +693,27 @@ def _rows_of_one_kind(
 	if not members or _confirmed(members, True):
 		return False
 	rows = merged["vat_breakdown"]
-	if any(
-		row["category"] in DECIDING_CATEGORIES or row["exemption_reason"].strip() for row in rows
-	) and not (  # type: ignore[attr-defined]
-		_reverse_charge_of_the_seat(reads, merged)
-	):
-		return False
+	if any(row["category"] in DECIDING_CATEGORIES or row["exemption_reason"].strip() for row in rows):  # type: ignore[attr-defined]
+		if not _reverse_charge_of_the_seat(reads, merged):
+			return False
+		merged = _with_no_vat(reads, merged)
 	checked = reading_checks.check_reading(merged, reference, tolerances)
 	return all(checked.result(name).status == reading_checks.Status.OK for name in ROW_CHECKS)
+
+
+def _with_no_vat(reads: Sequence[_Read], merged: Mapping[str, object]) -> Mapping[str, object]:
+	"""The document with a VAT total and a tax of 0 where it prints none, for the checks of the rows of a reverse charge
+	of the seat: such an invoice charges no VAT and often prints neither. Only where no reading prints VAT above 0
+	anywhere (`reading_checks.prints_no_vat`); otherwise the document as it is, whose rows then do not check."""
+	if not all(reading_checks.prints_no_vat(each) for each in (merged, *(read.structure for read in reads))):
+		return merged
+	filled = copy.deepcopy(dict(merged))
+	for values, name in (
+		(filled["totals"], "total_vat"),
+		*((row, "tax_amount") for row in filled["vat_breakdown"]),
+	):  # type: ignore[union-attr]
+		values[name] = values[name].strip() or "0.00"  # type: ignore[index,union-attr]
+	return filled
 
 
 def _seat_in_another_member_state(structure: Mapping[str, object]) -> bool:
