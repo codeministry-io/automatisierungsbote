@@ -2568,6 +2568,32 @@ class WithoutBankboteTest(AccountingSiteTestCase):
 			self.registry.action("bank.fee").execute(preview)
 		self.assertEqual(transaction_state(name), ("Unreconciled", Decimal("7.5")))
 
+	def test_what_bankbote_says_of_a_voucher_it_books_is_in_the_proposal_and_at_the_voucher(self):
+		"""Bankbote books, and adds that the output tax of the payment is not transferred, for example: whoever confirms
+		reads it before, and whoever opens the voucher afterwards."""
+		answered = site._bankbote_answer
+		text = "The output tax <of> this payment is not transferred."
+
+		def answer(function, spec):
+			return {**answered(function, spec), "notices": [{"code": "vat_not_transferred", "message": text}]}
+
+		name = transaction(
+			GIRO, DAY, withdrawal=7.5, bank_party_iban=BANK_IBAN, description="Account fee 12/2026"
+		)
+		with mock.patch.object(site, "_bankbote_answer", answer):
+			preview = self.preview("bank.fee", name, **FEE)
+			self.assertEqual(preview["status"], "certain")
+			self.assertEqual(preview["reasons"][-1], {"code": "bankbote_notice", "params": {"notice": text}})
+			with acting_as(ACTOR):
+				out = self.registry.action("bank.fee").execute(preview)
+		(comment,) = frappe.get_all(
+			"Comment",
+			{"reference_doctype": out["doctype"], "reference_name": out["name"], "comment_type": "Info"},
+			pluck="content",
+		)
+		self.assertIn("The output tax &lt;of&gt; this payment is not transferred.", comment)
+		self.undo("bank.fee", out, Decimal("7.5"))
+
 
 class CopyToBankboteTest(AccountingSiteTestCase):
 	"""The one-time copy of the old bank-side values into Bankbote's settings, field by field through their own

@@ -4,7 +4,13 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.accounting.plans import needs_bankbote, refused_by_bankbote
+from automatisierungsbote.packs.accounting import views
+from automatisierungsbote.packs.accounting.plans import (
+	needs_bankbote,
+	notices_of,
+	refused_by_bankbote,
+	with_notices,
+)
 from automatisierungsbote.packs.accounting.vouchers import spec_of
 
 ROW = "ACC-BTN-2027-00001"
@@ -184,3 +190,36 @@ class RefusedByBankboteTest(TestCase):
 			refused_by_bankbote({"status": "certain", "reasons": None}, "x")["reasons"],
 			[{"code": "bankbote_refused", "params": {"refusal": "x"}}],
 		)
+
+
+class NoticesOfBankboteTest(TestCase):
+	"""Bankbote books the voucher and says something about it: the proposal stays as certain as it was, and the person
+	reads the sentence."""
+
+	NOTICE = {"code": "vat_not_transferred", "message": "The output tax is not transferred."}
+
+	def test_each_notice_is_a_reason_that_only_adds_a_note(self):
+		preview = {
+			"status": "certain",
+			"reasons": [{"code": "fee_phrase", "params": {}}],
+			"voucher": {"x": 1},
+		}
+		found = with_notices(preview, notices_of({"ok": True, "notices": [self.NOTICE]}))
+		self.assertEqual((found["status"], found["voucher"]), ("certain", {"x": 1}))
+		self.assertEqual(
+			found["reasons"][1:],
+			[{"code": "bankbote_notice", "params": {"notice": "The output tax is not transferred."}}],
+		)
+		self.assertEqual(views.reason_state("bankbote_notice"), "info")
+
+	def test_without_a_notice_the_preview_is_the_same(self):
+		preview = {"status": "certain", "reasons": [], "voucher": {"x": 1}}
+		for answer in ({"ok": True}, {"ok": True, "notices": None}, {"ok": True, "notices": []}):
+			with self.subTest(answer=answer):
+				self.assertEqual(with_notices(preview, notices_of(answer)), preview)
+
+	def test_a_notice_in_another_shape_is_shown_and_not_swallowed(self):
+		for notice, text in (({"code": "new_code"}, "new_code"), ("a text", "a text")):
+			with self.subTest(notice=notice):
+				self.assertEqual(notices_of({"notices": [notice]}), (text,))
+		self.assertEqual(notices_of({"notices": "a text"}), ("a text",))
