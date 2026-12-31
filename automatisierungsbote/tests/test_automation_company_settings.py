@@ -52,13 +52,19 @@ class SettingsTest(IntegrationTestCase):
 		)
 		self.assertEqual(made.printed_names, "Erika Beispielfrau\n\nErika Beispielfrau Beratung")
 		taken = frappe.db.get_value("Company", helpers.COMPANY, "company_name")
-		for names in ("Beispielfrau", f"Erika Beispielfrau\n{taken}"):
-			with self.subTest(names=names), self.assertRaises(frappe.ValidationError):
-				made.printed_names = names
-				made.save(ignore_permissions=True)
+
+		def save(names: str) -> None:
+			document = frappe.get_doc(SETTINGS, OTHER_COMPANY)
+			document.printed_names = names
+			document.save(ignore_permissions=True)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "only one word"):
+			save("Beispielfrau")
+		with self.assertRaisesRegex(frappe.ValidationError, "is the name of the company"):
+			save(f"Erika Beispielfrau\n{taken}")
 		for company in (helpers.COMPANY, OTHER_COMPANY):
 			frappe.db.set_value("Company", company, "tax_id", "DE999999999")
-		made.save(ignore_permissions=True)
+		save(f"Erika Beispielfrau\n{taken}")
 
 	def test_the_acting_user_is_an_enabled_system_user_with_the_engine_role(self):
 		settings(acting_user=user("acting")).insert(ignore_permissions=True)
