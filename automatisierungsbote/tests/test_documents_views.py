@@ -239,6 +239,7 @@ class InvoiceViewTest(TestCase):
 			"blockers": ["lines_held", "odd_code"],
 			"proposal_only": True,
 			"note": plans.NOT_TAKEN_OVER,
+			"tax_note": plans.TAX_ROUNDED,
 		}
 		said = [render(item, F) for item in views.describe_invoice(preview).why]
 		self.assertIn("No invoice can be made: a line has no account", said)
@@ -246,6 +247,7 @@ class InvoiceViewTest(TestCase):
 		self.assertTrue(any("tax case eu_goods" in line for line in said))
 		self.assertIn("This rule only proposes: a person confirms what it makes.", said)
 		self.assertIn(plans.NOT_TAKEN_OVER, said)
+		self.assertIn(plans.TAX_ROUNDED, said)
 
 	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
 		view = views.describe_invoice(
