@@ -613,15 +613,20 @@ def _as(user: str) -> Iterator[None]:
 
 def _locked(decision: str):
 	"""The decision, locked for the length of the request so that two people cannot handle it at once; for whoever
-	handles decisions and may read this one, judged for the person asking before anything runs as the acting user.
-	A decision the person may not read, such as one of a company the User Permissions exclude, is answered as one
-	that does not exist."""
+	handles decisions and may read this one, judged for the person asking before anything is locked and before anything
+	runs as the acting user. A decision the person may not read, such as one of a company the User Permissions exclude,
+	is answered as one that does not exist, and neither it nor its document is locked. The document is locked before the
+	decision, in the order of the engine's job, which holds the document while it records a decision: two that lock in
+	opposite orders would stop each other. It is read once it is locked, as the one who held it before left it."""
 	access.only_reviewers()
-	if not frappe.db.get_value(DECISION, decision, "name", for_update=True) or not frappe.has_permission(
-		DECISION, "read", doc=decision
-	):
+	subject = frappe.db.get_value(DECISION, decision, ["subject_type", "subject"])
+	if subject and not frappe.has_permission(DECISION, "read", doc=decision):
+		subject = None
+	if subject and subject[0] and frappe.db.exists("DocType", subject[0]):
+		frappe.db.get_value(subject[0], subject[1], "name", for_update=True)
+	if not subject or not frappe.db.get_value(DECISION, decision, "name", for_update=True):
 		frappe.throw(_("{0} {1} not found").format(_(DECISION), decision), frappe.DoesNotExistError)
-	return frappe.get_doc(DECISION, decision)
+	return frappe.get_doc(DECISION, decision, for_update=True)
 
 
 def _refuse(problem: str | None) -> None:
