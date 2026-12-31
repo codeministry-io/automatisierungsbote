@@ -234,7 +234,7 @@ class DocumentsActions:
 
 	def test_a_draft_brought_up_to_date_takes_the_due_date_of_the_new_proposal(self):
 		# The update kept the payment schedule, from which ERPNext sets the due date again, so a draft
-		# of before F5 stayed 30 days later and a new due date of the proposal was lost.
+		# made with those terms stayed 30 days later and a new due date of the proposal was lost.
 		file = make_file()
 		reference = actions_site.prepare(self.preview(file, due_date=str(add_days(DAY, 10))), None)
 		frappe.db.set_value(INVOICE, reference["name"], "due_date", add_days(DAY, 30))
