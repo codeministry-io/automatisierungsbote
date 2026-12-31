@@ -2900,6 +2900,7 @@
 		"Bank reference of the payment service",
 		"Bank transaction code",
 		"Bank transaction submitted",
+		"Bankbote says of this voucher: {notice}",
 		"Bankbote would not post this voucher now ({refusal}); a person decides.",
 		"Booked on {date} with {voucher} for {row}.",
 		"Booking date",

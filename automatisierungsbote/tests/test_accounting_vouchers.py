@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from types import MappingProxyType
 from unittest import TestCase
 
 from automatisierungsbote.packs.accounting import views
@@ -196,7 +197,9 @@ class NoticesOfBankboteTest(TestCase):
 	"""Bankbote books the voucher and says something about it: the proposal stays as certain as it was, and the person
 	reads the sentence."""
 
-	NOTICE = {"code": "vat_not_transferred", "message": "The output tax is not transferred."}
+	NOTICE = MappingProxyType(
+		{"code": "vat_not_transferred", "message": "The output tax is not transferred."}
+	)
 
 	def test_each_notice_is_a_reason_that_only_adds_a_note(self):
 		preview = {

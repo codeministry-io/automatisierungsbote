@@ -25,6 +25,7 @@ class Code(StrEnum):
 	SETTING_INVALID = "setting_invalid"
 	BANKBOTE_MISSING = "bankbote_missing"
 	BANKBOTE_REFUSED = "bankbote_refused"
+	BANKBOTE_NOTICE = "bankbote_notice"
 	TEXT_NOT_SEARCHED = "text_not_searched"
 	AMOUNT_KNOWN = "amount_known"
 	AMOUNT_CONFLICT = "amount_conflict"

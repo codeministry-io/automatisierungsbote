@@ -11,7 +11,7 @@ The rule the action runs for is passed in the parameters under `rule`, with its 
 engine adds it. `remark` is an optional template of the voucher's remark, with the placeholders of `PLACEHOLDERS`."""
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -360,6 +360,24 @@ def refused_by_bankbote(preview: Mapping[str, object], code: str) -> dict[str, o
 		"status": failed.status.value,
 		"reasons": [*(reasons if isinstance(reasons, list) else []), *_reasons(failed)],
 	}
+
+
+def notices_of(answer: Mapping[str, object]) -> tuple[str, ...]:
+	"""What Bankbote says of a voucher it books or would book, a text each: the message of a notice, else its code. A
+	notice in a shape this version does not know is shown as it is, so that none is lost."""
+	listed = answer.get("notices") or ()
+	return tuple(
+		str((item.get("message") or item.get("code")) if isinstance(item, Mapping) else item)
+		for item in (listed if isinstance(listed, list | tuple) else (listed,))
+	)
+
+
+def with_notices(preview: Mapping[str, object], notices: Iterable[str]) -> dict[str, object]:
+	"""The preview with what Bankbote says of its voucher as reasons that only add a note: Bankbote books the voucher,
+	so the result stays as certain as it was."""
+	reasons = preview.get("reasons")
+	noted = [{"code": Code.BANKBOTE_NOTICE.value, "params": {"notice": text}} for text in notices]
+	return {**preview, "reasons": [*(reasons if isinstance(reasons, list) else []), *noted]}
 
 
 def remark_template(parameters: Mapping[str, object]) -> object:

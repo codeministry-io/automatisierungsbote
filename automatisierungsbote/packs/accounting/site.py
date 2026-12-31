@@ -53,7 +53,9 @@ from automatisierungsbote.packs.accounting.plans import (
 	SiteInvoice,
 	SiteState,
 	needs_bankbote,
+	notices_of,
 	refused_by_bankbote,
+	with_notices,
 )
 from automatisierungsbote.packs.accounting.records import InvoiceKind, KnownParty
 from automatisierungsbote.packs.accounting.results import Code
@@ -164,14 +166,16 @@ def _bankbote_answer(function, spec: Mapping[str, object]) -> dict:
 	return answer if isinstance(answer, dict) else {"ok": False, "reason": "answer_invalid"}
 
 
-def bankbote_refusal(voucher: Mapping[str, object], action: object) -> str | None:
-	"""Bankbote's refusal code for the voucher of a preview as the site stands now, without booking anything; None
-	when Bankbote would book it, and bankbote_missing without Bankbote's interface."""
+def bankbote_verdict(voucher: Mapping[str, object], action: object) -> tuple[str | None, tuple[str, ...]]:
+	"""Bankbote's refusal code for the voucher of a preview as the site stands now, without booking anything, None
+	when Bankbote would book it and bankbote_missing without Bankbote's interface; and what it says of the voucher."""
 	check = bankbote(CHECK_VOUCHER)
 	if check is None:
-		return Code.BANKBOTE_MISSING.value
+		return Code.BANKBOTE_MISSING.value, ()
 	answer = _bankbote_answer(check, vouchers.spec_of(voucher, action))
-	return None if answer.get("ok") is True else str(answer.get("reason") or "refused")
+	if answer.get("ok") is True:
+		return None, notices_of(answer)
+	return str(answer.get("reason") or "refused"), ()
 
 
 def bank_settings(company: str) -> dict | None:
@@ -907,11 +911,13 @@ class Builder:
 		if not context.settings.bank_settings_found:
 			return needs_bankbote(preview)
 		if _would_post(preview):
-			refusal = bankbote_refusal(preview["voucher"], preview.get("action"))
+			refusal, notices = bankbote_verdict(preview["voucher"], preview.get("action"))
 			if refusal == Code.BANKBOTE_MISSING.value:
 				return needs_bankbote(preview)
 			if refusal is not None:
 				return refused_by_bankbote(preview, refusal)
+			if notices:
+				preview = with_notices(preview, notices)
 		if self.action == candidate_choice.CANDIDATE_CHOICE:
 			return candidate_choice.with_other_parties(preview, iban_parties(context.row.counterparty_iban))
 		if self.action == PARTY_PAYMENT:
@@ -1043,7 +1049,11 @@ def _verify_currency(voucher: Mapping[str, object]) -> None:
 
 
 def _book(voucher: Mapping[str, object], action: object) -> str:
-	"""The voucher posted and reconciled by Bankbote, which refuses unless it posted exactly the spec."""
+	"""The voucher posted and reconciled by Bankbote, which refuses unless it posted exactly the spec. What Bankbote
+	says of it is noted at the voucher, also where the preview did not have it yet."""
+	import frappe
+	from frappe.utils import escape_html
+
 	book = bankbote(BOOK_VOUCHER)
 	if book is None:
 		raise Refused(Code.BANKBOTE_MISSING.value)
@@ -1054,6 +1064,10 @@ def _book(voucher: Mapping[str, object], action: object) -> str:
 	found = answer["voucher"]
 	if found.get("doctype") != voucher["doctype"]:
 		raise Refused("Bankbote posted another kind of voucher than the preview")
+	for text in notices_of(answer):
+		frappe.get_doc(found["doctype"], found["name"]).add_comment(
+			"Info", frappe._(views.TEMPLATES[Code.BANKBOTE_NOTICE]).format(notice=escape_html(text))
+		)
 	return found["name"]
 
 

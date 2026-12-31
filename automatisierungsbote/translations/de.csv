@@ -1827,6 +1827,7 @@ Reconciliation Settings,Abgleich-Einstellungen
 "The accounting pack needs Bankbote: the transit account, the bank fee account, the transfer window and the patterns of invoice numbers are its Reconciliation Settings, and it books every voucher. Without Bankbote no decision of the pack is certain and nothing is posted.","Das Buchhaltungspaket braucht Bankbote: Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern sind seine Abgleich-Einstellungen, und es bucht jeden Beleg. Ohne Bankbote ist keine Entscheidung des Pakets sicher und nichts wird gebucht."
 "The transit account, the bank fee account, the transfer window and the patterns of invoice numbers are set in Bankbote's Reconciliation Settings of the company, which the pack reads.","Geldtransitkonto, Bankgebührenkonto, Zeitfenster für Umbuchungen und Muster der Rechnungsnummern werden in den Abgleich-Einstellungen des Unternehmens in Bankbote festgelegt, die das Paket liest."
 {0} in Bankbote's Reconciliation Settings,{0} in den Abgleich-Einstellungen von Bankbote
+Bankbote says of this voucher: {notice},Bankbote sagt zu diesem Beleg: {notice}
 Bankbote would not post this voucher now ({refusal}); a person decides.,Bankbote würde diesen Beleg jetzt nicht buchen ({refusal}); ein Mensch entscheidet.
 Transit account in Bankbote's Reconciliation Settings,Geldtransitkonto in den Abgleich-Einstellungen von Bankbote
 Bank fee account in Bankbote's Reconciliation Settings,Bankgebührenkonto in den Abgleich-Einstellungen von Bankbote
