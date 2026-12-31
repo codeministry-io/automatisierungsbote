@@ -788,7 +788,6 @@ class TaxRoundingTest(TestCase):
 			(three, "10.56", False),
 			(six, "10.55", True),
 			(six, "10.56", False),
-			(one, "10.55", False),
 			(three, "10.53", False),
 		):
 			with self.subTest(lines=len(nets), vat=vat):
@@ -798,6 +797,8 @@ class TaxRoundingTest(TestCase):
 				self.assertEqual(totals.passed, taken or vat == "10.53")
 				if not taken and vat != "10.53":
 					self.assertEqual(totals.reason.code, "totals_differ")
+		held = made(rounded_per_line("10.55", one), answer=accounts("4930"))[1]
+		self.assertEqual(held["blockers"], ["record_missing"])
 		self.assertEqual(
 			[plans.rounding_bound(lines) for lines in (0, 1, 2, 3, 4, 50)],
 			[Decimal(cents) / 100 for cents in (1, 1, 1, 2, 2, 2)],
@@ -818,7 +819,7 @@ class TaxRoundingTest(TestCase):
 		self.assertEqual(preview["tax_rows"][0]["tax_amount"], "-10.54")
 
 	def test_what_is_not_one_domestic_rate_on_the_rows_of_a_template_is_left_as_it_is(self):
-		preview, totals = self.decided(rounded_per_line(), reads=localised())
+		preview, _totals = self.decided(rounded_per_line(), reads=localised())
 		self.assertNotIn("tax_note", preview)
 		self.assertNotIn("Actual", [row["charge_type"] for row in preview["tax_rows"]])
 		self.assertFalse(made(two_rates(), answer=two_accounts())[1].get("tax_note"))

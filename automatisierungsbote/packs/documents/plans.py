@@ -29,6 +29,14 @@ whatever way it is rounded, and never with a row of a fixed amount (`Actual`), w
 amount: the tax of an invoice of a small amount, worked out from its gross total (`from_gross`), keeps such a row where
 the rates lie on the rows, and is booked from its gross total where they lie in item tax templates.
 
+**A rounding difference.** A seller that rounds the tax of each line, or works it out of unrounded prices, prints a
+tax a cent or two off the net total times the rate, and ERPNext, which taxes the net total, comes to another cent. Where
+a document of one domestic rate prints such a tax, the row takes it as printed (`Actual`, with `for_rate`), as the tax
+of an invoice of a small amount is taken, and the draft says so (`tax_note`, `TAX_ROUNDED`). How far off the tax may be
+is `rounding_bound`; anything above is a difference and fails the totals. Only where the rate lies on the row of the
+template: a row of a fixed amount does not go with item tax templates. Never for a reverse charge, whose tax the
+document does not print.
+
 **The totals.** Nothing here works out a tax or a total: the preview names the tax template, the rows and the item tax
 template of each item, and ERPNext works out the rest. The site makes the invoice of the preview without saving it and
 lets ERPNext compute it when the chain concludes (`chain.conclude`, the fact `tax_computed`); the preview holds what
@@ -60,6 +68,12 @@ HALF_CENT = CENT / 2
 UOM = "Nos"
 ITEM_NAME_LENGTH = 140
 NOT_TAKEN_OVER = "The lines of the document were not taken over: one line per tax rate."
+TAX_ROUNDED = (
+	"The tax is booked as the document prints it: it differs from the net total times the rate by a rounding "
+	"difference of the seller."
+)
+ROUNDING_CAP = 2 * CENT
+"""The most a printed tax may differ from the net total times the rate and still be a rounding difference."""
 FILED_COMMENT = "Filed away by the rules: the document is a {0}, not an invoice."
 POSTED_FILED_COMMENT = (
 	"Filed away by the rules: a file of the same content is attached to {0}, which is posted already."
@@ -77,6 +91,7 @@ TEXTS = (
 	QUEUE_FILE_DELETED,
 	FILE_GONE,
 	NOT_TAKEN_OVER,
+	TAX_ROUNDED,
 	FILED_COMMENT,
 	POSTED_FILED_COMMENT,
 	PROPOSAL_COMMENT,
@@ -586,6 +601,46 @@ def _include_tax(
 	return True
 
 
+def rounding_bound(lines: int) -> Decimal:
+	"""How far the tax a document prints for a rate may lie from its base times the rate, at cents, and still be a
+	rounding difference. The tax of a line rounded to cents is at most half a cent off, so the taxes of `lines` lines
+	add up to at most that many half cents off the exact tax, and the exact tax is at most half a cent off its own
+	rounding: one cent for one or two lines, two cents from three lines on, and never more (`ROUNDING_CAP`), so that a
+	document of many lines does not get a wider bound than a rounding explains."""
+	return min(ROUNDING_CAP, max(1, (lines + 1) // 2) * CENT)
+
+
+def _take_printed_tax(
+	case: object, structure: Mapping[str, Any], items: Sequence[Mapping[str, Any]], tax: Taxes, sign: int
+) -> bool:
+	"""Makes the one tax row of a document of one domestic rate a row of the tax the document prints, where that tax is
+	a rounding difference off its base times the rate (see the module); whether it did. `items` are the lines of the
+	document, whose number at the rate gives the bound."""
+	if case in REVERSE_CHARGE or tax.problem or tax.as_printed or tax.from_gross:
+		return False
+	if len(tax.rows) != 1 or tax.rows[0].get("charge_type") != "On Net Total":
+		return False
+	totals = structure.get("totals") or {}
+	taxed = [
+		row for row in structure.get("vat_breakdown") or () if (_decimal(row.get("rate")) or Decimal(0)) > 0
+	]
+	if len(taxed) != 1 or _decimal(totals.get("allowances")) or _decimal(totals.get("charges")):
+		return False
+	rate, base, printed = (_decimal(taxed[0].get(key)) for key in ("rate", "taxable_amount", "tax_amount"))
+	if rate is None or base is None or printed is None:
+		return False
+	gap = abs(abs(printed) - _cents(abs(base) * rate / 100))
+	lines = sum(1 for item in items if _decimal(item.get("vat_rate")) == rate)
+	if not 0 < gap <= rounding_bound(lines):
+		return False
+	row = tax.rows[0]
+	del row["rate"]
+	row.update(
+		charge_type="Actual", tax_amount=money(sign * abs(printed)), for_rate=site_values.rate_key(rate)
+	)
+	return True
+
+
 def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:
 	"""The purchase invoice a document becomes, from the facts of its decision and the parameters of the rule."""
 	found = _json(facts, "document_record")
@@ -620,6 +675,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	from_gross = isinstance(overrides, dict) and overrides.get("totals.total_vat") == consensus.FROM_GROSS
 	tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	missing = any(item["amount"] is None for item in items)
+	printed_lines = items
 	per_rate = (
 		_per_rate(facts, structure, items, lines, sign, uom)
 		if items and not from_rates and (missing or VAT_BREAKDOWN in tax.blockers)
@@ -650,6 +706,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 			else (tax.item_templates.get(site_values.rate_key(rate)) if rate is not None else None)
 		)
 	included = not blockers and _include_tax(case, structure, items, tax, sign)
+	rounded = not blockers and not included and _take_printed_tax(case, structure, printed_lines, tax, sign)
 	posting = _posting_day(structure, facts, parameters)
 	payment = structure.get("payment") or {}
 	taken_per_rate = from_rates or per_rate is not None
@@ -681,6 +738,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"record": record.dump(found),
 		"blockers": blockers,
 	}
+	if rounded:
+		made["tax_note"] = TAX_ROUNDED
 	computed = _json(facts, "tax_computed")
 	if isinstance(computed, dict) and computed.get("error"):
 		return made | {"computed_error": str(computed["error"])}

@@ -78,6 +78,10 @@ def link_decision(document: Any, method: str | None = None) -> None:
 		frappe.db.set_value(INVOICE, name, DECISION_FIELD, document.name, update_modified=False)
 
 
+NOTES = ("note", "tax_note")
+"""The notes of a preview that go into the remarks of the draft, translated."""
+
+
 def _plain(value: object) -> Any:
 	"""A preview as plain values: the engine hands over frozen mappings and tuples."""
 	if isinstance(value, Mapping):
@@ -120,7 +124,9 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 		"is_return": preview["is_return"],
 		"update_stock": 0,
 		"remarks": "\n".join(
-			part for part in (preview["remarks"], _(preview["note"]) if preview.get("note") else "") if part
+			part
+			for part in (preview["remarks"], *(_(preview[key]) for key in NOTES if preview.get(key)))
+			if part
 		),
 		"items": _items(preview),
 	}
