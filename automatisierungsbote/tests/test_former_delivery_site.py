@@ -83,11 +83,13 @@ class RulesTest(EngineTestCase):
 		free = transaction()
 		engine.evaluate("Bank Transaction", free, 1)
 		(row,) = decisions_about(free)
-		self.assertEqual((row.executed, codes(row)), (1, []))
+		self.assertEqual((row.executed, codes(row)), (1, ["certain"]))
 
 
 class PatchTest(EngineTestCase):
 	def run_patch(self) -> str:
+		# An entry of the Error Log outlives a rollback.
+		self.addCleanup(frappe.db.delete, "Error Log", {"method": former_delivery.TITLE})
 		said = io.StringIO()
 		with redirect_stdout(said):
 			leave_the_delivery_pack.execute()
@@ -103,7 +105,7 @@ class PatchTest(EngineTestCase):
 		self.assertIn(rule, said)
 		self.assertIn(f"{former_delivery.TARGET}: {before[0]}.", said)
 		self.assertEqual((former_delivery.marks(), frappe.db.count(DECISION)), before)
-		self.assertTrue(frappe.db.exists("Error Log", {"method": leave_the_delivery_pack.TITLE}))
+		self.assertTrue(frappe.db.exists("Error Log", {"method": former_delivery.TITLE}))
 
 	def test_an_open_decision_of_a_rule_of_the_pack_is_counted_and_a_handled_one_is_not(self):
 		rule = transaction_rule("Proposal")

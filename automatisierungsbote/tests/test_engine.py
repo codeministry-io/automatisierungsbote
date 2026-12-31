@@ -502,7 +502,9 @@ class JobTest(EngineTestCase):
 		for retry in range(engine.LOST_RETRIES):
 			with self.subTest(retry=retry), mock.patch.object(frappe.db, "after_commit") as after:
 				self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=retry))
-				(callback,) = [call.args[0] for call in after.add.call_args_list]
+				(callback,) = [
+					call.args[0] for call in after.add.call_args_list if hasattr(call.args[0], "func")
+				]
 				self.assertEqual(
 					(callback.func, callback.args),
 					(engine._enqueue, ("Bank Transaction", name, 1, retry + 1)),
@@ -522,7 +524,9 @@ class JobTest(EngineTestCase):
 			mock.patch.object(frappe.db, "after_commit") as after,
 		):
 			self.assertIsNone(engine.evaluate("Bank Transaction", name, 1))
-		after.add.assert_not_called()
+		# Frappe registers callbacks of its own, which are functions; the retry would be the bound job.
+		later = [getattr(call.args[0], "func", None) for call in after.add.call_args_list]
+		self.assertNotIn(engine._enqueue, later)
 		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": name}))
 
 	def test_a_retry_is_enqueued_under_a_job_id_of_its_own(self):

@@ -35,6 +35,8 @@ TRIGGERS = (FILE_TRIGGER, "bank.statement_inserted", "sales.invoice_submitted")
 ACTIONS = ("delivery.send_file", "delivery.send_mail")
 SENT_FACT, BOOKED_FACT = '"delivery_file":', '"bundle_files":'
 """The fact by which a stored decision says that its file was placed to be sent, and that it arrived to be booked."""
+TITLE = "Automatisierungsbote: the delivery pack is gone"
+"""The entry of the Error Log in which the upgrade says what is left."""
 
 
 def holds(folder: object) -> bool:
@@ -137,5 +139,6 @@ def remove() -> None:
 	frappe.db.delete("Comment", {"reference_doctype": TARGET})
 	frappe.db.delete("Version", {"ref_doctype": TARGET})
 	frappe.db.delete("__Auth", {"doctype": TARGET})
+	frappe.db.delete("Error Log", {"method": TITLE})
 	if frappe.db.table_exists(TARGET, cached=False):
 		frappe.db.sql_ddl(f"drop table `tab{TARGET}`")

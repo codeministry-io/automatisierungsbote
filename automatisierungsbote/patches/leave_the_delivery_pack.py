@@ -6,8 +6,6 @@ import frappe
 
 from automatisierungsbote import former_delivery
 
-TITLE = "Automatisierungsbote: the delivery pack is gone"
-
 
 def execute():
 	suspended = former_delivery.suspend_rules()
@@ -20,5 +18,5 @@ def execute():
 		f"Open decisions about sending, which a person rejects or leaves: {waiting}. "
 		f"Files placed in {former_delivery.FOLDER} from now on are not sent."
 	)
-	frappe.log_error(title=TITLE, message=line)
+	frappe.log_error(title=former_delivery.TITLE, message=line)
 	print(line)  # noqa: T201 -- the migrate output says what the one-time step did
