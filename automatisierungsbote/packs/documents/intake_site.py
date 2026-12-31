@@ -139,8 +139,11 @@ def queue_entry_of(document: Any) -> str | None:
 def copy_of(document: Any) -> str | None:
 	"""The earlier file a file copies, or None: a file of the same content, made before it (by time, then name), that
 	lies unattached in the same folder or is the subject of a decision. Sending one document twice, as a webhook that
-	fires again or a person who uploads it again does, makes such a copy; one document is one case."""
+	fires again or a person who uploads it again does, makes such a copy; one document is one case. A file that came to
+	be sent by the former delivery pack is never the one copied: the same document still comes to be booked."""
 	import frappe
+
+	from automatisierungsbote import former_delivery
 
 	digest = document.get("content_hash")
 	if not digest or not document.get("creation"):
@@ -158,26 +161,31 @@ def copy_of(document: Any) -> str | None:
 		.orderby(table.name)
 		.run(as_dict=True)
 	)
-	for row in earlier:
+	if not earlier:
+		return None
+	names = [row.name for row in earlier]
+	sent = former_delivery.came_to_be_sent(names)
+	booked = [row for row in earlier if not sent.get(row.name, former_delivery.holds(row.folder))]
+	for row in booked:
 		if row.folder == document.folder and not row.attached_to_doctype:
 			return row.name
-	decided = frappe.get_all(
-		DECISION,
-		filters={"subject_type": FILE, "subject": ["in", [row.name for row in earlier] or [""]]},
-		pluck="subject",
-		limit=1,
-	)
-	return decided[0] if decided else None
+	decided = set(frappe.get_all(DECISION, {"subject_type": FILE, "subject": ["in", names]}, pluck="subject"))
+	return next((row.name for row in booked if row.name in decided), None)
 
 
 def applies(document: Any) -> bool:
 	"""Whether a File is a case: a file in the intake that is not attached to a record and copies no earlier file
 	(`copy_of`), and, in a bundle folder, the lead of its bundle, once a bundle a person made has settled; or the file
 	of a waiting entry of the upload queue, which is one file and has no bundle. A file of the intake asks the database
-	whether it is a copy; a file in a bundle folder or of the queue asks it more."""
+	whether it is a copy or came to be sent by the former delivery pack; a file in a bundle folder or of the queue asks
+	it more."""
 	if document.get("attached_to_doctype") == QUEUE:
 		return queue_entry_of(document) is not None
 	if not intake.is_candidate(document):
+		return False
+	from automatisierungsbote import former_delivery
+
+	if former_delivery.came_to_be_sent([document.name]).get(document.name):
 		return False
 	place = intake.placement(document.folder, _companies())
 	if place is None or place.bundle_folder is None:

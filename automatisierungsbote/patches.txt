@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 automatisierungsbote.patches.make_incoming_folders
 automatisierungsbote.patches.copy_bank_settings_to_bankbote
+automatisierungsbote.patches.leave_the_delivery_pack

@@ -374,6 +374,14 @@ REMINDER_NO_RULE = "The actions {0} of the level name no dispatch rule of Versan
 REMINDER_NO_RULE_OFFERED = "The actions {0} of the level name no dispatch rule of Versandbote, so the Dunning would not be sent. Versandbote offers no rule on request for the level; make a dispatch rule for Dunning with the event Manual."
 REMINDER_DISPATCHED = "Handed to Versandbote: {0}."
 
+ARRIVALS = {
+	"guest": "Log in to ask which of your files arrived.",
+	"malformed": "Each hash must be the MD5 of a file: 32 hexadecimal digits.",
+	"too_many": "Ask for at most {0} hashes at a time.",
+}
+
+DELIVERY_GONE = "The delivery pack is no longer part of this app; another app sends files now."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())
