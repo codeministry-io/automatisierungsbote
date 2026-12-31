@@ -13,6 +13,7 @@ from automatisierungsbote.packs.documents import intake, pages
 FILE = "File"
 QUEUE = intake.QUEUE
 INVOICE = "Purchase Invoice"
+DECISION = "Automation Decision"
 COMPANY = "Company"
 SETTINGS = "Automation Company Settings"
 COMMENT_BY_ENGINE = "Comment"
@@ -135,17 +136,52 @@ def queue_entry_of(document: Any) -> str | None:
 	)
 
 
+def copy_of(document: Any) -> str | None:
+	"""The earlier file a file copies, or None: a file of the same content, made before it (by time, then name), that
+	lies unattached in the same folder or is the subject of a decision. Sending one document twice, as a webhook that
+	fires again or a person who uploads it again does, makes such a copy; one document is one case."""
+	import frappe
+
+	digest = document.get("content_hash")
+	if not digest or not document.get("creation"):
+		return None
+	table = frappe.qb.DocType(FILE)
+	created = document.creation
+	earlier = (
+		frappe.qb.from_(table)
+		.select(table.name, table.folder, table.attached_to_doctype)
+		.where(table.content_hash == digest)
+		.where(table.is_folder == 0)
+		.where(table.name != document.name)
+		.where((table.creation < created) | ((table.creation == created) & (table.name < document.name)))
+		.orderby(table.creation)
+		.orderby(table.name)
+		.run(as_dict=True)
+	)
+	for row in earlier:
+		if row.folder == document.folder and not row.attached_to_doctype:
+			return row.name
+	decided = frappe.get_all(
+		DECISION,
+		filters={"subject_type": FILE, "subject": ["in", [row.name for row in earlier] or [""]]},
+		pluck="subject",
+		limit=1,
+	)
+	return decided[0] if decided else None
+
+
 def applies(document: Any) -> bool:
-	"""Whether a File is a case: a file in the intake that is not attached to a record, and, in a bundle folder, the
-	lead of its bundle, once a bundle a person made has settled; or the file of a waiting entry of the upload queue,
-	which is one file and has no bundle. Only a file in a bundle folder or of the queue asks the database."""
+	"""Whether a File is a case: a file in the intake that is not attached to a record and copies no earlier file
+	(`copy_of`), and, in a bundle folder, the lead of its bundle, once a bundle a person made has settled; or the file
+	of a waiting entry of the upload queue, which is one file and has no bundle. A file of the intake asks the database
+	whether it is a copy; a file in a bundle folder or of the queue asks it more."""
 	if document.get("attached_to_doctype") == QUEUE:
 		return queue_entry_of(document) is not None
 	if not intake.is_candidate(document):
 		return False
 	place = intake.placement(document.folder, _companies())
 	if place is None or place.bundle_folder is None:
-		return True
+		return copy_of(document) is None
 	from frappe.utils import get_datetime, now_datetime
 
 	if not intake.is_lead(document.name, _first_of(place.bundle_folder)):
@@ -244,8 +280,8 @@ def missed(company: str, start: Any) -> Any:
 
 
 def on_file_inserted(document: Any, method: str | None = None) -> None:
-	"""The hook of the File's insert: a file in the intake whose company is not known moves to To Clarify, with a
-	comment that says why. Never raises into the request that inserted the file, except a deadlock."""
+	"""The hook of the File's insert: a file in the intake that copies an earlier one gets a comment that names it and
+	stays where it is; a file in the intake whose company is not known moves to To Clarify, with a comment that says why. Never raises into the request that inserted the file, except a deadlock."""
 	import frappe
 
 	try:
@@ -253,6 +289,10 @@ def on_file_inserted(document: Any, method: str | None = None) -> None:
 			return
 		companies = _companies()
 		place = intake.placement(document.folder, companies)
+		first = copy_of(document) if place is not None and place.bundle_folder is None else None
+		if first:
+			document.add_comment(COMMENT_BY_ENGINE, frappe._(intake.COPY).format(first))
+			return
 		choice = start_company(document, place)
 		if choice.company:
 			return
