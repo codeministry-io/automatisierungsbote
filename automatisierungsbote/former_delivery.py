@@ -131,9 +131,11 @@ def marks() -> int:
 
 
 def remove() -> None:
-	"""When the app is removed: the marks, the history of the targets and their encrypted secrets, which Frappe keeps
-	outside the table of the DocType. The folder and its files are a person's and stay."""
+	"""When the app is removed: the marks, the history of the targets, their encrypted secrets, which Frappe keeps
+	outside the table of the DocType, and the table, which no DocType names any more. The folder and its files are a person's and stay."""
 	frappe.db.delete("Comment", {"reference_doctype": "DocType", "reference_name": TARGET})
 	frappe.db.delete("Comment", {"reference_doctype": TARGET})
 	frappe.db.delete("Version", {"ref_doctype": TARGET})
 	frappe.db.delete("__Auth", {"doctype": TARGET})
+	if frappe.db.table_exists(TARGET, cached=False):
+		frappe.db.sql_ddl(f"drop table `tab{TARGET}`")

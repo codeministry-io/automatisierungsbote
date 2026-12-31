@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 7303f5284fb1f20d93ed2e6b7a1ef7986182f89e6621341912b6921b091deb6b -->
+<!-- translated from docs/en/operation.md sha256 d196da2866f150a1d41134e67cad2cbfb1b8dec8c6a2018d5da3b170d1183d39 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -83,5 +83,5 @@ Die Fork-Versionen bis 0.11.4-ist.1 hatten ein Paket, das Dateien über HTTP und
 - Jede freigegebene Regel mit einer Aktion oder einem Auslöser des Pakets wird ausgesetzt, mit dem Grund in ihrem Verlauf. Bliebe sie freigegeben, warteten die Fälle ihres Auslösers auf einen Menschen, weil neben einer ungültigen Regel nichts ausgeführt wird.
 - Die Entscheidungen bleiben. Eine offene über das Versenden lässt sich nicht mehr bestätigen; ein Mensch lehnt sie ab. Eine, die versendet hat, behält die Antwort als Kommentar, und ein Zurücknehmen gibt es nicht.
 - Die Marken der versendeten E-Mails bleiben, je ein Kommentar am DocType Automation Delivery Target: Bevor die App, die jetzt versendet, Belege aus der Zeit davor übernimmt, kennzeichnen Sie dort als versendet, was in ihnen steht, sonst kann ein Beleg zweimal hinausgehen.
-- Das Migrieren entfernt den DocType Automation Delivery Target. Seine Tabelle und die verschlüsselten Geheimnisse bleiben in der Datenbank, bis `bench trim-tables` läuft oder diese App entfernt wird, was Marken und Geheimnisse mitnimmt. Notieren Sie die Adressen vor der Aktualisierung; danach zeigt sie kein Formular mehr.
+- Das Migrieren entfernt den DocType Automation Delivery Target. Seine Tabelle und die verschlüsselten Geheimnisse bleiben in der Datenbank, bis `bench trim-tables` läuft oder diese App entfernt wird, was die Tabelle, die Geheimnisse und die Marken mitnimmt. Notieren Sie die Adressen vor der Aktualisierung; danach zeigt sie kein Formular mehr.
 - Der Ordner Outgoing Documents bleibt mit seinen Dateien, und eine Datei, die ab jetzt hineingelegt wird, wird nicht versendet und ist kein Fall.
