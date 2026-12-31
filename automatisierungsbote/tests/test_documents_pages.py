@@ -100,6 +100,16 @@ class TestRenderImage(TestCase):
 			result = pages.render(image_file((50, 40), form=form))
 			self.assertEqual((result.reason, len(result.images)), ("", 1), form)
 
+	def test_a_photo_that_carries_further_pictures_is_read_as_its_first(self):
+		buffer = io.BytesIO()
+		photo, preview = Image.new("RGB", (60, 40), "red"), Image.new("RGB", (6, 4), "blue")
+		photo.save(buffer, "MPO", save_all=True, append_images=[preview])
+		content = buffer.getvalue()
+		self.assertTrue(content.startswith(b"\xff\xd8\xff"))
+		result = pages.render(content)
+		self.assertEqual((result.reason, result.total, len(result.images)), ("", 1, 1))
+		self.assertEqual(decoded(result.images[0]).size, (60, 40))
+
 	def test_transparency_becomes_white(self):
 		for mode, colour in (("RGBA", (0, 0, 0, 0)), ("LA", (0, 0))):
 			image = decoded(pages.render(image_file((10, 10), mode=mode, colour=colour)).images[0])
