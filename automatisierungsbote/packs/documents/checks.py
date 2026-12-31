@@ -19,7 +19,7 @@ from decimal import Decimal
 from automatisierungsbote.core.display import Sentence
 from automatisierungsbote.core.registry import Check
 from automatisierungsbote.core.results import CheckResult, Reason
-from automatisierungsbote.packs.documents import consensus, fixed_rules, plans
+from automatisierungsbote.packs.documents import addressee, consensus, fixed_rules, plans
 
 ADDRESSEE = "documents.addressee_is_company"
 SUPPLIER = "documents.supplier_matched"
@@ -38,6 +38,7 @@ TARGET = "documents.attach_target_known"
 VAT_PRINTED = "documents.vat_printed"
 RECIPIENT_PRINTED = "documents.recipient_printed"
 NUMBER_PRINTED = "documents.number_printed"
+ADDRESSEE_CONFIRMED = "documents.addressee_confirmed"
 
 TITLES = {
 	ADDRESSEE: "The document is addressed to the company",
@@ -57,6 +58,7 @@ TITLES = {
 	VAT_PRINTED: "The document prints its VAT or why it charges none",
 	RECIPIENT_PRINTED: "The document names the company as its recipient",
 	NUMBER_PRINTED: "The document prints its number",
+	ADDRESSEE_CONFIRMED: "The addressee is the company by more than a further name",
 }
 """The English titles of the checks, which the user interface translates."""
 
@@ -67,6 +69,8 @@ SENTENCES = {
 	"no_recipient_printed": "The document names no recipient. Confirm that it belongs to the company.",
 	"number_printed": "The document prints its number.",
 	"no_number_printed": "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.",
+	"addressee_confirmed": "No further name alone decides that the document is addressed to the company.",
+	"addressee_by_name_alone": "The document is addressed to the company only because it prints one of its further names; it may be a private purchase. Confirm that it belongs to the business.",
 	"addressee_not_company": "The document is addressed to {detail}, not to the company. Check the addressee on the document.",
 	"supplier_matched": "The supplier is {detail}.",
 	"supplier_not_found": "No enabled supplier has the VAT ID, the account number or the name of the seller. Make the supplier, then evaluate the document again; the values to enter are in the proposal.",
@@ -150,6 +154,14 @@ def recipient_printed(facts: Mapping[str, object], preview: Mapping[str, object]
 	belongs to the company; a document without a record fails too."""
 	ok = facts.get("addressee_kind") == "company" and _document(facts) is not None
 	return _result(RECIPIENT_PRINTED, ok, "recipient_printed", "no_recipient_printed")
+
+
+def addressee_confirmed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""A further name of the company, such as the name of its owner, is on private purchases too. Where a reading said a
+	person or nothing, or an e-invoice gives nothing but that name, a person confirms that the document belongs to the
+	business; a decision without the fact fails too."""
+	alone = facts.get(addressee.BY_NAME_FACT) is not False
+	return _result(ADDRESSEE_CONFIRMED, not alone, "addressee_confirmed", "addressee_by_name_alone")
 
 
 def number_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
@@ -391,6 +403,7 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(VAT_PRINTED, vat_printed, (plans.DRAFT_INVOICE,), True),
 	(RECIPIENT_PRINTED, recipient_printed, (plans.DRAFT_INVOICE,), True),
 	(NUMBER_PRINTED, number_printed, (plans.DRAFT_INVOICE,), True),
+	(ADDRESSEE_CONFIRMED, addressee_confirmed, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
 """Every check: its name, its function, the actions it applies to and whether it only bars automation."""

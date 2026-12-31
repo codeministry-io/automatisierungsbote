@@ -330,6 +330,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "documents.addressee_confirmed",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.addressee_confirmed",
+				"evaluate": "addressee_confirmed",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The addressee is the company by more than a further name",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "documents.addressee_is_company",
 			"pack": "documents",
 			"declaration": {
@@ -2649,6 +2666,14 @@
 							"type": "number",
 							"key": "observation_count",
 							"label": "Observations of the consensus",
+							"choices": [],
+							"document_type": null,
+							"observed": false
+						},
+						{
+							"type": "boolean",
+							"key": "addressee_by_name_alone",
+							"label": "The addressee is the company by a further name alone, and a reading said a person or nothing",
 							"choices": [],
 							"document_type": null,
 							"observed": false

@@ -23,7 +23,7 @@ What the site gives the chain is `Reads`, so that everything here runs without a
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -92,6 +92,11 @@ TEMPLATE_SOURCES = (
 )
 
 STAGE_FACTS = (
+	Fact(
+		addressee.BY_NAME_FACT,
+		FactType.BOOLEAN,
+		"The addressee is the company by a further name alone, and a reading said a person or nothing",
+	),
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
 	Fact("hold_reason", FactType.CODE, "Why the document is held for a person"),
 	Fact(
@@ -276,6 +281,10 @@ def _declared(structures: Sequence[Mapping[str, object]], master: CompanyMasterD
 		(company.name, *company.further_names),
 		[entity.name for entity in (*master.group, *strangers)],
 	)
+
+
+def _without_further_names(master: CompanyMasterData | None) -> CompanyMasterData | None:
+	return master and replace(master, company=replace(master.company, further_names=()))
 
 
 def _street(value: object) -> str:
@@ -478,8 +487,10 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	thawed = [Given(item.label, plain(item.facts)) for item in given]
 	printed = addressee.structures_of(thawed)
 	master = reads.master_data(company) if thawed else None
+	overruled = False
 	if master is not None and _declared(printed, master):
-		thawed = addressee.as_company(thawed)
+		told, thawed = thawed, addressee.as_company(thawed)
+		overruled = told != thawed
 	differs = facts.get(TEXT_DIFFERS_FACT)
 	result = consensus.settle_document(
 		thawed,
@@ -500,6 +511,13 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		and kind in schema.ADDRESSEE_KINDS
 	):
 		made[ADDRESSEE_FACT] = kind
+	made[addressee.BY_NAME_FACT] = kind == fixed_rules.COMPANY and (
+		overruled
+		or (
+			master_kind(structure, _without_further_names(master)) != kind
+			and kind not in addressee.kinds(printed)
+		)
+	)
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
 	seen = None
