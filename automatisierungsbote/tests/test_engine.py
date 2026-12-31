@@ -482,10 +482,57 @@ class JobTest(EngineTestCase):
 		transaction_rule("Proposal")
 		name = transaction()
 		self.use_registry(pack.engine_registry(provide_transaction=deadlocked))
-		self.assertIsNone(self.evaluate(name))
+		with mock.patch.object(engine, "_enqueue") as enqueued:
+			self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=engine.LOST_RETRIES))
 		self.assertEqual(self.log.events()[-1], "evaluation_failed")
 		self.assertIn("error=QueryDeadlockError", self.log.lines[-1])
 		self.assertEqual(frappe.session.user, "Administrator")
+		enqueued.assert_not_called()
+
+	def test_an_evaluation_that_lost_to_another_transaction_runs_again_and_then_reaches_the_error_log(self):
+		"""The sweep does not take up a document whose latest decision is final, so an evaluation a person asked for and
+		that lost in a deadlock would leave only a log line. It runs again after the job, twice at most, and then is an
+		Error Log entry at the document."""
+		transaction_rule("Proposal")
+		name = transaction()
+		frappe.db.delete("Error Log", {"reference_name": name})
+		lost = mock.patch.object(engine, "_evaluate", side_effect=frappe.QueryDeadlockError("the test loses"))
+		lost.start()
+		self.addCleanup(lost.stop)
+		for retry in range(engine.LOST_RETRIES):
+			with self.subTest(retry=retry), mock.patch.object(frappe.db, "after_commit") as after:
+				self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=retry))
+				(callback,) = [call.args[0] for call in after.add.call_args_list]
+				self.assertEqual(
+					(callback.func, callback.args),
+					(engine._enqueue, ("Bank Transaction", name, 1, retry + 1)),
+				)
+				self.assertEqual(self.log.events()[-1], "evaluation_lost")
+				self.assertFalse(frappe.db.exists("Error Log", {"reference_name": name}))
+		self.assertIsNone(engine.evaluate("Bank Transaction", name, 1, retry=engine.LOST_RETRIES))
+		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": name}))
+		self.assertEqual(decisions_about(name), [])
+
+	def test_an_evaluation_that_failed_otherwise_is_logged_at_once_and_does_not_run_again(self):
+		name = transaction()
+		frappe.db.delete("Error Log", {"reference_name": name})
+		self.addCleanup(frappe.db.delete, "Error Log", {"reference_name": name})
+		with (
+			mock.patch.object(engine, "_evaluate", side_effect=ValueError("the test fails")),
+			mock.patch.object(frappe.db, "after_commit") as after,
+		):
+			self.assertIsNone(engine.evaluate("Bank Transaction", name, 1))
+		after.add.assert_not_called()
+		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": name}))
+
+	def test_a_retry_is_enqueued_under_a_job_id_of_its_own(self):
+		with mock.patch.object(frappe, "enqueue") as enqueue:
+			engine._enqueue("Bank Transaction", "ACC-BTN-2026-00001", 3, 1)
+		self.assertEqual(
+			enqueue.call_args.kwargs["job_id"],
+			engine.job_id("Bank Transaction", "ACC-BTN-2026-00001", 3) + ":retry1",
+		)
+		self.assertEqual(enqueue.call_args.kwargs["retry"], 1)
 
 	def test_several_matching_rules_make_a_proposal(self):
 		self.settings(automatic_allowed=1)
@@ -1090,6 +1137,21 @@ class RecheckTest(RecheckTestCase):
 		self.assertEqual(self.recheck(), (1, 0))
 		self.assertEqual(len(decisions_about(name)), 2)
 		self.assertEqual(frappe.session.user, "Administrator")
+
+	def test_the_second_look_locks_the_document_before_its_decision_as_the_job_does(self):
+		"""Two that lock in opposite orders would stop each other in a deadlock."""
+		name = self.waiting("Proposal")
+		(first,) = decisions_about(name)
+		locked, read = [], frappe.db.get_value
+
+		def reading(doctype, filters=None, *args, **kwargs):
+			if kwargs.get("for_update"):
+				locked.append((doctype, filters))
+			return read(doctype, filters, *args, **kwargs)
+
+		with mock.patch.object(frappe.db, "get_value", reading):
+			self.assertEqual(self.recheck(), (1, 0))
+		self.assertEqual(locked[:2], [("Bank Transaction", name), (DECISION, first.name)])
 
 	def test_a_superseded_proposal_names_the_newer_decision_when_a_person_confirms_it(self):
 		transaction_rule("Proposal", company=self.company)

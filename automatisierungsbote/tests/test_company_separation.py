@@ -6,6 +6,7 @@ works as before.
 The decisions are about notes of the test pack and the documents are Bank Transactions of the engine's tests; both
 companies are invented."""
 
+import contextlib
 import json
 from unittest import mock
 
@@ -131,6 +132,32 @@ class DecisionActionsTest(SeparationTestCase):
 		with as_user(user("reviewer")):
 			decisions.reject(foreign, "Not an invoice")
 		self.assertEqual(frappe.db.get_value(DECISION, foreign, "review"), "Rejected")
+
+	def locked(self, name: str, email: str) -> list[tuple[str, str]]:
+		"""The documents Reject locks one after the other for the person, whether it is refused or not."""
+		found, read = [], frappe.db.get_value
+
+		def reading(doctype, filters=None, *args, **kwargs):
+			if kwargs.get("for_update"):
+				found.append((doctype, filters))
+			return read(doctype, filters, *args, **kwargs)
+
+		with (
+			as_user(email),
+			mock.patch.object(frappe.db, "get_value", reading),
+			contextlib.suppress(frappe.DoesNotExistError),
+		):
+			decisions.reject(name, "Not an invoice")
+		return found
+
+	def test_a_decision_the_person_may_not_read_is_not_locked_and_neither_is_its_document(self):
+		foreign = decisions.record(proposal(make_note(), self.rule), company=OTHER_COMPANY)
+		self.assertEqual(self.locked(foreign, self.reviewer), [])
+
+	def test_the_document_is_locked_before_the_decision_as_the_job_of_the_engine_does(self):
+		note = make_note()
+		own = decisions.record(proposal(note, self.rule), company=COMPANY)
+		self.assertEqual(self.locked(own, self.reviewer)[:2], [("Note", note), (DECISION, own)])
 
 
 class LaterDecisionTest(SeparationTestCase):
