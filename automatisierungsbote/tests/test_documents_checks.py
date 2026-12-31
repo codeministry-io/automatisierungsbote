@@ -207,6 +207,7 @@ class DeclarationTest(TestCase):
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
 			[
+				checks.ADDRESSEE_CONFIRMED,
 				checks.AUTOMATIC,
 				checks.NUMBER_PRINTED,
 				checks.RECIPIENT_PRINTED,
