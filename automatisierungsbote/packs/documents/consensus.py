@@ -216,7 +216,8 @@ DECIDING_CATEGORIES = (
 	fixed_rules.EXPORT_CATEGORY,
 )
 """The categories of a VAT row by which the fixed rules decide the tax case; such a row, like one with the wording of an
-exemption, is not taken from one kind of reading alone."""
+exemption, is not taken from one kind of reading alone, unless it is the reverse charge the seat of the seller decides
+(`_reverse_charge_of_the_seat`)."""
 HOLD_FIELDS = (
 	"document.number",
 	"document.issue_date",
@@ -687,15 +688,48 @@ def _rows_of_one_kind(
 ) -> bool:
 	"""Whether only one kind of reading gives the VAT rows, and they may be taken: the rows add up to the VAT total and
 	the net total and are base times rate (`ROW_CHECKS`), and no row decides the tax case by its category or its
-	wording. The totals themselves must be confirmed by both kinds, which `_unconfirmed` asks before the rows."""
+	wording, but for a reverse charge the seat of the seller decides anyway (`_reverse_charge_of_the_seat`). The totals themselves must be confirmed by both kinds, which `_unconfirmed` asks before the rows."""
 	members = _list_members(reads, "vat_breakdown")
 	if not members or _confirmed(members, True):
 		return False
 	rows = merged["vat_breakdown"]
-	if any(row["category"] in DECIDING_CATEGORIES or row["exemption_reason"].strip() for row in rows):  # type: ignore[attr-defined]
+	if any(
+		row["category"] in DECIDING_CATEGORIES or row["exemption_reason"].strip() for row in rows
+	) and not (  # type: ignore[attr-defined]
+		_reverse_charge_of_the_seat(reads, merged)
+	):
 		return False
 	checked = reading_checks.check_reading(merged, reference, tolerances)
 	return all(checked.result(name).status == reading_checks.Status.OK for name in ROW_CHECKS)
+
+
+def _reverse_charge_of_the_seat(reads: Sequence[_Read], merged: Mapping[str, object]) -> bool:
+	"""Whether the VAT rows say no more than the seat of the seller does: both kinds of reading give the seller a VAT ID
+	of another member state, the printed address does not contradict it, and every row is a reverse charge at the rate
+	0 whose wording, if any, names the reverse charge and no insurance tax. The fixed rules then offer the same tax
+	cases with the rows as without them."""
+	members = _members(reads, "seller.vat_id")
+	seat = fixed_rules.seat_of(merged)
+	rows = merged["vat_breakdown"]
+	return (
+		bool(members)
+		and _confirmed(members, True)
+		and not seat.conflict
+		and all(
+			country and fixed_rules.region_of(country) is fixed_rules.Region.EU
+			for country in (seat.country, seat.vat_id)
+		)
+		and not fixed_rules.prints_insurance_tax({"vat_breakdown": rows})
+		and all(
+			row["category"] == fixed_rules.REVERSE_CHARGE_CATEGORY
+			and reading_checks.amount(row["rate"]) == 0
+			and (
+				not row["exemption_reason"].strip()
+				or fixed_rules.names_reverse_charge({"vat_breakdown": [{**row, "category": ""}]})
+			)
+			for row in rows  # type: ignore[attr-defined]
+		)
+	)
 
 
 # ------------------------------------------------------------------------------------------------------ the rules
