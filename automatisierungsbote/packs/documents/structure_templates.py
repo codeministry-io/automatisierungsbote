@@ -158,11 +158,13 @@ class Person:
 @dataclass(frozen=True)
 class CompanyMasterData:
 	"""What the model is told of the company: the company, the other entities of its group and the people who act
-	for it."""
+	for it. `others` are the companies of the site outside the group, which only the comparison of a buyer reads; the
+	model is not told of them."""
 
 	company: Entity
 	group: tuple[Entity, ...] = ()
 	people: tuple[Person, ...] = ()
+	others: tuple[Entity, ...] = ()
 
 
 def _entity(entity: Entity, label: str) -> list[str]:
@@ -372,7 +374,8 @@ def comparable(given: Sequence[Given], sent: Facts) -> Sequence[Given]:
 	are as they are. The VAT ID and the group are not known here; the stage that follows (`chain.py`) decides with
 	them, from the readings as they were given."""
 	names = addressee.declared_names(sent.get(PRINTED_NAMES_FACT))
-	if not names or not addressee.names_company(addressee.structures_of(given), names):
+	structures = addressee.structures_of(given)
+	if not addressee.names_company(structures, names) or addressee.names_another(structures, names):
 		return given
 	return addressee.as_company(given)
 

@@ -243,19 +243,39 @@ def _rivals(
 			if name != company
 			and master is not None
 			and (vat_id is None or supplier.normalise_vat_id(master.company.vat_id) != vat_id)
-			and _declared((structure, *printed), master)
+			and _prints_name((structure, *printed), master)
 		)
 	)
 
 
-def _declared(structures: Sequence[Mapping[str, object]], master: CompanyMasterData) -> bool:
-	"""Whether the buyer is the company by one of its further names (`addressee.py`): never without further names."""
+def _prints_name(structures: Sequence[Mapping[str, object]], master: CompanyMasterData) -> bool:
+	"""Whether the buyer has one of the further names of the company, and no other VAT ID: never without further
+	names."""
 	company = master.company
 	if not company.further_names:
 		return False
 	return addressee.names_company(
 		structures, (company.name, *company.further_names), [entity.name for entity in master.group]
 	) and not addressee.other_vat_id(structures, company.vat_id)
+
+
+def _declared(structures: Sequence[Mapping[str, object]], master: CompanyMasterData) -> bool:
+	"""Whether the buyer is the company by one of its further names (`addressee.py`), and no other line of the buyer
+	names another company. Another company of the site with the VAT ID of this one is a copy of it and not another."""
+	if not _prints_name(structures, master):
+		return False
+	company = master.company
+	vat_id = supplier.normalise_vat_id(company.vat_id)
+	strangers = [
+		entity
+		for entity in master.others
+		if vat_id is None or supplier.normalise_vat_id(entity.vat_id) != vat_id
+	]
+	return not addressee.names_another(
+		structures,
+		(company.name, *company.further_names),
+		[entity.name for entity in (*master.group, *strangers)],
+	)
 
 
 def _street(value: object) -> str:
