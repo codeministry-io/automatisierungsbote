@@ -1066,7 +1066,7 @@ def _book(voucher: Mapping[str, object], action: object) -> str:
 		raise Refused("Bankbote posted another kind of voucher than the preview")
 	for text in notices_of(answer):
 		frappe.get_doc(found["doctype"], found["name"]).add_comment(
-			"Info", frappe._(views.TEMPLATES[Code.BANKBOTE_NOTICE]).format(notice=escape_html(text))
+			"Info", frappe._(views.PHRASES[Code.BANKBOTE_NOTICE]).format(notice=escape_html(text))
 		)
 	return found["name"]
 
