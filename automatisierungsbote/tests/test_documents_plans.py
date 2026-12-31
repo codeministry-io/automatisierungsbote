@@ -145,6 +145,44 @@ class InvoiceTest(TestCase):
 			("5", "10.00", "1.00", "9.00", "45.00"),
 		)
 
+	def test_a_fraction_of_a_unit_is_one_piece_at_its_net_amount_and_says_what_it_printed(self):
+		# An e-invoice bills 0.211 hours; the unit "Nos" takes whole numbers only, and
+		# the draft failed with UOMMustBeIntegerError. Exact at two decimals or not, the quantity is never a fraction.
+		for quantity, price, net in (("0.211", "100.00", "21.10"), ("1.5", "10.00", "15.00")):
+			with self.subTest(quantity=quantity):
+				value = document()
+				value["lines"] = [line("Support", net=net, quantity=quantity, unit_price=price)]
+				value["lines"][0]["unit"] = "HUR"
+				vat = format(Decimal(net) * Decimal("0.19"), ".2f")
+				value["totals"].update(
+					total_net=net, total_vat=vat, total_gross=format(Decimal(net) + Decimal(vat), ".2f")
+				)
+				value["vat_breakdown"][0].update(taxable_amount=net, tax_amount=vat)
+				preview = made(value)[1]
+				(item,) = preview["items"]
+				self.assertEqual(
+					(item["qty"], item["rate"], item["amount"], item["price_list_rate"]),
+					("1", net, net, None),
+				)
+				self.assertIn(f"quantity and price as printed: {quantity} HUR x {price}", item["description"])
+				self.assertEqual(preview["blockers"], [])
+
+	def test_a_fraction_of_a_unit_names_its_allowance_and_charge_and_no_price_it_does_not_print(self):
+		# The description said "2.5 h x 10.00" of a line that also printed an allowance of 5.00, and
+		# "x None" of a line without a price.
+		value = document()
+		value["lines"] = [line("Support", net="20.00", quantity="2.5", unit_price="10.00")]
+		value["lines"][0].update(unit="HUR", allowance_amount="5.00")
+		value["totals"].update(total_net="20.00", total_vat="3.80", total_gross="23.80")
+		value["vat_breakdown"][0].update(taxable_amount="20.00", tax_amount="3.80")
+		(item,) = made(value)[1]["items"]
+		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("1", "20.00", "20.00"))
+		self.assertIn("quantity and price as printed: 2.5 HUR x 10.00, less 5.00", item["description"])
+		value["lines"][0].update(unit_net_price="", allowance_amount="", charge_amount="1.00")
+		(item,) = made(value)[1]["items"]
+		self.assertIn("quantity and price as printed: 2.5 HUR, plus 1.00", item["description"])
+		self.assertNotIn("None", item["description"])
+
 	def test_a_line_that_is_not_exact_at_two_decimals_is_one_piece_at_its_net_amount(self):
 		value = document()
 		value["lines"] = [line("Cable", net="10.00", quantity="3", unit_price="3.33")]
@@ -851,6 +889,25 @@ class TaxRoundingTest(TestCase):
 			broken = {"vat_breakdown": [structure["vat_breakdown"][0] | change]}
 			self.assertFalse(taken(broken), change)
 		self.assertFalse(taken({"vat_breakdown": structure["vat_breakdown"] * 2}))
+
+	def test_a_line_of_no_amount_does_not_widen_the_bound(self):
+		# 55.44 at 19 % is 10.53; printed 10.55 is two cents off, which three lines would explain
+		# but one line of an amount and two of 0.00 do not.
+		row = {"charge_type": "On Net Total", "rate": "19"}
+		structure = {"vat_breakdown": [{"rate": "19", "taxable_amount": "55.44", "tax_amount": "10.55"}]}
+
+		def taken(amounts):
+			items = [{"vat_rate": "19", "amount": amount} for amount in amounts]
+			return plans._take_printed_tax(
+				"domestic", structure, items, plans.Taxes([dict(row)], Decimal("10.55")), 1
+			)
+
+		self.assertFalse(taken(("55.44", "0.00", "0.00")))
+		self.assertFalse(taken(("55.44", None, "-0.00")))
+		self.assertTrue(taken(("20.00", "20.00", "15.44")))
+		# Lines that print no amount, such as those `_per_rate` takes together, still count; only a
+		# line of an amount of 0.00 does not.
+		self.assertTrue(taken((None, None, None)))
 
 	def test_german_vat_printed_on_a_reverse_charge_still_fails_the_totals(self):
 		"""A seller of another member state that prints German VAT although the case is a reverse charge: neither the

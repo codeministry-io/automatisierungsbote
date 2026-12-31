@@ -6,7 +6,9 @@ amount is invented."""
 import json
 
 import frappe
+from erpnext.utilities.transaction_base import UOMMustBeIntegerError
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from frappe.utils import add_days
 
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_files as invented
@@ -37,6 +39,37 @@ FOLDER = f"{intake.INTAKE}/{COMPANY}"
 
 
 MADE_ENTRIES: list[tuple[str, str]] = []
+
+
+def payment_terms(days: int) -> str:
+	"""A Payment Terms Template of one term due `days` after the invoice date."""
+	term = f"Example {days} days net"
+	if not frappe.db.exists("Payment Term", term):
+		frappe.get_doc(
+			{
+				"doctype": "Payment Term",
+				"payment_term_name": term,
+				"due_date_based_on": "Day(s) after invoice date",
+				"credit_days": days,
+				"invoice_portion": 100,
+			}
+		).insert()
+	if not frappe.db.exists("Payment Terms Template", term):
+		frappe.get_doc(
+			{
+				"doctype": "Payment Terms Template",
+				"template_name": term,
+				"terms": [
+					{
+						"payment_term": term,
+						"due_date_based_on": "Day(s) after invoice date",
+						"credit_days": days,
+						"invoice_portion": 100,
+					}
+				],
+			}
+		).insert()
+	return term
 
 
 def clean_folder() -> None:
@@ -187,6 +220,63 @@ class DocumentsActions:
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), invoice.name)
 		kept = frappe.get_all(FILE, {"attached_to_name": invoice.name, "file_name": record.FILE_NAME})
 		self.assertEqual(len(kept), 1)
+
+	def test_the_due_date_of_the_proposal_stands_although_the_supplier_has_payment_terms(self):
+		# ERPNext put the due date at the invoice date plus the 30 days of the
+		# supplier's terms, also for a debit or an invoice already paid. The draft keeps the day of the proposal.
+		terms = payment_terms(30)
+		frappe.db.set_value("Supplier", SUPPLIES, "payment_terms", terms)
+		self.addCleanup(frappe.db.set_value, "Supplier", SUPPLIES, "payment_terms", None)
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual((str(invoice.due_date), invoice.payment_terms_template), (str(DAY), None))
+		self.assertEqual([str(row.due_date) for row in invoice.payment_schedule], [str(DAY)])
+
+	def test_a_draft_brought_up_to_date_takes_the_due_date_of_the_new_proposal(self):
+		# The update kept the payment schedule, from which ERPNext sets the due date again, so a draft
+		# of before F5 stayed 30 days later and a new due date of the proposal was lost.
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file, due_date=str(add_days(DAY, 10))), None)
+		frappe.db.set_value(INVOICE, reference["name"], "due_date", add_days(DAY, 30))
+		frappe.db.set_value("Payment Schedule", {"parent": reference["name"]}, "due_date", add_days(DAY, 30))
+		for due in (DAY, add_days(DAY, 20)):
+			with self.subTest(due=str(due)):
+				actions_site.prepare(self.preview(file, due_date=str(due)), reference)
+				invoice = frappe.get_doc(INVOICE, reference["name"])
+				self.assertEqual(str(invoice.due_date), str(due))
+				self.assertEqual([str(row.due_date) for row in invoice.payment_schedule], [str(due)])
+
+	def test_a_due_date_before_the_date_of_the_invoice_makes_no_draft(self):
+		# Without the supplier's terms ERPNext no longer checks the due date against the date of the
+		# invoice (`validate_due_date`), so the bot does.
+		before = len(frappe.get_all(INVOICE, {"supplier": SUPPLIES}))
+		with self.assertRaises(actions_site.Refused) as refused:
+			actions_site.prepare(self.preview(make_file(), due_date=str(add_days(DAY, -1))), None)
+		self.assertIn("due date", str(refused.exception))
+		self.assertEqual(len(frappe.get_all(INVOICE, {"supplier": SUPPLIES})), before)
+		file = make_file()
+		reference = actions_site.prepare(self.preview(file), None)
+		with self.assertRaises(actions_site.Refused):
+			actions_site.prepare(self.preview(file, due_date=str(add_days(DAY, -1))), reference)
+		self.assertEqual(str(frappe.db.get_value(INVOICE, reference["name"], "due_date")), str(DAY))
+
+	def test_a_fraction_of_a_unit_is_drafted_as_one_piece_in_a_unit_of_whole_numbers(self):
+		# A unit of whole numbers refuses 0.211; the plan makes the line one piece at its
+		# net amount, which ERPNext takes.
+		self.assertTrue(frappe.db.get_value("UOM", "Nos", "must_be_whole_number"))
+		item = self.preview(make_file())["items"][0]
+		fraction = item | {"qty": "0.211", "rate": "473.93", "amount": "100.00", "price_list_rate": None}
+		with self.assertRaises(UOMMustBeIntegerError):
+			actions_site.prepare(self.preview(make_file(), items=[fraction]), None)
+		piece = item | {
+			"qty": "1",
+			"rate": "100.00",
+			"price_list_rate": None,
+			"description": "Support | quantity and price as printed: 0.211 HUR x 473.93",
+		}
+		reference = actions_site.prepare(self.preview(make_file(), items=[piece]), None)
+		invoice = frappe.get_doc(INVOICE, reference["name"])
+		self.assertEqual((invoice.items[0].qty, invoice.items[0].amount, invoice.net_total), (1, 100, 100))
 
 	def test_a_draft_of_a_company_that_carries_its_rates_in_item_templates_gets_its_tax_from_them(self):
 		item_templates = localised_company()
