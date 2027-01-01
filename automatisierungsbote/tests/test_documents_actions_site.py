@@ -223,8 +223,20 @@ class DocumentsActions:
 			(invoice.net_total, invoice.total_taxes_and_charges, invoice.grand_total), (100, 19, 119)
 		)
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), invoice.name)
-		kept = frappe.get_all(FILE, {"attached_to_name": invoice.name, "file_name": record.FILE_NAME})
-		self.assertEqual(len(kept), 1)
+		self.assertEqual(len(self.records(invoice.name)), 1)
+
+	def records(self, name: str) -> dict[str, str]:
+		"""The records attached to an invoice: each File with its name."""
+		rows = frappe.get_all(
+			FILE,
+			{
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": name,
+				"file_name": ["like", "document-record%"],
+			},
+			["name", "file_name"],
+		)
+		return {row.name: row.file_name for row in rows}
 
 	def read(self, file: str, number: str, gross: str = "119.00", **changes) -> dict:
 		"""The preview of a document that was read: its record has the seller, the number and the file that was read."""
@@ -654,10 +666,7 @@ class DocumentsActions:
 		again = actions_site.prepare(self.preview(file, bill_no="RE-CHANGED"), reference)
 		self.assertEqual(again, reference)
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "bill_no"), "RE-CHANGED")
-		self.assertEqual(
-			len(frappe.get_all(FILE, {"attached_to_name": reference["name"], "file_name": record.FILE_NAME})),
-			1,
-		)
+		self.assertEqual(len(self.records(reference["name"])), 1)
 		actions_site.submit(reference)
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
 
@@ -667,9 +676,125 @@ class DocumentsActions:
 		actions_site.discard(reference, "settled another way")
 		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
 		self.assertIsNone(frappe.db.get_value(FILE, file, "attached_to_name"))
-		self.assertFalse(
-			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
+		self.assertEqual(self.records(reference["name"]), {})
+
+	def renamed(self) -> tuple[str, dict, str]:
+		"""A draft beside another one, so that the site stores its record under another name: the file, the reference
+		of the draft and the File of its record."""
+		actions_site.prepare(self.read(make_file(), f"RE-{frappe.generate_hash(length=6)}"), None)
+		file = make_file()
+		reference = actions_site.prepare(self.read(file, f"RE-{frappe.generate_hash(length=6)}"), None)
+		((kept, file_name),) = self.records(reference["name"]).items()
+		self.assertNotEqual(file_name, record.FILE_NAME)
+		return file, reference, kept
+
+	def by_a_person(self, name: str) -> list[str]:
+		"""Files a person attached to an invoice under the name of a record: a JSON of their own and a copy of a
+		record."""
+		copied = json.dumps({"format": 1, "document": {"copied": frappe.generate_hash(length=8)}})
+		files = [
+			file_of(
+				content.encode(),
+				file_name=f"document-record_{label}.json",
+				attached_to_doctype=INVOICE,
+				attached_to_name=name,
+			)
+			for label, content in (
+				("mine", json.dumps({"mine": frappe.generate_hash(length=8)})),
+				("copy", copied),
+			)
+		]
+		for each in files:
+			frappe.db.set_value(FILE, each, "owner", "Guest", update_modified=False)
+		return files
+
+	def test_a_discarded_draft_leaves_no_record_behind_where_the_site_renamed_it(self):
+		file, reference, kept = self.renamed()
+		actions_site.discard(reference, "settled another way")
+		self.assertFalse(frappe.db.exists(FILE, kept))
+		self.assertTrue(intake_site.applies(frappe.get_doc(FILE, file)))
+
+	def test_a_draft_a_person_deletes_takes_its_renamed_record_with_it(self):
+		file, reference, kept = self.renamed()
+		frappe.db.set_value(
+			INVOICE, reference["name"], "automation_decision", "AUTO-DEC-0001", update_modified=False
 		)
+		frappe.delete_doc(INVOICE, reference["name"])
+		self.assertFalse(frappe.db.exists(FILE, kept))
+		self.assertTrue(intake_site.applies(frappe.get_doc(FILE, file)))
+
+	def test_a_draft_brought_up_to_date_carries_the_record_of_the_new_proposal_alone(self):
+		file, reference, kept = self.renamed()
+		number = f"RE-{frappe.generate_hash(length=6)}"
+		preview = self.read(file, number)
+		actions_site.prepare(preview, reference)
+		(current,) = self.records(reference["name"])
+		found = record.load(frappe.get_doc(FILE, current).get_content())
+		self.assertEqual(found["document"]["document"]["number"], number)
+		self.assertFalse(frappe.db.exists(FILE, kept))
+		actions_site.prepare(preview, reference)
+		self.assertEqual(list(self.records(reference["name"])), [current])
+		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
+
+	def test_an_invoice_keeps_its_renamed_record_when_a_copy_of_the_document_is_attached(self):
+		_file, reference, _kept = self.renamed()
+		actions_site.submit(reference)
+		before = self.records(reference["name"])
+		copy = make_file("copy.pdf")
+		preview = self.read(copy, "RE-COPY") | {
+			"action": "documents.attach_to_invoice",
+			"kind": "duplicate",
+			"target": reference["name"],
+		}
+		actions_site.attach_to_invoice(preview)
+		self.assertEqual(self.records(reference["name"]), before)
+
+	def test_an_invoice_booked_by_hand_gets_the_record_beside_a_file_of_a_similar_name(self):
+		name = self.booked_by_hand(f"RE-{frappe.generate_hash(length=6)}")
+		mine = file_of(
+			json.dumps({"mine": name}).encode(),
+			file_name="document-record_mine.json",
+			attached_to_doctype=INVOICE,
+			attached_to_name=name,
+		)
+		copy = make_file("copy.pdf")
+		preview = self.read(copy, "RE-COPY") | {
+			"action": "documents.attach_to_invoice",
+			"kind": "duplicate",
+			"target": name,
+		}
+		actions_site.attach_to_invoice(preview)
+		(added,) = set(self.records(name)) - {mine}
+		self.assertEqual(record.load(frappe.get_doc(FILE, added).get_content())["format"], 1)
+
+	def test_a_file_a_person_attached_under_the_name_of_a_record_is_never_removed(self):
+		for case in ("discarded", "deleted"):
+			with self.subTest(case=case):
+				file, reference, kept = self.renamed()
+				theirs = self.by_a_person(reference["name"])
+				actions_site.prepare(self.read(file, f"RE-{frappe.generate_hash(length=6)}"), reference)
+				(current,) = set(self.records(reference["name"])) - set(theirs)
+				self.assertNotEqual(current, kept)
+				if case == "discarded":
+					actions_site.discard(reference, "settled another way")
+				else:
+					frappe.db.set_value(
+						INVOICE,
+						reference["name"],
+						"automation_decision",
+						"AUTO-DEC-0001",
+						update_modified=False,
+					)
+					frappe.delete_doc(INVOICE, reference["name"])
+				self.assertFalse(frappe.db.exists(FILE, current))
+				for each in theirs:
+					self.assertTrue(frappe.get_doc(FILE, each).get_content())
+
+	def test_a_draft_with_a_file_a_person_named_like_a_record_is_checked_by_its_own_and_submitted(self):
+		_file, reference, _kept = self.renamed()
+		self.by_a_person(reference["name"])
+		actions_site.submit(reference)
+		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
 
 	def test_the_submitted_draft_agrees_with_its_proposal_and_a_corrected_one_names_the_difference(self):
 		file = make_file()
@@ -715,9 +840,7 @@ class DocumentsActions:
 		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
 		self.assertTrue(frappe.db.exists(FILE, file))
 		self.assertIsNone(frappe.db.get_value(FILE, file, "attached_to_name"))
-		self.assertFalse(
-			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
-		)
+		self.assertEqual(self.records(reference["name"]), {})
 
 	def test_a_draft_of_no_decision_and_a_submitted_invoice_keep_their_files_where_they_are(self):
 		file = make_file()
@@ -744,9 +867,7 @@ class DocumentsActions:
 		self.assertEqual(len(copies), 1)
 		actions_site.prepare(preview, reference)
 		self.assertEqual(frappe.db.count(FILE, {"attached_to_name": reference["name"], "file_url": url}), 1)
-		self.assertEqual(
-			frappe.db.count(FILE, {"attached_to_name": reference["name"], "file_name": record.FILE_NAME}), 1
-		)
+		self.assertEqual(len(self.records(reference["name"])), 1)
 		self.assertTrue(frappe.get_doc(FILE, file).get_content())
 
 	def test_an_upload_a_person_filed_meanwhile_is_refused_with_the_reason_of_the_framework(self):
@@ -886,7 +1007,7 @@ class DocumentsActions:
 		self.assertFalse(frappe.db.exists(FILE, second))
 		names = frappe.get_all(FILE, {"attached_to_name": reference["name"]}, pluck="file_name")
 		self.assertIn(json.loads(done["files"])[0]["file_name"], names)
-		self.assertIn(record.FILE_NAME, names)
+		self.assertEqual(len(self.records(reference["name"])), 1)
 		self.assertEqual(frappe.db.get_value(FILE, first, "attached_to_name"), reference["name"])
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
 		self.assertTrue(frappe.get_doc(FILE, json.loads(done["files"])[0]["new"]).get_content())
@@ -923,10 +1044,7 @@ class DocumentsActions:
 		reference = actions_site.prepare(self.preview(file), None)
 		actions_site.submit(reference)
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), reference["name"])
-		self.assertEqual(
-			len(frappe.get_all(FILE, {"attached_to_name": reference["name"], "file_name": record.FILE_NAME})),
-			1,
-		)
+		self.assertEqual(len(self.records(reference["name"])), 1)
 		if self.protected:
 			with self.assertRaises(frappe.ValidationError):
 				frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
