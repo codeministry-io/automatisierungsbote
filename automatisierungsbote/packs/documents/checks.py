@@ -157,9 +157,10 @@ def recipient_printed(facts: Mapping[str, object], preview: Mapping[str, object]
 
 
 def addressee_confirmed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
-	"""A further name of the company, such as the name of its owner, is on private purchases too. Where a reading said a
-	person or nothing, or an e-invoice gives nothing but that name, a person confirms that the document belongs to the
-	business; a decision without the fact fails too."""
+	"""A further name of the company, such as the name of its owner, is on private purchases too. Where nothing but
+	such a name makes the addressee the company, a person confirms that the document belongs to the business, whatever
+	the readings say: they are told the further names, so they cannot tell the two apart. A decision without the fact
+	fails too."""
 	alone = facts.get(addressee.BY_NAME_FACT) is not False
 	return _result(ADDRESSEE_CONFIRMED, not alone, "addressee_confirmed", "addressee_by_name_alone")
 

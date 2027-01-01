@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 4d757b9c922c2e6e637870834e2ceb5184a8e96cd33e61fba4721153edda309e -->
+<!-- translated from CHANGELOG.md sha256 710f4cd2f7f4a317ad2a1c91a2bb8c5db953935c69e78ffa367a4e6d6a2e8389 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -9,7 +9,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 ### Hinzugefügt
 
-- Die Automation Company Settings haben das Feld Weitere Namen auf Belegen: Namen, die eingehende Belege für das Unternehmen neben seinem eigenen drucken, einer je Zeile, etwa der Name der Inhaberin eines Einzelunternehmens. Ein Beleg, der einen davon vollständig und keine andere USt-IdNr. druckt, ist an das Unternehmen gerichtet, und zwei Lesungen, die den Adressaten nur einmal das Unternehmen und einmal eine Person nennen, stimmen überein. Ein weiteres Wort, etwa eine Rechtsform, macht daraus einen anderen Namen, und ein anderes Unternehmen in einer weiteren Zeile der Anschrift hält den Beleg vom Unternehmen fern. Wo eine Lesung eine Person oder nichts nannte oder eine E-Rechnung nur den Namen liefert, lässt die neue Prüfung `documents.addressee_confirmed` eine Person den Entwurf bestätigen; ein leeres Feld ändert nichts ([Paket Belege](docs/de/documents.md#weitere-namen-des-unternehmens)).
+- Die Automation Company Settings haben das Feld Weitere Namen auf Belegen: Namen, die eingehende Belege für das Unternehmen neben seinem eigenen drucken, einer je Zeile, etwa der Name der Inhaberin eines Einzelunternehmens. Ein Beleg, der einen davon vollständig und keine andere USt-IdNr. druckt, ist an das Unternehmen gerichtet, und zwei Lesungen, die den Adressaten nur einmal das Unternehmen und einmal eine Person nennen, stimmen überein. Ein weiteres Wort, etwa eine Rechtsform, macht daraus einen anderen Namen, und ein anderes Unternehmen in einer weiteren Zeile der Anschrift hält den Beleg vom Unternehmen fern. Wo nichts als ein solcher Name den Adressaten zum Unternehmen macht, lässt die neue Prüfung `documents.addressee_confirmed` immer eine Person den Entwurf bestätigen, weil er ein privater Einkauf sein kann; ein leeres Feld ändert nichts ([Paket Belege](docs/de/documents.md#weitere-namen-des-unternehmens)).
 - Ein Absender, der der Site Dokumente übergibt, kann über `automatisierungsbote.arrivals.arrived` nach dem Hash des Inhalts fragen, welche seiner Dateien angekommen sind, auch nachdem eine abgelegt, verschoben oder durch eine Kopie ersetzt wurde ([Paket Belege](docs/de/documents.md#welche-dateien-eines-absenders-angekommen-sind)).
 - Was Bankbote zu einem Beleg sagt, den es bucht, etwa dass die Umsatzsteuer einer Kundenzahlung nicht umgebucht wird, steht als Hinweis im Vorschlag und als Kommentar am Beleg; es ging verloren ([Paket Buchhaltung](docs/de/accounting.md)).
 

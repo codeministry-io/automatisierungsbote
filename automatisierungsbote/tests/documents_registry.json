@@ -2673,7 +2673,7 @@
 						{
 							"type": "boolean",
 							"key": "addressee_by_name_alone",
-							"label": "The addressee is the company by a further name alone, and a reading said a person or nothing",
+							"label": "The addressee is the company by a further name alone",
 							"choices": [],
 							"document_type": null,
 							"observed": false

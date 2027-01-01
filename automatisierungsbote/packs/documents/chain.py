@@ -95,7 +95,7 @@ STAGE_FACTS = (
 	Fact(
 		addressee.BY_NAME_FACT,
 		FactType.BOOLEAN,
-		"The addressee is the company by a further name alone, and a reading said a person or nothing",
+		"The addressee is the company by a further name alone",
 	),
 	Fact("document_route", FactType.CODE, "What becomes of the document", choices=ROUTES),
 	Fact("hold_reason", FactType.CODE, "Why the document is held for a person"),
@@ -512,11 +512,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	):
 		made[ADDRESSEE_FACT] = kind
 	made[addressee.BY_NAME_FACT] = kind == fixed_rules.COMPANY and (
-		overruled
-		or (
-			master_kind(structure, _without_further_names(master)) != kind
-			and kind not in addressee.kinds(printed)
-		)
+		overruled or master_kind(structure, _without_further_names(master)) != kind
 	)
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
