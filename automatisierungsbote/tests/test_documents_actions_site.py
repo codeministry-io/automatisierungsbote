@@ -14,7 +14,7 @@ from automatisierungsbote.core.results import CaseChanged
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_data
 from automatisierungsbote.tests import documents_files as invented
-from automatisierungsbote.tests.helpers import site_guard
+from automatisierungsbote.tests.helpers import other_connection, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
 	DAY,
@@ -306,11 +306,11 @@ class DocumentsActions:
 		name = f"EXAMPLE-{frappe.generate_hash(length=8)}"
 
 		def remove() -> None:
-			with self.secondary_connection():
+			with other_connection():
 				frappe.db.delete(INVOICE, {"name": name})
 				frappe.db.commit()
 
-		with self.secondary_connection():
+		with other_connection():
 			invoice = frappe.get_doc(
 				{
 					"doctype": INVOICE,

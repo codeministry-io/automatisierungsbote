@@ -7,7 +7,7 @@ from unittest import mock
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from automatisierungsbote.tests.helpers import site_guard
+from automatisierungsbote.tests.helpers import other_connection, site_guard
 from automatisierungsbote.transactions import latest, rollback_to
 
 setUpModule, tearDownModule = site_guard()
@@ -55,14 +55,14 @@ class LatestTest(IntegrationTestCase):
 	"""A transaction keeps seeing the rows as they were when it first read; `latest` reads what stands now."""
 
 	def remove(self, name: str) -> None:
-		with self.secondary_connection():
+		with other_connection():
 			frappe.db.delete("ToDo", {"name": name})
 			frappe.db.commit()
 
 	def test_it_sees_what_another_connection_committed_since_and_the_transaction_goes_on_as_it_was(self):
 		frappe.db.count("ToDo")
 		mine = note("Open in the transaction of the test")
-		with self.secondary_connection():
+		with other_connection():
 			other = note("Committed by another connection")
 			frappe.db.commit()
 		self.addCleanup(self.remove, other)

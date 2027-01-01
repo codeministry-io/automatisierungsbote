@@ -283,6 +283,22 @@ def roll_back_each_test(test) -> None:
 	test.addCleanup(frappe.db.rollback)
 
 
+@contextmanager
+def other_connection():
+	"""Inside, `frappe.db` is a connection of its own, as another user's request has one, and a commit commits only what
+	that connection wrote. Frappe's `secondary_connection` stays switched on after its first use and rolls the
+	connection of the test back, with what the class made in it."""
+	own, user = frappe.local.db, frappe.session.user
+	frappe.connect()
+	other = frappe.local.db
+	try:
+		yield
+	finally:
+		frappe.local.db = own
+		other.close()
+		frappe.set_user(user)
+
+
 def remove_when_done(test, doctype: str, name: str) -> str:
 	"""Registers a row that a step of the test commits, such as a request or a worker in a connection of its own, which
 	no rollback takes back: when the test ends, what the test left open is rolled back, the row is deleted with its
