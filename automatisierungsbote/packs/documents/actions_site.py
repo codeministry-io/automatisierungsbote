@@ -10,7 +10,7 @@ names both amounts."""
 import json
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 from automatisierungsbote.core.results import CaseChanged
 from automatisierungsbote.packs.documents import comparison, duplicates, intake, plans, record, site_values
@@ -251,8 +251,93 @@ def _is_queue_copy(file: str) -> bool:
 	)
 
 
-def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> list[str]:
-	"""Attaches the files of the bundle and the record of the document to a document; returns the names of the files
+class _Record(NamedTuple):
+	"""A record attached to an invoice: its File, what it holds, and whether the app made it for this invoice."""
+
+	file: str
+	content: dict[str, Any]
+	own: bool
+
+
+def _records(name: str) -> list[_Record]:
+	"""The records attached to an invoice, the newest first. A name proves nothing, because a person may upload a file
+	of a similar one: a record also holds what a record holds, and is neither a file its bundle lists nor the copy of an
+	upload, which are originals. The app made it where the user who made the draft made the file too, which is the
+	acting user for both; a copy of a record a person attached is a record but not the app's. Only a record of the
+	app's may be deleted, and only one of a draft."""
+	import frappe
+
+	owner = frappe.db.get_value(INVOICE, name, "owner")
+	found = []
+	for row in frappe.get_all(
+		FILE,
+		filters={"attached_to_doctype": INVOICE, "attached_to_name": name},
+		fields=["name", "file_name", "owner"],
+		order_by="creation desc, name",
+	):
+		if not record.is_record(row.file_name) or _is_queue_copy(row.name):
+			continue
+		try:
+			content = record.load(frappe.get_doc(FILE, row.name).get_content())
+		except ValueError, OSError:
+			continue
+		found.append(_Record(row.name, content, row.owner == owner))
+	listed = [each.content.get("bundle_files") for each in found]
+	originals = {
+		str(entry.get("file"))
+		for entries in listed
+		if isinstance(entries, list)
+		for entry in entries
+		if isinstance(entry, dict)
+	}
+	return [each for each in found if each.file not in originals]
+
+
+def _own_records(name: str) -> list[str]:
+	"""The Files of the records the app made for a draft, the newest first; none for an invoice that is no draft, whose
+	record stays for good."""
+	import frappe
+
+	if frappe.db.get_value(INVOICE, name, "docstatus") != 0:
+		return []
+	return [each.file for each in _records(name) if each.own]
+
+
+def _add_record(text: str, target: str) -> str:
+	"""Attaches the record of a document to an invoice; returns its File, whose name the site may have added to."""
+	import frappe
+
+	return (
+		frappe.get_doc(
+			{
+				"doctype": FILE,
+				"file_name": record.FILE_NAME,
+				"content": text.encode(),
+				"is_private": 1,
+				"attached_to_doctype": INVOICE,
+				"attached_to_name": target,
+			}
+		)
+		.insert(ignore_permissions=True)
+		.name
+	)
+
+
+def _keep_record(text: str, draft: str) -> None:
+	"""Leaves a draft with the record of its proposal alone: a record of the app's from an earlier proposal goes."""
+	import frappe
+
+	before = {each.file: each.content for each in _records(draft) if each.own}
+	current = next((file for file, content in before.items() if content == record.load(text)), None)
+	if current is None:
+		current = _add_record(text, draft)
+	for file in _own_records(draft):
+		if file != current:
+			frappe.delete_doc(FILE, file, ignore_permissions=True, force=True)
+
+
+def _attach(preview: Mapping[str, Any], target: str) -> list[str]:
+	"""Attaches the files of the bundle and the record of the document to a draft invoice; returns the names of the files
 	of the bundle it attached, so that a discard can give them back."""
 	import frappe
 
@@ -265,23 +350,12 @@ def _attach(preview: Mapping[str, Any], target: str, doctype: str = INVOICE) -> 
 		frappe.db.set_value(
 			FILE,
 			item["file"],
-			{"attached_to_doctype": doctype, "attached_to_name": target},
+			{"attached_to_doctype": INVOICE, "attached_to_name": target},
 			update_modified=False,
 		)
 		names.append(item["file"])
-	if preview.get("record") and not frappe.db.exists(
-		FILE, {"attached_to_doctype": doctype, "attached_to_name": target, "file_name": record.FILE_NAME}
-	):
-		frappe.get_doc(
-			{
-				"doctype": FILE,
-				"file_name": record.FILE_NAME,
-				"content": preview["record"].encode(),
-				"is_private": 1,
-				"attached_to_doctype": doctype,
-				"attached_to_name": target,
-			}
-		).insert(ignore_permissions=True)
+	if preview.get("record"):
+		_keep_record(preview["record"], target)
 	return names
 
 
@@ -359,19 +433,17 @@ def _refuse_booked(
 
 
 def _attached(name: str) -> tuple[dict[str, Any], list[str]]:
-	"""The record attached to an invoice, the newest where there are several and empty where a person removed it, and
-	the other files attached to it."""
+	"""The record attached to an invoice, the newest the app made, else the newest there is, and empty where a person
+	removed it; and the other files attached to it."""
 	import frappe
 
-	rows = frappe.get_all(
-		FILE,
-		filters={"attached_to_doctype": INVOICE, "attached_to_name": name},
-		fields=["name", "file_name"],
-		order_by="creation desc, name",
+	kept = _records(name)
+	found = next((each for each in kept if each.own), kept[0] if kept else None)
+	names = {each.file for each in kept}
+	files = frappe.get_all(
+		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": name}, pluck="name"
 	)
-	records = [row.name for row in rows if record.is_record(row.file_name)]
-	found = record.load(frappe.get_doc(FILE, records[0]).get_content()) if records else {}
-	return found, [row.name for row in rows if row.name not in records]
+	return found.content if found else {}, [file for file in files if file not in names]
 
 
 def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> dict[str, str]:
@@ -432,10 +504,11 @@ def discard(reference: Mapping[str, str], reason: str) -> None:
 	"""Removes a draft nobody changed, and gives the original files back to the intake."""
 	import frappe
 
+	records = _own_records(reference["name"])
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": reference["name"]}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME or _is_queue_copy(name):
+		if name in records or _is_queue_copy(name):
 			frappe.delete_doc(FILE, name, ignore_permissions=True, force=True)
 		else:
 			frappe.db.set_value(
@@ -529,20 +602,15 @@ def _copy_to(preview: Mapping[str, Any], target: str) -> list[dict[str, Any]]:
 			}
 		)
 		frappe.delete_doc(FILE, original.name, ignore_permissions=True, force=True)
-	if preview.get("record") and not frappe.db.exists(
-		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": target, "file_name": record.FILE_NAME}
-	):
-		kept = frappe.get_doc(
+	if preview.get("record") and not _records(target):
+		made.append(
 			{
-				"doctype": FILE,
+				"new": _add_record(preview["record"], target),
 				"file_name": record.FILE_NAME,
-				"content": preview["record"].encode(),
+				"folder": None,
 				"is_private": 1,
-				"attached_to_doctype": INVOICE,
-				"attached_to_name": target,
 			}
-		).insert(ignore_permissions=True)
-		made.append({"new": kept.name, "file_name": record.FILE_NAME, "folder": None, "is_private": 1})
+		)
 	return made
 
 
@@ -716,10 +784,11 @@ def release_files(document: Any, method: str | None = None) -> None:
 
 	if document.docstatus != 0 or not document.get(DECISION_FIELD):
 		return
+	records = _own_records(document.name)
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": document.name}, pluck="name"
 	):
-		if frappe.db.get_value(FILE, name, "file_name") == record.FILE_NAME:
+		if name in records:
 			continue
 		if _is_queue_copy(name):
 			_note_deleted(name, document.name)

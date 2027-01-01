@@ -24,6 +24,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Fixed
 
 - A document a person booked by hand while its proposal was open, or while its evaluation ran, is no longer booked a second time. Directly before a draft invoice is made and before it is submitted, the action checks again that no posted document holds the file and no other invoice has the seller's number; otherwise nothing is booked, the person who confirms is told which document it is, and the case is evaluated again without its draft ([Documents pack](docs/en/documents.md#actions)).
+- The record of a document goes with its draft invoice also where the site stored it under a longer name, as it does for every record but the first: a discarded draft left it behind as a loose file, and a draft brought up to date kept the old record beside the new one. A file a person attached under a similar name is never deleted ([Documents pack](docs/en/documents.md#actions)).
 - An invoice of a seller of another member state is no longer held because only one kind of reading gives its reverse charge as a VAT row, where the VAT ID of the seller, which both give, decides the tax case anyway ([Documents pack](docs/en/documents.md#the-rules)).
 - The photo of a phone that carries further pictures after the photo, such as its preview, is read as an image instead of having no page.
 - A photo taken sideways is turned as its EXIF orientation says before it is read.

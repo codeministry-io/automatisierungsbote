@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 611854e663a4710551a5e113dbec316720f142d21861b54d3fdbb4a24597278a -->
+<!-- translated from CHANGELOG.md sha256 369add579ac056c57f9e445ae7cfa3310fd09cfda09c2ec747c245eb694c848e -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -25,6 +25,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Behoben
 
 - Ein Beleg, den eine Person von Hand gebucht hat, während sein Vorschlag offen war oder seine Auswertung lief, wird nicht mehr ein zweites Mal gebucht. Unmittelbar bevor ein Rechnungsentwurf gemacht und bevor er eingereicht wird, prüft die Aktion noch einmal, dass kein gebuchter Beleg die Datei hält und keine andere Rechnung die Nummer des Verkäufers hat; sonst wird nichts gebucht, die Person, die bestätigt, erfährt, welcher Beleg es ist, und der Fall wird ohne seinen Entwurf neu bewertet ([Paket Belege](docs/de/documents.md#aktionen)).
+- Der Datensatz eines Belegs geht mit seinem Rechnungsentwurf auch dann, wenn die Site ihn unter einem längeren Namen abgelegt hat, wie sie es bei jedem Datensatz außer dem ersten tut: Ein verworfener Entwurf ließ ihn als lose Datei zurück, und ein aufgefrischter Entwurf behielt den alten Datensatz neben dem neuen. Eine Datei, die eine Person unter einem ähnlichen Namen angehängt hat, wird nie gelöscht ([Paket Belege](docs/de/documents.md#aktionen)).
 - Eine Rechnung eines Verkäufers aus einem anderen Mitgliedstaat wird nicht mehr angehalten, weil nur eine Art von Lesung ihre Steuerschuldnerschaft des Leistungsempfängers als Steuerzeile liefert, wo die USt-IdNr. des Verkäufers, die beide liefern, den Steuerfall ohnehin entscheidet ([Paket Belege](docs/de/documents.md#die-regeln)).
 - Das Foto eines Telefons, das hinter dem Foto weitere Bilder trägt, etwa seine Vorschau, wird als Bild gelesen, statt keine Seite zu haben.
 - Ein quer aufgenommenes Foto wird vor dem Lesen gedreht, wie seine EXIF-Ausrichtung es sagt.
