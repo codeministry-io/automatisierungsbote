@@ -124,7 +124,7 @@ The DocTypes of the core are in `automatisierungsbote/automatisierungsbote/docty
 - **`flow_adapter.py`** is the one module that touches Frappe's Flow module and the model library the app declares: it resolves the Flow Model of a company and asks it the question of a model step ([Model steps](model-steps.md#configuration)).
 - **`reports.py`** reads the site for the reports and the rule sheet and returns what `records/` computes from it; it writes nothing.
 - **`guard.py`** is the guard of what only the app writes: decisions, and the state and mode of a rule.
-- **`transactions.py`** rolls back to a savepoint of the app also when the database has already ended the transaction, as on a deadlock ([Engine](engine.md#transactions-and-savepoints)).
+- **`transactions.py`** rolls back to a savepoint of the app also when the database has already ended the transaction, as on a deadlock ([Engine](engine.md#transactions-and-savepoints)), and reads through a connection of its own what other transactions have committed since the open one began.
 - **`access.py`** is the one place that checks who may handle decisions (the reviewer and the manager) and who may manage rules and settings (the manager), with the roles named in `core/lifecycle.py`; a refusal names the role needed.
 - **`site_registry.py`** builds the registry of the site from the packs once; the tests replace it with a pack of their own.
 - **`messages.py`** holds the messages of the server as English source texts.

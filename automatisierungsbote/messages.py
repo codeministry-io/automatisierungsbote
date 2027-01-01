@@ -105,6 +105,7 @@ DRAFT_NOTE = "Automatisierungsbote made this draft for the decision {0}."
 DRAFT_DISCARD_REJECTED = "The proposal was rejected."
 DRAFT_DISCARD_BY_HAND = "A person handled the document by hand."
 DRAFT_DISCARD_SETTLED = "The rule no longer proposes it."
+DRAFT_DISCARD_CHANGED = "The case changed since the proposal."
 SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.

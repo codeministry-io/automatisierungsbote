@@ -8,11 +8,13 @@ rounding line: where ERPNext works out totals other than the document prints, th
 names both amounts."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from automatisierungsbote.packs.documents import comparison, intake, plans, record, site_values
+from automatisierungsbote.core.results import CaseChanged
+from automatisierungsbote.packs.documents import comparison, duplicates, intake, plans, record, site_values
+from automatisierungsbote.packs.documents.fixed_rules import Effect
 
 INVOICE = "Purchase Invoice"
 FILE = "File"
@@ -313,9 +315,63 @@ def _due_differing(preview: Mapping[str, Any], document: Any) -> str:
 	return ""
 
 
+def _refuse_booked(
+	values: Mapping[str, Any], found: Mapping[str, Any], files: Sequence[str], own: str = ""
+) -> None:
+	"""Refuses a document that was booked since its decision, so that its case is evaluated again: by the same questions
+	the chain asks, of the same reading and the same file, or a case the chain finds new would be refused for ever.
+	`values` are the fields of the invoice, `found` the record of the document, `files` stand in for the file that was
+	read where the record lists none, and `own` is the draft of the decision, which is no duplicate of itself. The
+	transaction of the engine began before the model read the document and does not see what was committed since, so
+	both are asked: what it holds itself and what is committed now."""
+	from automatisierungsbote.packs.documents import documents_site
+	from automatisierungsbote.transactions import latest
+
+	read = record.read_file(found)
+	if read or found.get("bundle_files"):
+		files = [read] if read else []
+	document = found.get("document") or {
+		"document": {
+			"number": values.get("bill_no") or "",
+			"type": duplicates.CREDIT_NOTE if values.get("is_return") else duplicates.INVOICE,
+		}
+	}
+
+	def look() -> None:
+		import frappe
+
+		for file in files:
+			posted = documents_site.posted_with(file, values["company"])
+			if posted:
+				raise CaseChanged("posted_document", frappe._(plans.POSTED_MEANWHILE).format(posted))
+		seen = duplicates.find_duplicate(
+			document, documents_site.seen_documents(values["company"]), values.get("supplier") or "", own
+		)
+		if seen.effect != Effect.NONE:
+			name = seen.detail.get("attach_to") or seen.detail["existing"]
+			raise CaseChanged(
+				seen.code.value, frappe._(plans.BOOKED_MEANWHILE).format(f"{frappe._(INVOICE)} {name}")
+			)
+
+	look()
+	with latest():
+		look()
+
+
+def _attached_record(name: str) -> dict[str, Any]:
+	"""The record attached to an invoice, empty where a person removed it."""
+	import frappe
+
+	file = frappe.db.get_value(
+		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": name, "file_name": record.FILE_NAME}
+	)
+	return record.load(frappe.get_doc(FILE, file).get_content()) if file else {}
+
+
 def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> dict[str, str]:
 	"""Makes the draft purchase invoice for the preview, or brings the draft `existing` up to date, with the original
-	and the record attached; the draft is not made where ERPNext works out other totals than the document prints."""
+	and the record attached; the draft is not made where ERPNext works out other totals than the document prints, and
+	not for a document that was booked since the decision."""
 	import frappe
 
 	plain = _plain(preview)
@@ -325,6 +381,12 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	early = _due_too_early(plain)
 	if early:
 		raise Refused(early)
+	_refuse_booked(
+		plain,
+		record.load(plain["record"]) if plain.get("record") else {},
+		[item["file"] for item in plain["files"]],
+		existing["name"] if existing else "",
+	)
 	values = _values(plain)
 	taxes = _taxes(plain["tax_rows"])
 	if existing:
@@ -350,10 +412,21 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 
 
 def submit(reference: Mapping[str, str]) -> dict[str, str]:
-	"""Submits the draft as it stands."""
+	"""Submits the draft as it stands, unless the document was booked since the draft was made."""
 	import frappe
 
-	frappe.get_doc(INVOICE, reference["name"]).submit()
+	document = frappe.get_doc(INVOICE, reference["name"])
+	files = frappe.get_all(
+		FILE,
+		filters={
+			"attached_to_doctype": INVOICE,
+			"attached_to_name": document.name,
+			"file_name": ["!=", record.FILE_NAME],
+		},
+		pluck="name",
+	)
+	_refuse_booked(document.as_dict(), _attached_record(document.name), files, document.name)
+	document.submit()
 	return {"doctype": INVOICE, "name": reference["name"]}
 
 

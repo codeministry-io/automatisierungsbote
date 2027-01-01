@@ -9,6 +9,7 @@ usable is named with the codes of its failed checks and never with its values.""
 import json
 from collections.abc import Callable, Mapping, Sequence
 
+from automatisierungsbote.packs.documents import intake
 from automatisierungsbote.packs.documents.consensus import Consensus, Observation, RateLine, ReadingNote
 
 FORMAT = 1
@@ -67,6 +68,20 @@ def load(text: str | bytes) -> dict[str, object]:
 	if not isinstance(record, dict) or record.get("format") != FORMAT:
 		raise ValueError("this is no record of a document in a layout this app reads")
 	return record
+
+
+def read_file(record: Mapping[str, object]) -> str | None:
+	"""The File of the bundle that was read, as the facts name it (`document_file`); None for an e-invoice alone and for
+	a record that lists no files."""
+	listed = record.get("bundle_files")
+	return next(
+		(
+			str(entry["file"])
+			for entry in (listed if isinstance(listed, list) else ())
+			if entry.get("role") in intake.READ
+		),
+		None,
+	)
 
 
 def write(

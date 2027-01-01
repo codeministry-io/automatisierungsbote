@@ -99,6 +99,8 @@ EMBEDDED = "embedded_data"
 DOCUMENT = "document"
 UNREADABLE_DATA = "unreadable_data"
 OTHER = "other"
+READ = (DOCUMENT, EMBEDDED)
+"""The roles of a file that is read as a document, a PDF or an image."""
 CARRYING = (DATA, EMBEDDED)
 """The roles of a file that carries an e-invoice."""
 UNREADABLE_EMBEDDED = frozenset({einvoice.NOT_XML, einvoice.DOCTYPE, einvoice.NOT_AN_EINVOICE})

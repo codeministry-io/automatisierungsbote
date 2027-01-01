@@ -862,9 +862,13 @@ def confirm(decision: str, remedies: str | None = None) -> None:
 def _evaluate_again(doc, changed: CaseChanged) -> None:
 	"""A confirmation whose case changed since the proposal: nothing is executed, the case is evaluated again in a new
 	generation as the acting user of the company, as the sweep schedules it, and the person is told so, to confirm the
-	new proposal with its new figures."""
+	new proposal with its new figures. The draft of the proposal goes first: it may hold what makes the document a case,
+	such as the file of a receipt, and the new evaluation would take it for a document booked before."""
 	from automatisierungsbote import engine
 
+	draft = draft_of(doc.as_dict())
+	if draft:
+		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_CHANGED)
 	with _as(acting_user(doc.company)):
 		engine._schedule_again(site_registry.registry(), doc)
 	frappe.msgprint(_(messages.CASE_CHANGED).format(changed.code, str(changed)), indicator="orange")

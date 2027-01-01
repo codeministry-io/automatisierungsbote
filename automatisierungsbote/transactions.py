@@ -5,7 +5,13 @@ MariaDB rolls back the whole transaction, its savepoints with it. Rolling back t
 no longer exists, and that error would hide the one that ended the transaction. `rollback_to` rolls back to the
 savepoint where it stands, and otherwise rolls back Frappe's side of the transaction too, which drops the callbacks
 registered for its commit, and says so; the caller then stops what relied on the transaction instead of going on as
-if the work before the savepoint were still there."""
+if the work before the savepoint were still there.
+
+A transaction also keeps seeing the rows as they were when it first read, and the one of an evaluation lasts as long
+as its model calls. `latest` reads what other transactions have committed since."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import frappe
 
@@ -24,3 +30,28 @@ def rollback_to(save_point: str) -> bool:
 		frappe.db.rollback()
 		return False
 	return True
+
+
+@contextmanager
+def latest() -> Iterator[None]:
+	"""Inside, the site is read through a connection of its own, which sees what is committed now and nothing of the
+	open transaction; the open transaction goes on afterwards as it was. Only for reading: nothing written inside is
+	committed. A locking read in the open transaction would see the same but would lock what it reads until the commit.
+	A connection that cannot be made is an error."""
+	from frappe.database import get_db
+
+	conf, own = frappe.local.conf, frappe.local.db
+	fresh = get_db(
+		socket=conf.db_socket,
+		host=conf.db_host,
+		port=conf.db_port,
+		user=conf.db_user or conf.db_name,
+		password=conf.db_password,
+		cur_db_name=conf.db_name,
+	)
+	frappe.local.db = fresh
+	try:
+		yield
+	finally:
+		frappe.local.db = own
+		fresh.close()

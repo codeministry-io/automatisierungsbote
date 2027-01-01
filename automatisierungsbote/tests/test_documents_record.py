@@ -127,6 +127,19 @@ class FactsTest(TestCase):
 		)
 		self.assertEqual(found["total_gross"], Decimal("119.00"))
 
+	def test_the_file_that_was_read_is_the_first_document_of_the_bundle(self):
+		entries = [{"file": "x", "role": "einvoice"}, {"file": "a", "role": "document"}]
+		entries.append({"file": "b", "role": "embedded_data"})
+		for listed, file in (
+			(entries, "a"),
+			(entries[2:], "b"),
+			(entries[:1], None),
+			([], None),
+			(None, None),
+		):
+			with self.subTest(listed=listed):
+				self.assertEqual(record.read_file({"bundle_files": listed}), file)
+
 	def test_a_document_that_is_not_settled_gives_no_values(self):
 		found = facts.facts(settle_pair(pages=document(document__number="RE-9")))
 		self.assertEqual((found["reading_settled"], found["lines_settled"]), (False, False))

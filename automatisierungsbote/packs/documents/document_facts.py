@@ -57,7 +57,7 @@ FACTS = (
 
 def read_member(members: Sequence[intake.Member]) -> intake.Member | None:
 	"""The file of the bundle that is read: its first document, a PDF or an image."""
-	return next((member for member in members if member.role in (intake.DOCUMENT, intake.EMBEDDED)), None)
+	return next((member for member in members if member.role in intake.READ), None)
 
 
 def _alphanumeric(value: object) -> str:

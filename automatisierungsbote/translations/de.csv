@@ -1335,6 +1335,7 @@ Automatisierungsbote made this draft for the decision {0}.,Der Automatisierungsb
 The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
+The case changed since the proposal.,Der Fall hat sich seit dem Vorschlag geändert.
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
 "Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
 "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."
@@ -1611,6 +1612,8 @@ The draft {0} made from this upload was deleted. The upload waits for a person; 
 The rules read this upload and hold it for a person: {0}.,Die Regeln haben diesen Upload gelesen und halten ihn für eine Person: {0}.
 "Supplier, number and date were filled in from what the rules read of the file. Check them against the file.","Lieferant, Nummer und Datum wurden aus dem eingetragen, was die Regeln in der Datei gelesen haben. Prüfen Sie sie anhand der Datei."
 The uploaded file was deleted on {0} by {1}.,Die hochgeladene Datei wurde am {0} von {1} gelöscht.
+the document is already booked as {0},der Beleg ist schon als {0} gebucht
+"a file of the same content is attached to {0}, which is posted already","eine Datei desselben Inhalts hängt an {0}, und der Beleg ist schon gebucht"
 "A file of the document was deleted, so nothing is made of it: {0}.","Eine Datei des Belegs wurde gelöscht, deshalb wird nichts daraus gemacht: {0}."
 "The company of this file is not clear: several companies allow model steps, and the default company of the person who uploaded it is none of them. Put the file in the folder of its company.","Das Unternehmen dieser Datei ist nicht klar: Mehrere Unternehmen erlauben Modellschritte, und das Standardunternehmen der Person, die sie hochgeladen hat, ist keines davon. Legen Sie die Datei in den Ordner ihres Unternehmens."
 "The company of this upload is not clear: several companies allow model steps, and the default company of the person who uploaded it is none of them. The rules do not read it; a person files it, or it is uploaded again into the folder of its company.","Das Unternehmen dieses Uploads ist nicht klar: Mehrere Unternehmen erlauben Modellschritte, und das Standardunternehmen der Person, die ihn hochgeladen hat, ist keines davon. Die Regeln lesen ihn nicht; eine Person legt ihn ab, oder er wird erneut in den Ordner seines Unternehmens hochgeladen."

@@ -87,7 +87,11 @@ QUEUE_HELD_COMMENT = "The rules read this upload and hold it for a person: {0}."
 QUEUE_DELETED_COMMENT = "The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks."
 QUEUE_FILE_DELETED = "The uploaded file was deleted on {0} by {1}."
 FILE_GONE = "A file of the document was deleted, so nothing is made of it: {0}."
+BOOKED_MEANWHILE = "the document is already booked as {0}"
+POSTED_MEANWHILE = "a file of the same content is attached to {0}, which is posted already"
 TEXTS = (
+	BOOKED_MEANWHILE,
+	POSTED_MEANWHILE,
 	QUEUE_FILE_DELETED,
 	FILE_GONE,
 	NOT_TAKEN_OVER,
