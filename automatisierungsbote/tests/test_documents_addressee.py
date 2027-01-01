@@ -250,7 +250,7 @@ class ReadingsTest(TestCase):
 
 
 class NameAloneTest(TestCase):
-	"""Where a reading said a person or nothing and the further name alone makes it the company, a person confirms."""
+	"""Where a further name alone makes the addressee the company, a person confirms, whatever the readings say."""
 
 	BY_NAME = (False, "addressee_by_name_alone")
 
@@ -271,15 +271,19 @@ class NameAloneTest(TestCase):
 				self.assertTrue(checks.addressee_is_company(made, {}).passed)
 				self.assertEqual(self.verdict(made), self.BY_NAME)
 
-	def test_readings_that_all_say_the_company_need_none(self):
-		plain = Reads(master=master(group=()))
-		for made in (
-			stage_of(reading(OWNER)),
-			stage_of(reading(f"{OWNER} | Freelancer"), reads=plain),
-			stage_of(reading(OWNER, vat_id=VAT_ID), reads=plain),
-		):
+	def test_readings_that_all_say_the_company_by_a_further_name_need_a_person_too(self):
+		"""The readings are told the further names, so what they say of the addressee is no evidence of its own."""
+		for reads in (None, Reads(master=master(OWNER, group=()))):
+			made = stage_of(reading(OWNER), reads=reads)
 			self.assertEqual(outcome(made), BOOKED)
-			self.assertEqual(self.verdict(made), (True, "addressee_confirmed"))
+			self.assertEqual(self.verdict(made), self.BY_NAME)
+
+	def test_the_name_of_the_company_itself_or_its_vat_id_needs_none(self):
+		for master_data in (master(group=()), master(OWNER, group=())):
+			for value in (reading(f"{OWNER} | Freelancer"), reading(OWNER, vat_id=VAT_ID)):
+				made = stage_of(value, reads=Reads(master=master_data))
+				self.assertEqual(outcome(made), BOOKED)
+				self.assertEqual(self.verdict(made), (True, "addressee_confirmed"))
 
 	def test_an_e_invoice_by_the_name_alone_needs_a_person_and_one_by_the_vat_id_none(self):
 		files = json.dumps([{"file": "X", "name": "x.xml", "role": "data", "hash": "a", "reason": ""}])
