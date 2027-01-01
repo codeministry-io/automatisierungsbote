@@ -25,13 +25,15 @@ the case is then a proposal that names the case, never a wrong template.
 
 The domestic case is taxed at the rates the document prints, so its template must have them. The template of the Tax
 Rule stands only where it has a row for each of them, or where every domestic template posts alike; a rule that gives
-the template of 19 % does not keep a document at 7 % from the template that has that rate. Among the templates that
-have the printed rates, those with exactly these rates come first (the template of 7 % before one of 19 % and 7 %),
-and where they still post differently the one the supplier used last is taken, else none. A reverse charge is taxed
-at the German rate of each line and not at what the seller prints, so its template is chosen as before. On the standard German charts the cases domestic,
-`eu_goods`, `eu_service_rc` and `third_country_rc` are identified (the last two by the same template); the tax case
-without tax needs no template; a company whose accounts have no standard numbers and no telling words in their names
-identifies no reverse charge."""
+the template of 19 % does not keep a document at 7 % from the template that has that rate. Where the templates that
+have the printed rates post these rates to different accounts or in different directions, only the Tax Rule decides,
+else none is identified: one of them may hold input tax that must not be deducted, and neither the supplier's last
+invoice nor the number of its rows says which the document needs. Where they post them alike, those with exactly these
+rates come first (the template of 7 % before one of 19 % and 7 %). A reverse charge is taxed at the German rate of
+each line and not at what the seller prints, so its template is chosen as before. On the standard German charts the
+cases domestic, `eu_goods`, `eu_service_rc` and `third_country_rc` are identified (the last two by the same template);
+the tax case without tax needs no template; a company whose accounts have no standard numbers and no telling words in
+their names identifies no reverse charge."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -239,6 +241,13 @@ def _adds_rates(template: TaxTemplate) -> frozenset[Decimal]:
 	return frozenset(row.effective for row in template.rows if row.add_deduct == ADD)
 
 
+def _posts(template: TaxTemplate, rates: frozenset[Decimal]) -> frozenset[tuple[str, str, Decimal]]:
+	"""Where the template posts the tax of these rates: the account, the direction and the rate of each such row."""
+	return frozenset(
+		(row.account, row.add_deduct, row.effective) for row in template.rows if row.effective in rates
+	)
+
+
 def _choose(
 	found: Sequence[TaxTemplate],
 	preferred: Collection[str],
@@ -256,12 +265,15 @@ def _choose(
 	source = ONLY
 	if several and needed:
 		narrowed = [item for item in found if needed <= _adds_rates(item)]
-		if by_rates:
-			narrowed = [item for item in narrowed if _adds_rates(item) == needed] or narrowed
 		source = RATES
+	if by_rates and needed:
+		alike = len({_posts(item, needed) for item in narrowed}) == 1
+		narrowed = [item for item in narrowed if _adds_rates(item) == needed] or narrowed
+	else:
+		alike = len({signature(item) for item in narrowed}) == 1
+	if not alike:
+		return None
 	last = next((item for item in narrowed if item.name in preferred), None)
-	if len({signature(item) for item in narrowed}) != 1:
-		return (last, SUPPLIER) if by_rates and needed and last is not None else None
 	return (last, SUPPLIER) if last is not None else (narrowed[0], source)
 
 
