@@ -396,20 +396,51 @@ class IdentificationSourceTest(TestCase):
 		self.assertIn("domestic", values.identify(site, needed=frozenset({Decimal(5)})).missing)
 		self.assertIn("domestic", values.identify(site).missing)
 
-	def test_templates_of_the_printed_rates_that_post_differently_need_the_one_the_supplier_used_last(self):
-		other = template(
-			"Other accounts",
+	def test_templates_that_post_a_printed_rate_to_different_accounts_leave_it_to_a_tax_rule_or_a_person(
+		self,
+	):
+		"""Neither the supplier's last invoice nor a template of exactly the printed rates decides between them: a
+		template whose input tax may not be deducted would be booked without a person."""
+		both = template(
+			"Both rates",
 			taxes.row("Add", 19, "1406", "Asset", "Abziehbare Vorsteuer 19 %"),
 			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
 		)
-		site = (*both_ways(), other)
-		both = frozenset({Decimal(19), Decimal(7)})
-		self.assertIn("domestic", values.identify(site, needed=both).missing)
-		found = values.identify(site, {"Other accounts"}, needed=both)
-		self.assertEqual(
-			(found.templates["domestic"].name, found.sources["domestic"]), ("Other accounts", "supplier")
+		apart = template("VAT 7 apart", taxes.row("Add", 7, "1499", "Asset", "Vorsteuer 7 % gesondert"))
+		first = template("VAT 19 A", taxes.row("Add", 19, "1406", "Asset", "Abziehbare Vorsteuer 19 %"))
+		second = template("VAT 19 B", taxes.row("Add", 19, "1498", "Asset", "Vorsteuer 19 % gesondert"))
+		for site, rate in (((both, apart), 7), ((first, second), 19)):
+			needed = frozenset({Decimal(rate)})
+			for preferred in ((), *((item.name,) for item in site)):
+				with self.subTest(rate=rate, preferred=preferred):
+					self.assertIn("domestic", values.identify(site, preferred, needed=needed).missing)
+			for item in site:
+				with self.subTest(rate=rate, rule=item.name):
+					found = values.identify(site, rule=item.name, needed=needed)
+					self.assertEqual(
+						(found.templates["domestic"].name, found.sources["domestic"]), (item.name, "tax_rule")
+					)
+		lacking = values.identify((both, apart, first), rule="VAT 19 A", needed=frozenset({Decimal(7)}))
+		self.assertIn("domestic", lacking.missing)
+
+	def test_templates_that_differ_only_at_a_rate_the_document_does_not_print_are_one_choice(self):
+		one = template(
+			"One",
+			taxes.row("Add", 19, "1406", "Asset", "Abziehbare Vorsteuer 19 %"),
+			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
 		)
-		self.assertIn("domestic", values.identify(site, {"VAT 19"}, needed=both).missing)
+		other = template(
+			"Other",
+			taxes.row("Add", 19, "1498", "Asset", "Vorsteuer 19 % gesondert"),
+			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
+		)
+		for preferred, name, source in (((), "One", "rates"), (("Other",), "Other", "supplier")):
+			with self.subTest(preferred=preferred):
+				found = values.identify((one, other), preferred, needed=frozenset({Decimal(7)}))
+				self.assertEqual(
+					(found.templates["domestic"].name, found.sources["domestic"]), (name, source)
+				)
+		self.assertIn("domestic", values.identify((one, other), needed=frozenset({Decimal(19)})).missing)
 
 	def test_a_rate_the_seller_prints_does_not_change_the_template_of_a_reverse_charge(self):
 		half = template(
