@@ -8,7 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from automatisierungsbote.tests.helpers import site_guard
-from automatisierungsbote.transactions import rollback_to
+from automatisierungsbote.transactions import latest, rollback_to
 
 setUpModule, tearDownModule = site_guard()
 
@@ -49,3 +49,33 @@ class RollbackToTest(IntegrationTestCase):
 			self.assertRaises(frappe.QueryTimeoutError),
 		):
 			rollback_to("automatisierungsbote_test")
+
+
+class LatestTest(IntegrationTestCase):
+	"""A transaction keeps seeing the rows as they were when it first read; `latest` reads what stands now."""
+
+	def remove(self, name: str) -> None:
+		with self.secondary_connection():
+			frappe.db.delete("ToDo", {"name": name})
+			frappe.db.commit()
+
+	def test_it_sees_what_another_connection_committed_since_and_the_transaction_goes_on_as_it_was(self):
+		frappe.db.count("ToDo")
+		mine = note("Open in the transaction of the test")
+		with self.secondary_connection():
+			other = note("Committed by another connection")
+			frappe.db.commit()
+		self.addCleanup(self.remove, other)
+		own = frappe.local.db
+		self.assertFalse(frappe.db.exists("ToDo", other))
+		with latest():
+			self.assertTrue(frappe.db.exists("ToDo", other))
+			self.assertFalse(frappe.db.exists("ToDo", mine))
+		self.assertIs(frappe.local.db, own)
+		self.assertTrue(frappe.db.exists("ToDo", mine))
+
+	def test_an_error_inside_gives_the_connection_back(self):
+		own = frappe.local.db
+		with self.assertRaises(ValueError), latest():
+			raise ValueError("the test")
+		self.assertIs(frappe.local.db, own)

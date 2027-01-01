@@ -10,7 +10,9 @@ from erpnext.utilities.transaction_base import UOMMustBeIntegerError
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.utils import add_days
 
+from automatisierungsbote.core.results import CaseChanged
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
+from automatisierungsbote.tests import documents_data
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import site_guard
 from automatisierungsbote.tests.test_accounting_site import (
@@ -24,7 +26,10 @@ from automatisierungsbote.tests.test_documents_site import (
 	LOCALISED_REVERSE,
 	LOCALISED_TEMPLATE,
 	TEMPLATE,
+	file_of,
+	journal_entry,
 	localised_company,
+	purchase_invoice,
 	supplier,
 	tax_template,
 )
@@ -220,6 +225,109 @@ class DocumentsActions:
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), invoice.name)
 		kept = frappe.get_all(FILE, {"attached_to_name": invoice.name, "file_name": record.FILE_NAME})
 		self.assertEqual(len(kept), 1)
+
+	def read(self, file: str, number: str, gross: str = "119.00", **changes) -> dict:
+		"""The preview of a document that was read: its record has the seller, the number and the file that was read."""
+		document = documents_data.reading(number=number, vat_id="DE822222229", seller=SUPPLIES)
+		document["document"]["issue_date"] = str(DAY)
+		document["totals"]["total_gross"] = gross
+		kept = {
+			"format": 1,
+			"document": document,
+			"bundle_files": [{"file": file, "name": "rechnung.pdf", "role": "document"}],
+		}
+		return self.preview(file, bill_no=number or None, record=json.dumps(kept), **changes)
+
+	def booked_by_hand(self, number: str, **values) -> str:
+		"""The invoice a person books by hand with the same total."""
+		return purchase_invoice(SUPPLIES, DAY, [(self.office, 100)], taxed=True, bill_no=number, **values)
+
+	def attached_by_hand(self, file: str) -> str:
+		"""A Journal Entry a person books, with a file of the same content attached."""
+		name = journal_entry(self.office, self.post, 119)
+		content = frappe.get_doc(FILE, file).get_content()
+		file_of(content, attached_to_doctype="Journal Entry", attached_to_name=name)
+		return name
+
+	def refused(self, call, *arguments) -> CaseChanged:
+		with self.assertRaises(CaseChanged) as caught:
+			call(*arguments)
+		return caught.exception
+
+	def test_a_document_booked_by_hand_since_the_decision_gets_no_draft(self):
+		number = f"RE-{frappe.generate_hash(length=6)}"
+		preview = self.read(make_file(), number)
+		name = self.booked_by_hand(number)
+		before = frappe.db.count(INVOICE, {"supplier": SUPPLIES})
+		changed = self.refused(actions_site.prepare, preview, None)
+		self.assertEqual(changed.code, "duplicate_document")
+		self.assertIn(name, str(changed))
+		self.assertEqual(frappe.db.count(INVOICE, {"supplier": SUPPLIES}), before)
+
+	def test_a_document_whose_file_a_person_booked_since_the_decision_gets_no_draft(self):
+		file = make_file()
+		preview = self.read(file, f"RE-{frappe.generate_hash(length=6)}")
+		name = self.attached_by_hand(file)
+		changed = self.refused(actions_site.prepare, preview, None)
+		self.assertEqual(changed.code, "posted_document")
+		self.assertIn(name, str(changed))
+
+	def test_a_document_booked_by_hand_between_the_draft_and_its_submit_is_not_submitted(self):
+		for case in ("number", "file"):
+			with self.subTest(case=case):
+				file, number = make_file(), f"RE-{frappe.generate_hash(length=6)}"
+				reference = actions_site.prepare(self.read(file, number), None)
+				name = self.booked_by_hand(number) if case == "number" else self.attached_by_hand(file)
+				self.assertIn(name, str(self.refused(actions_site.submit, reference)))
+				self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 0)
+				actions_site.discard(reference, "the case changed")
+				self.assertTrue(intake_site.applies(frappe.get_doc(FILE, file)))
+
+	def test_a_receipt_without_a_number_is_known_by_its_seller_its_day_and_its_total(self):
+		reference = actions_site.prepare(self.read(make_file(), "", gross="95.20"), None)
+		name = purchase_invoice(SUPPLIES, DAY, [(self.office, 80)], taxed=True, bill_no="RE-BY-HAND")
+		self.assertIn(name, str(self.refused(actions_site.submit, reference)))
+
+	def test_the_draft_of_the_decision_is_no_duplicate_of_itself_and_books_once(self):
+		file, number = make_file(), f"RE-{frappe.generate_hash(length=6)}"
+		preview = self.read(file, number)
+		reference = actions_site.prepare(preview, None)
+		self.assertEqual(actions_site.prepare(preview, reference), reference)
+		self.assertEqual(actions_site.submit(reference), reference)
+		self.assertEqual(
+			frappe.get_all(INVOICE, {"supplier": SUPPLIES, "bill_no": number}, ["name", "docstatus"]),
+			[{"name": reference["name"], "docstatus": 1}],
+		)
+
+	def test_an_invoice_another_connection_booked_while_the_job_ran_is_seen(self):
+		"""The job of an evaluation is one transaction, which does not see what was committed since it began."""
+		number = f"RE-{frappe.generate_hash(length=6)}"
+		preview = self.read(make_file(), number)
+		name = f"EXAMPLE-{frappe.generate_hash(length=8)}"
+
+		def remove() -> None:
+			with self.secondary_connection():
+				frappe.db.delete(INVOICE, {"name": name})
+				frappe.db.commit()
+
+		with self.secondary_connection():
+			invoice = frappe.get_doc(
+				{
+					"doctype": INVOICE,
+					"company": COMPANY,
+					"supplier": SUPPLIES,
+					"bill_no": number,
+					"bill_date": DAY,
+					"posting_date": DAY,
+					"grand_total": 119,
+				}
+			)
+			invoice.name, invoice.docstatus = name, 1
+			invoice.db_insert()
+			frappe.db.commit()
+		self.addCleanup(remove)
+		self.assertFalse(frappe.db.exists(INVOICE, name))
+		self.assertIn(name, str(self.refused(actions_site.prepare, preview, None)))
 
 	def test_the_due_date_of_the_proposal_stands_although_the_supplier_has_payment_terms(self):
 		# ERPNext put the due date at the invoice date plus the 30 days of the

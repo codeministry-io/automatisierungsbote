@@ -13,7 +13,7 @@ from unittest import mock
 import frappe
 
 from automatisierungsbote import decisions, engine, rules, site_registry
-from automatisierungsbote.core.results import Agreement, Comparison, Reason
+from automatisierungsbote.core.results import Agreement, CaseChanged, Comparison, Reason
 from automatisierungsbote.tests import pack
 from automatisierungsbote.tests.helpers import as_user, site_guard, user
 from automatisierungsbote.tests.test_computed_trigger import SHOWN
@@ -170,6 +170,25 @@ class MakingADraftTest(DraftActionTestCase):
 		(row,) = decisions_about(name)
 		self.assertEqual((row.mode, row.executed, codes(row)[-1]), ("Proposal", 0, "execution_failed"))
 		self.assertEqual(todos(), [])
+
+	def test_a_case_that_changed_before_the_automatic_submit_waits_and_a_confirmation_evaluates_it_again(
+		self,
+	):
+		def changed(reference):
+			raise CaseChanged("booked_meanwhile", "It is booked already.")
+
+		self.use_registry(pack.drafts_registry(submit=changed))
+		self.settings(automatic_allowed=1)
+		draft_rule("Automatic")
+		name = transaction()
+		record = self.evaluate(name)
+		(row,) = decisions_about(name)
+		self.assertEqual((row.mode, row.executed, codes(row)[-1]), ("Proposal", 0, "case_changed"))
+		self.assertEqual(todos(), [])
+		with as_user(user("manager")), self.scheduled() as scheduled:
+			decisions.confirm(record)
+		self.assertEqual(scheduled, [("Bank Transaction", name, 2)])
+		self.assertEqual((self.decision(record).executed, todos()), (0, []))
 
 
 class ReevaluatingTest(DraftActionTestCase):
@@ -364,6 +383,29 @@ class ConfirmingTest(DraftActionTestCase):
 		(todo,) = todos()
 		self.assertEqual(self.decision(record).result_document, todo)
 		self.assertEqual(frappe.db.get_value("ToDo", todo, "docstatus"), 1)
+
+	def test_a_case_that_changed_since_gives_its_draft_back_and_is_evaluated_again(self):
+		"""The draft goes first: it may hold what makes the document a case, such as the file of a receipt."""
+		record, todo = self.proposal()
+
+		def changed(reference):
+			raise CaseChanged("booked_meanwhile", "It is booked already.")
+
+		self.use_registry(pack.drafts_registry(submit=changed))
+		subject = self.decision(record).subject
+		at_schedule = []
+		with (
+			as_user(user("manager")),
+			mock.patch.object(
+				engine, "_enqueue_after_commit", side_effect=lambda *args: at_schedule.append((args, todos()))
+			),
+		):
+			decisions.confirm(record)
+		self.assertEqual(at_schedule, [(("Bank Transaction", subject, 2), [])])
+		row = self.decision(record)
+		self.assertEqual((row.executed, row.review or None), (0, None))
+		self.assertEqual(draft_of(record), (None, None))
+		self.assertFalse(frappe.db.exists("ToDo", todo))
 
 	def test_own_values_are_not_given_to_a_draft_action(self):
 		record, todo = self.proposal()
