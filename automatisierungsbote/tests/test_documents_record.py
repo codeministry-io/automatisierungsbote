@@ -127,6 +127,12 @@ class FactsTest(TestCase):
 		)
 		self.assertEqual(found["total_gross"], Decimal("119.00"))
 
+	def test_a_record_is_known_by_its_name_also_where_the_site_added_to_it(self):
+		for name in (record.FILE_NAME, "document-recorda1b2c3.json"):
+			self.assertTrue(record.is_record(name), name)
+		for name in (None, "", "rechnung.pdf", "document-record.pdf", "my-document-record.json"):
+			self.assertFalse(record.is_record(name), name)
+
 	def test_the_file_that_was_read_is_the_first_document_of_the_bundle(self):
 		entries = [{"file": "x", "role": "einvoice"}, {"file": "a", "role": "document"}]
 		entries.append({"file": "b", "role": "embedded_data"})

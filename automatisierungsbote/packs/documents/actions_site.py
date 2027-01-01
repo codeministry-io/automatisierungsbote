@@ -358,14 +358,20 @@ def _refuse_booked(
 		look()
 
 
-def _attached_record(name: str) -> dict[str, Any]:
-	"""The record attached to an invoice, empty where a person removed it."""
+def _attached(name: str) -> tuple[dict[str, Any], list[str]]:
+	"""The record attached to an invoice, the newest where there are several and empty where a person removed it, and
+	the other files attached to it."""
 	import frappe
 
-	file = frappe.db.get_value(
-		FILE, {"attached_to_doctype": INVOICE, "attached_to_name": name, "file_name": record.FILE_NAME}
+	rows = frappe.get_all(
+		FILE,
+		filters={"attached_to_doctype": INVOICE, "attached_to_name": name},
+		fields=["name", "file_name"],
+		order_by="creation desc, name",
 	)
-	return record.load(frappe.get_doc(FILE, file).get_content()) if file else {}
+	records = [row.name for row in rows if record.is_record(row.file_name)]
+	found = record.load(frappe.get_doc(FILE, records[0]).get_content()) if records else {}
+	return found, [row.name for row in rows if row.name not in records]
 
 
 def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> dict[str, str]:
@@ -416,16 +422,8 @@ def submit(reference: Mapping[str, str]) -> dict[str, str]:
 	import frappe
 
 	document = frappe.get_doc(INVOICE, reference["name"])
-	files = frappe.get_all(
-		FILE,
-		filters={
-			"attached_to_doctype": INVOICE,
-			"attached_to_name": document.name,
-			"file_name": ["!=", record.FILE_NAME],
-		},
-		pluck="name",
-	)
-	_refuse_booked(document.as_dict(), _attached_record(document.name), files, document.name)
+	found, files = _attached(document.name)
+	_refuse_booked(document.as_dict(), found, files, document.name)
 	document.submit()
 	return {"doctype": INVOICE, "name": reference["name"]}
 

@@ -7,6 +7,7 @@ holds the values of the document, the same as the decision does, and nothing els
 usable is named with the codes of its failed checks and never with its values."""
 
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 
 from automatisierungsbote.packs.documents import intake
@@ -15,6 +16,7 @@ from automatisierungsbote.packs.documents.consensus import Consensus, Observatio
 FORMAT = 1
 """The version of the layout of a record; a change of a key or its meaning is a new one."""
 FILE_NAME = "document-record.json"
+_STORED_NAME = re.compile(r"document-record\w*\.json")
 
 
 def _reading(note: ReadingNote) -> dict[str, object]:
@@ -68,6 +70,12 @@ def load(text: str | bytes) -> dict[str, object]:
 	if not isinstance(record, dict) or record.get("format") != FORMAT:
 		raise ValueError("this is no record of a document in a layout this app reads")
 	return record
+
+
+def is_record(file_name: object) -> bool:
+	"""Whether a file is a record by its name. Frappe adds a few characters to the name of a file when another file of
+	that name and another content is stored already, which holds for every record but the first."""
+	return _STORED_NAME.fullmatch(str(file_name or "")) is not None
 
 
 def read_file(record: Mapping[str, object]) -> str | None:
