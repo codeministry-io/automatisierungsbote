@@ -120,12 +120,7 @@ def _values(preview: Mapping[str, Any]) -> dict[str, Any]:
 		"is_return": preview["is_return"],
 		"update_stock": 0,
 		"remarks": "\n".join(
-			part
-			for part in (
-				preview["remarks"],
-				*(_(preview[key]) for key in ("note", "tax_note") if preview.get(key)),
-			)
-			if part
+			part for part in (preview["remarks"], _(preview["note"]) if preview.get("note") else "") if part
 		),
 		"items": _items(preview),
 	}

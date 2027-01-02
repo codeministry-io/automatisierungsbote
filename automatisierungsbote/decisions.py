@@ -56,6 +56,7 @@ from frappe.utils import (
 	get_system_timezone,
 	get_url_to_form,
 	now_datetime,
+	strip_html_tags,
 )
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
@@ -958,7 +959,10 @@ def reject(decision: str, reason: str) -> None:
 			url = get_url_to_form(*draft)
 			link = f'<a href="{url}">{escape_html(draft[1])}</a>'
 			frappe.msgprint(
-				_(messages.DRAFT_NOT_DISCARDED).format(link, escape_html(refused[0])), indicator="orange"
+				_(messages.DRAFT_NOT_DISCARDED).format(
+					link, escape_html(strip_html_tags(refused[0]).strip().rstrip("."))
+				),
+				indicator="orange",
 			)
 
 

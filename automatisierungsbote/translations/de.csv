@@ -1335,7 +1335,7 @@ Automatisierungsbote made this draft for the decision {0}.,Der Automatisierungsb
 The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
-"The proposal is rejected, but its draft {0} could not be removed and stays, named by the decision: {1}. Delete the draft by hand.","Der Vorschlag ist abgelehnt, aber sein Entwurf {0} konnte nicht entfernt werden und bleibt, von der Entscheidung genannt: {1}. Löschen Sie den Entwurf von Hand."
+"The proposal is rejected, but its draft {0} could not be removed and stays with the decision. Reason: {1}. Delete the draft by hand.","Der Vorschlag ist abgelehnt, aber sein Entwurf {0} konnte nicht entfernt werden und bleibt bei der Entscheidung. Grund: {1}. Löschen Sie den Entwurf von Hand."
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
 "Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
 "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."
@@ -1543,7 +1543,6 @@ The invoice cannot be made: {detail}.,Die Rechnung kann nicht gemacht werden: {d
 The invoice the document belongs to is known,"Die Rechnung, zu der der Beleg gehört, ist bekannt"
 The invoice the document belongs to is not known.,"Die Rechnung, zu der der Beleg gehört, ist nicht bekannt."
 The lines of the document were not taken over: one line per tax rate.,Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.
-"The supplier printed VAT, which is no input tax of a reverse charge: it is part of the amount payable to the supplier, which is the base of the reverse charge, and stands as a line of its own.","Der Lieferant hat Umsatzsteuer ausgewiesen, die bei einem Reverse Charge keine Vorsteuer ist: Sie gehört zum Betrag, der dem Lieferanten geschuldet ist und die Bemessungsgrundlage des Reverse Charge bildet, und steht als eigene Zeile."
 The period is not closed,Der Zeitraum ist nicht geschlossen
 The posting date lies in a closed period (closed through {detail}). Choose a later posting date.,Das Buchungsdatum liegt in einem geschlossenen Zeitraum (geschlossen bis {detail}). Wählen Sie ein späteres Buchungsdatum.
 The posting date lies in an open period.,Das Buchungsdatum liegt in einem offenen Zeitraum.
@@ -1566,6 +1565,7 @@ The rows of the tax template of the tax case,Die Zeilen der Steuervorlage des St
 The tax case no tax template was identified for,"Der Steuerfall, für den keine Steuervorlage erkannt wurde"
 "No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.","Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt, deshalb wird keine Rechnung gemacht. Legen Sie die Vorlage an oder wählen Sie sie und bewerten Sie den Beleg dann neu."
 "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.","Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %, deshalb wird keine Rechnung gemacht."
+"The document shows VAT although the company as the recipient owes the tax (reverse charge); it prints a net amount, VAT and an amount payable of {detail}. No invoice is made: clarify the tax treatment and book the invoice by hand, or ask the seller for a corrected invoice.","Der Beleg weist Umsatzsteuer aus, obwohl das Unternehmen als Leistungsempfänger die Steuer schuldet (Reverse Charge); er druckt einen Nettobetrag, Umsatzsteuer und einen Zahlbetrag von {detail}. Es wird keine Rechnung gemacht: Klären Sie die steuerliche Behandlung und buchen Sie die Rechnung von Hand, oder fordern Sie beim Verkäufer eine berichtigte Rechnung an."
 "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.","Das Unternehmen hat keine Artikelsteuervorlage für den Satz {detail} %, die zur Steuervorlage des Steuerfalls passt, deshalb wird keine Rechnung gemacht."
 The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
 Discount of the document,Rabatt des Belegs
@@ -1599,8 +1599,6 @@ the document attached to the invoice {invoice},"der Beleg, angehängt an die Rec
 the document has no lines to book,der Beleg hat keine Zeilen zu buchen
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
-the VAT the supplier printed belongs to lines of different accounts or German rates,die vom Lieferanten ausgewiesene Umsatzsteuer gehört zu Zeilen verschiedener Konten oder deutscher Steuersätze
-"a seller of the EU charges VAT on a reverse charge; whether that VAT belongs to the base is for a person to settle with the seller","ein Verkäufer aus der EU weist auf einen Reverse Charge Umsatzsteuer aus; ob diese Steuer zur Bemessungsgrundlage gehört, klärt eine Person mit dem Verkäufer"
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage

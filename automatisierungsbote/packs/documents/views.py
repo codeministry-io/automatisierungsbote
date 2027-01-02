@@ -106,8 +106,6 @@ BLOCKERS = {
 	plans.DISCOUNT_SEVERAL_RATES: "a discount of the whole document over several tax rates is not taken over",
 	plans.VAT_BREAKDOWN: "the items of a tax rate do not add up to what the document taxes at it",
 	plans.LINE_AMOUNT_MISSING: "a line prints neither a net amount nor a net price",
-	plans.PRINTED_TAX_SPLIT: "the VAT the supplier printed belongs to lines of different accounts or German rates",
-	plans.EU_PRINTED_TAX: "a seller of the EU charges VAT on a reverse charge; whether that VAT belongs to the base is for a person to settle with the seller",
 }
 ROUTE_TERMS = dict(chain.ROUTES)
 TYPE_TERMS = {
@@ -309,10 +307,9 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	for rate, name in sorted(_item_templates_by_rate(preview).items()):
 		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
 		states.append("info")
-	for note in (preview.get("note"), preview.get("tax_note")):
-		if note:
-			why.append(Sentence(str(note)))
-			states.append("info")
+	if preview.get("note"):
+		why.append(Sentence(str(preview["note"])))
+		states.append("info")
 	if preview.get("proposal_only"):
 		why.append(Sentence(checks.SENTENCES["proposal_only_rule"], {"detail": ""}))
 		states.append("info")
@@ -351,8 +348,18 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 		None,
 		None,
 	)
+	unchecked = (
+		frozenset({checks.TOTALS})
+		if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED
+		else frozenset()
+	)
 	return ProposalView(
-		Sentence(WHAT_INVOICE, what.values), voucher, tuple(why), what=what, why_states=tuple(states)
+		Sentence(WHAT_INVOICE, what.values),
+		voucher,
+		tuple(why),
+		not_evaluated=unchecked,
+		what=what,
+		why_states=tuple(states),
 	)
 
 

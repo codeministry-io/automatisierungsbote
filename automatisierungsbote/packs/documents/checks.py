@@ -90,6 +90,7 @@ SENTENCES = {
 	"tax_template_unknown": "No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.",
 	"item_tax_template_unknown": "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.",
 	"tax_rate_unknown": "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.",
+	"reverse_charge_vat_printed": "The document shows VAT although the company as the recipient owes the tax (reverse charge); it prints a net amount, VAT and an amount payable of {detail}. No invoice is made: clarify the tax treatment and book the invoice by hand, or ask the seller for a corrected invoice.",
 	"automatic_allowed": "The rule may act without a person.",
 	"proposal_only_rule": "This rule only proposes: a person confirms what it makes.",
 	"reverse_charge_posts": "The reverse charge adds the input tax and deducts the tax owed: {detail}.",
@@ -191,6 +192,9 @@ def lines_assigned(facts: Mapping[str, object], preview: Mapping[str, object]) -
 
 def totals_reproduce(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	printed, worked = preview.get("totals"), preview.get("expected")
+	problem = preview.get("tax_problem")
+	if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED:
+		return _result(TOTALS, False, "", plans.REVERSE_CHARGE_VAT_PRINTED, problem.get("detail"))
 	if preview.get("computed_error"):
 		return _result(
 			TOTALS,
