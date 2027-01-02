@@ -420,6 +420,23 @@ class OtherViewsTest(TestCase):
 			views.CROSS_CHECK_GAP.format(reason="something_else"),
 		)
 
+	def test_the_reason_the_engine_gave_for_the_failed_readings_is_named_as_well(self):
+		gap = {
+			"code": consensus.CROSS_CHECK_NOT_MADE,
+			"field": "readings",
+			"detail": "no_reading; model_provider_unavailable: text",
+		}
+		record = {"data_source": "einvoice", "observations": [gap]}
+		facts = {"document_route": "book", "document_record": json.dumps(record)}
+		shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
+		self.assertEqual(
+			shown[views.READ_ROW],
+			views.CROSS_CHECK_GAP_MODEL.format(
+				reason=views.READING_REASONS[consensus.NO_READING], model="model_provider_unavailable: text"
+			),
+		)
+		self.assertIn(views.CROSS_CHECK_GAP_MODEL, views.TEXTS)
+
 	def test_a_document_that_came_through_the_upload_queue_links_its_entry(self):
 		view = views.describe_document({"document_route": "hold", "queue_entry": "a1b2c3"})
 		row = next(row for row in view.rows if row.label == "Entry of the upload queue")

@@ -953,6 +953,124 @@ class EinvoiceTest(TestCase):
 		result = c.settle_document([c.given_of("text", document())], REFERENCE, einvoice=self.xml())
 		self.assertNotIn(c.CROSS_CHECK_NOT_MADE, [o.code for o in result.observations])
 
+	def cross_checked(self, readings, einvoice=None, **options):
+		return c.settle_document(
+			readings,
+			REFERENCE,
+			einvoice=self.xml() if einvoice is None else einvoice,
+			embedded=True,
+			cross_check=True,
+			**options,
+		)
+
+	@staticmethod
+	def further(value=None):
+		value = copy.deepcopy(document() if value is None else value)
+		value["documents"]["count"] = "1"
+		value["documents"]["further"] = [{"kind": "invoice", "number": "RE-2"}]
+		return value
+
+	def test_a_single_reading_of_a_cross_check_that_reports_a_further_document_holds_nothing(self):
+		result = self.cross_checked([c.given_of("text", self.further())])
+		self.assertEqual((result.state, result.data_source), (State.SETTLED, c.EINVOICE))
+		self.assertIn(c.Observation(c.FURTHER_NOT_CONFIRMED, "documents.count", "text"), result.observations)
+		self.assertIn(
+			c.Observation(c.CROSS_CHECK_NOT_MADE, "readings", c.READING_KIND_MISSING), result.observations
+		)
+		self.assertIn(c.FURTHER_NOT_CONFIRMED, c.OBSERVATIONS)
+
+	def test_a_text_reading_that_reports_a_further_document_beside_a_failed_page_reading_holds_nothing(self):
+		unusable = self.further(document(totals__total_gross="121.00"))
+		result = self.cross_checked([c.given_of("text", self.further()), c.given_of("pages", unusable)])
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertIn(c.Observation(c.FURTHER_NOT_CONFIRMED, "documents.count", "text"), result.observations)
+		self.assertIn(c.Observation(c.FURTHER_NOT_CONFIRMED, "documents.count", "pages"), result.observations)
+
+	def test_one_of_two_disagreeing_readings_that_reports_a_further_document_holds_nothing(self):
+		other = self.further(document(document__number="RE-2026-0099"))
+		result = self.cross_checked([c.given_of("text", other), c.given_of("pages", document())])
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertIn(c.Observation(c.FURTHER_NOT_CONFIRMED, "documents.count", "text"), result.observations)
+		self.assertIn(
+			c.Observation(c.CROSS_CHECK_NOT_MADE, "readings", c.READINGS_DISAGREE), result.observations
+		)
+
+	def test_two_agreeing_readings_of_which_one_reports_a_further_document_hold_nothing(self):
+		result = self.cross_checked([c.given_of("text", self.further()), c.given_of("pages", document())])
+		self.assertEqual(result.state, State.SETTLED)
+		self.assertEqual(
+			[o for o in result.observations if o.code == c.FURTHER_NOT_CONFIRMED],
+			[c.Observation(c.FURTHER_NOT_CONFIRMED, "documents.count", "text")],
+		)
+
+	def test_two_agreeing_readings_that_both_report_a_further_document_hold_the_einvoice(self):
+		result = self.cross_checked([c.given_of("text", self.further()), c.given_of("pages", self.further())])
+		self.assertEqual((result.state, result.reason), (State.HELD, Reason(c.SEVERAL_DOCUMENTS, "1")))
+
+	def test_a_cross_check_not_made_leaves_the_way_of_payment_of_the_einvoice(self):
+		einvoice = self.xml()
+		einvoice["payment"]["means"] = "transfer"
+		statement = document()
+		statement["payment"].update(means="direct_debit", status_text="Collected by direct debit")
+		other = copy.deepcopy(statement)
+		other["document"]["number"] = "RE-2026-0099"
+		for readings in (
+			[c.given_of("text", statement)],
+			[c.given_of("text", other), c.given_of("pages", statement)],
+		):
+			with self.subTest(labels=[item.label for item in readings]):
+				result = self.cross_checked(readings, einvoice=einvoice)
+				self.assertEqual(result.structure["payment"]["means"], "transfer")
+				self.assertEqual(result.overrides, {})
+				self.assertNotIn(c.MEANS_FROM_STATEMENT, [o.code for o in result.observations])
+		made = self.cross_checked(
+			[c.given_of("text", statement), c.given_of("pages", statement)], einvoice=einvoice
+		)
+		self.assertEqual(made.structure["payment"]["means"], "direct_debit")
+		self.assertEqual(made.overrides, {"payment.means": c.STATEMENT})
+
+	def test_the_first_model_pair_counts_where_the_second_model_gave_no_usable_reading(self):
+		page = document()
+		page["totals"].update(total_net="200.00", total_vat="38.00", total_gross="238.00")
+		page["vat_breakdown"][0].update(taxable_amount="200.00", tax_amount="38.00")
+		page["lines"][0].update(line_net_amount="200.00", unit_net_price="200.00")
+		unusable = document(totals__total_gross="121.00")
+		for second in ([], [c.given_of("text#2", unusable), c.given_of("pages#2", unusable)]):
+			with self.subTest(second=len(second)):
+				result = self.cross_checked(
+					[c.given_of("text#1", page), c.given_of("pages#1", page), *second]
+				)
+				self.assertEqual(result.reason.code, c.XML_DIFFERS)
+				self.assertIn(
+					c.Observation(c.SECOND_MODEL_MISSING, "readings", "pages, text"), result.observations
+				)
+		agreeing = self.cross_checked([c.given_of("text#1", document()), c.given_of("pages#1", document())])
+		self.assertEqual(agreeing.state, State.SETTLED)
+		self.assertEqual(
+			agreeing.observations, (c.Observation(c.SECOND_MODEL_MISSING, "readings", "pages, text"),)
+		)
+		partly = self.cross_checked(
+			[
+				c.given_of("text#1", document()),
+				c.given_of("pages#1", document()),
+				c.given_of("text#2", document()),
+				c.given_of("pages#2", unusable),
+			]
+		)
+		self.assertEqual(partly.observations, (c.Observation(c.SECOND_MODEL_MISSING, "readings", "pages"),))
+		full = self.cross_checked(
+			[c.given_of(label, document()) for label in ("text#1", "pages#1", "text#2", "pages#2")]
+		)
+		self.assertEqual(full.observations, ())
+		self.assertIn(c.SECOND_MODEL_MISSING, c.OBSERVATIONS)
+
+	def test_the_engine_reason_of_a_failed_question_is_named_beside_the_reason_of_the_readings(self):
+		result = self.cross_checked([], unanswered="model_provider_unavailable: text")
+		self.assertIn(
+			c.Observation(c.CROSS_CHECK_NOT_MADE, "readings", "no_reading; model_provider_unavailable: text"),
+			result.observations,
+		)
+
 	def test_the_same_difference_is_recorded_once(self):
 		page = document(buyer__vat_id="DE111111111")
 		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())

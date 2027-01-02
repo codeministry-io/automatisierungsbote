@@ -689,6 +689,7 @@ class ModelUseTest(TestCase):
 					"decisions": 2,
 					"requests": 4,
 					"requests_without_tokens": 1,
+					"requests_failed": 0,
 					"tokens_in": 6000,
 					"tokens_out": 420,
 					"seconds": Decimal("8.5"),
@@ -701,12 +702,20 @@ class ModelUseTest(TestCase):
 					"decisions": 1,
 					"requests": 1,
 					"requests_without_tokens": 1,
+					"requests_failed": 0,
 					"tokens_in": None,
 					"tokens_out": None,
 					"seconds": Decimal("1"),
 				},
 			],
 		)
+
+	def test_a_request_without_a_valid_answer_is_counted_as_failed_whatever_question_it_belongs_to(self):
+		from automatisierungsbote.records.reports import model_use
+
+		failed = _reading("A", 300) | {"answer": "no_answer", "reason": "model_provider_unavailable"}
+		(row,) = model_use([_used(1, [_reading("A", 1000), failed], [_reading("A", 200)])])
+		self.assertEqual((row["requests"], row["requests_failed"]), (3, 1))
 
 
 class ShadowColumnsTest(TestCase):

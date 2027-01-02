@@ -648,6 +648,13 @@ class SkippedTest(TestCase):
 			lead(skip="no")
 
 
+class OptionalFailureTest(TestCase):
+	def test_a_failed_optional_question_counts_among_the_failures_of_the_engine(self):
+		from automatisierungsbote.core.evaluation import FAILURE_CODES
+
+		self.assertIn("model_optional_failed", FAILURE_CODES)
+
+
 class OptionalTest(TestCase):
 	"""A first question that its template says is optional for the facts of a case, because the follow-up has what it
 	needs without it: an answer that fails or does not settle does not end the case, the stage receives the valid
@@ -673,6 +680,9 @@ class OptionalTest(TestCase):
 		self.assertEqual((decision.facts["second"], decision.facts[OK]), ("yes", True))
 		self.assertNotIn("kind", decision.facts)
 		self.assertNotIn("model_provider_unavailable", codes(decision))
+		self.assertIn(Reason("model_optional_failed", "model_provider_unavailable: again"), decision.reasons)
+		self.assertEqual(decision.facts["kind.unanswered"], "model_provider_unavailable: again")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
 		call = decision.model_call
 		self.assertEqual(call.answer, ModelAnswer.VALID)
 		self.assertEqual(
@@ -703,6 +713,8 @@ class OptionalTest(TestCase):
 		self.assertEqual([item.prompt for item in script.questions], ["is EXAMPLE SUPPLIES LTD right"])
 		self.assertEqual(decision.facts["second"], "yes")
 		self.assertEqual(decision.model_call.readings, ())
+		self.assertIn(Reason("model_optional_failed", "model_prompt_failed: redact"), decision.reasons)
+		self.assertNotIn("kind.unanswered", dict(decision.model_call.answer_facts))
 
 	def test_readings_that_disagree_reach_the_stage_and_do_not_end_the_case(self):
 		registry, seen = self.optional()
@@ -711,12 +723,17 @@ class OptionalTest(TestCase):
 		self.assertEqual(decision.facts["second"], "yes")
 		self.assertNotIn("kind", decision.facts)
 		self.assertNotIn("readings_disagree", [reason.code for reason in decision.reasons])
+		self.assertIn(
+			Reason("model_optional_failed", "readings_disagree: text vs again: answer"), decision.reasons
+		)
 
 	def test_readings_that_settle_are_the_answer_as_for_any_question(self):
 		registry, seen = self.optional()
 		decision = asking(Script(FIRST, SUPPLIER, SUPPLIER, YES), registry=registry)
 		self.assertEqual(seen, [["text", "again"]])
 		self.assertEqual((decision.facts["kind"], decision.facts["second"]), ("supplier", "yes"))
+		self.assertNotIn("kind.unanswered", decision.facts)
+		self.assertNotIn("model_optional_failed", [reason.code for reason in decision.reasons])
 
 	def test_a_question_that_is_not_optional_or_whose_test_fails_ends_the_case_as_before(self):
 		for test in (lambda facts: False, lambda facts: 1 / 0, lambda facts: "yes"):

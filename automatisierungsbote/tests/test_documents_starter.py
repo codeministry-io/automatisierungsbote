@@ -9,11 +9,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import FactProvider, Registry
+from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types, rule_hash, validate_rule
 from automatisierungsbote.packs import documents
 from automatisierungsbote.packs.documents import (
@@ -34,7 +36,7 @@ from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_line_accounts import earlier
 from automatisierungsbote.tests.test_evaluation import SUBJECT
-from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
+from automatisierungsbote.tests.test_evaluation_readings import FIRST, SECOND, Script
 
 TEXT = "Rechnung RE-2026-0042 der Beispiel Handel GmbH ueber 119,00 EUR Netto 100,00 EUR"
 PDF = invented.pdf([TEXT])
@@ -137,10 +139,11 @@ def evaluate(
 	only=None,
 	extra=(),
 	xml_only=False,
+	second=None,
 	**file,
 ):
-	"""The decision of a file for the starter rules, asked of one model that gives the answers in order; `file` passes
-	on what `registry` takes of the file."""
+	"""The decision of a file for the starter rules, asked of one model that gives the answers in order, and of a
+	second model with the answers `second` where given; `file` passes on what `registry` takes of the file."""
 	reads = reads or Reads(lines=NINETEEN)
 	built = registry(reads, xml_only, **file)
 	text = json.dumps(schema.complete(document() if value is None else value))
@@ -155,6 +158,8 @@ def evaluate(
 		company="Example Trading GmbH",
 		ask=script,
 		model_steps_allowed=True,
+		second_model=SECOND if second is not None else "",
+		second_ask=Script(SECOND, *second) if second is not None else None,
 	)
 	rules = [
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
@@ -371,20 +376,41 @@ class CrossCheckedEInvoiceTest(TestCase):
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
 
 	def test_a_model_that_fails_leaves_the_document_as_without_the_cross_check_and_says_why(self):
-		for answers, why in (
-			([("", "model_provider_unavailable"), ANSWER], "no_reading"),
-			([self.page(), ("", "model_timeout"), ANSWER], "reading_kind_missing"),
-			([self.page(), ('{"document": {', "model_answer_truncated"), ANSWER], "reading_kind_missing"),
+		for answers, why, engine in (
+			([("", "model_provider_unavailable"), ANSWER], "no_reading", "model_provider_unavailable: text"),
+			([self.page(), ("", "model_timeout"), ANSWER], "reading_kind_missing", "model_timeout: pages"),
+			(
+				[self.page(), ('{"document": {', "model_answer_truncated"), ANSWER],
+				"reading_kind_missing",
+				"model_answer_truncated: pages",
+			),
 		):
-			with self.subTest(why=why, answers=len(answers)):
+			with self.subTest(why=why, engine=engine):
 				evaluated, script = self.decide(answers)
 				decision = evaluated.decision
 				self.assertEqual(script.questions[-1].template, "documents.line_accounts")
 				self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
 				self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
 				self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
-				self.assertIn(("einvoice_cross_check_not_made", "readings", why), self.observed(decision))
-				self.assertFalse(any(reason.code.startswith("model_") for reason in decision.reasons))
+				self.assertIn(
+					("einvoice_cross_check_not_made", "readings", f"{why}; {engine}"), self.observed(decision)
+				)
+				self.assertIn(Reason("model_optional_failed", engine), decision.reasons)
+				self.assertFalse(any(reason.code in provider_retry.TRANSIENT for reason in decision.reasons))
+				failed = [item for item in decision.model_call.readings if item.answer != ModelAnswer.VALID]
+				self.assertEqual(len(failed), 1)
+
+	def test_a_second_model_that_fails_leaves_the_pair_of_the_first_and_says_so(self):
+		evaluated, _script = self.decide(
+			[self.page(), self.page(), ANSWER], second=[("", "model_provider_error"), ANSWER]
+		)
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertIn(
+			("second_model_reading_missing", "readings", "pages, text; model_provider_error: text#2"),
+			self.observed(decision),
+		)
+		self.assertNotIn("einvoice_cross_check_not_made", [item[0] for item in self.observed(decision)])
 
 	def test_readings_that_disagree_with_each_other_are_an_observation_and_no_hold(self):
 		other = document(document__number="RE-2026-0099")
