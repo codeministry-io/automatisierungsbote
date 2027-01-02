@@ -1,6 +1,7 @@
 """What a row of the site means to the chain: the tax case a template books, the template of a document, an account
 of the chart, the master data of the company and a purchase invoice seen before. Every name and amount is invented."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
@@ -342,6 +343,39 @@ class IdentificationSourceTest(TestCase):
 		self.assertEqual(found.sources["eu_goods"], "only")
 		other = values.identify(taxes.TEMPLATES, rule="Intra-community Acquisition")
 		self.assertEqual(other.sources["domestic"], "only")
+
+	def test_among_templates_that_post_the_same_the_one_of_the_suppliers_tax_category_comes_first(self):
+		construction = template("A Construction Services 13b", *taxes.REVERSE.rows)
+		services = replace(
+			template("Services from Third Countries", *taxes.REVERSE.rows), tax_category="Third Country"
+		)
+		offered = (taxes.DOMESTIC, construction, services)
+		found = values.identify(offered, category="Third Country")
+		self.assertEqual(
+			(found.templates["third_country_rc"].name, found.sources["third_country_rc"]),
+			("Services from Third Countries", "tax_category"),
+		)
+		self.assertEqual(found.sources["domestic"], "only")
+		self.assertEqual(
+			values.identify(offered, {"A Construction Services 13b"}, category="Third Country")
+			.templates["third_country_rc"]
+			.name,
+			"Services from Third Countries",
+		)
+		ruled = values.identify(offered, rule="A Construction Services 13b", category="Third Country")
+		self.assertEqual(ruled.sources["third_country_rc"], "tax_rule")
+		for other in (None, "", "Domestic"):
+			with self.subTest(category=other):
+				found = values.identify(offered, category=other)
+				self.assertEqual(
+					(found.templates["third_country_rc"].name, found.sources["third_country_rc"]),
+					("A Construction Services 13b", "only"),
+				)
+
+	def test_the_tax_category_of_a_template_survives_the_rates_of_the_item_tax_templates(self):
+		categorised = replace(taxes.LOCALISED_REVERSE, tax_category="Third Country")
+		(rated,) = values.with_item_rates((categorised,), taxes.item_templates(taxes.LOCALISED))
+		self.assertEqual(rated.tax_category, "Third Country")
 
 	def test_where_templates_post_differently_the_rates_the_document_prints_choose_one(self):
 		found = values.identify(per_rate(), needed=frozenset({Decimal(7)}))

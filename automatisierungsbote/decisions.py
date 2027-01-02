@@ -56,6 +56,7 @@ from frappe.utils import (
 	get_system_timezone,
 	get_url_to_form,
 	now_datetime,
+	strip_html_tags,
 )
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
@@ -364,13 +365,18 @@ def _draft_of_rule(decision: str):
 		return None
 
 
-def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: str) -> bool:
+def release_draft(
+	decision: str, draft: tuple[str, str], company: str, *, why: str, refused: list[str] | None = None
+) -> bool:
 	"""Lets go of the draft of a decision that is settled another way: a draft that is gone is forgotten, an open draft
 	nobody changed is discarded by its action and forgotten, and any other draft stays, with the decision still naming
-	it. Returns whether the decision forgot the draft; a draft that cannot be discarded stays."""
+	it. Returns whether the decision forgot the draft; a draft that cannot be discarded stays, and what refused it is
+	added to `refused`."""
 	try:
 		user = acting_user(company)
-	except frappe.ValidationError:
+	except frappe.ValidationError as error:
+		if refused is not None:
+			refused.append(str(error) or type(error).__name__)
 		return False
 	state, changed = draft_stand(draft, user)
 	if state != DraftState.GONE and not discards(state, changed=changed):
@@ -383,8 +389,10 @@ def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: s
 		try:
 			with _as(user):
 				action.discard({"doctype": draft[0], "name": draft[1]}, why)
-		except Exception:
+		except Exception as error:
 			rollback_to(RELEASE)
+			if refused is not None:
+				refused.append(str(error) or type(error).__name__)
 			return False
 		frappe.db.release_savepoint(RELEASE)
 	forget_draft(decision)
@@ -936,7 +944,7 @@ def change_preview(decision: str, values: str) -> dict:
 def reject(decision: str, reason: str) -> None:
 	"""Rejects an open proposal or candidate with a reason; nothing is executed, and the document stays for a
 	person to handle. The draft of a proposal is discarded when nobody changed it, and stays with the decision when
-	somebody did."""
+	somebody did; a draft that cannot be discarded stays too, and the person is told which and why."""
 	doc = _locked(decision)
 	_refuse(reject_problem(doc.as_dict()))
 	draft = draft_of(doc.as_dict())
@@ -948,7 +956,17 @@ def reject(decision: str, reason: str) -> None:
 		review_reason=_reason(reason),
 	)
 	if draft:
-		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_REJECTED)
+		refused: list[str] = []
+		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_REJECTED, refused=refused)
+		if refused:
+			url = get_url_to_form(*draft)
+			link = f'<a href="{url}">{escape_html(draft[1])}</a>'
+			frappe.msgprint(
+				_(messages.DRAFT_NOT_DISCARDED).format(
+					link, escape_html(strip_html_tags(refused[0]).strip().rstrip("."))
+				),
+				indicator="orange",
+			)
 
 
 @frappe.whitelist(methods=["POST"])

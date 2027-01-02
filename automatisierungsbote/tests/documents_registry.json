@@ -3002,6 +3002,10 @@
 									"The Tax Rule of ERPNext for the supplier"
 								],
 								[
+									"tax_category",
+									"The template of the supplier's Tax Category"
+								],
+								[
 									"supplier",
 									"The template the supplier's last invoice was booked with"
 								],

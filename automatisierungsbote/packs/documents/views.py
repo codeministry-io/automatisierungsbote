@@ -399,8 +399,18 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 		None,
 		None,
 	)
+	unchecked = (
+		frozenset({checks.TOTALS})
+		if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED
+		else frozenset()
+	)
 	return ProposalView(
-		Sentence(WHAT_INVOICE, what.values), voucher, tuple(why), what=what, why_states=tuple(states)
+		Sentence(WHAT_INVOICE, what.values),
+		voucher,
+		tuple(why),
+		not_evaluated=unchecked,
+		what=what,
+		why_states=tuple(states),
 	)
 
 
