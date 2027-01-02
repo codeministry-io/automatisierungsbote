@@ -925,6 +925,34 @@ class EinvoiceTest(TestCase):
 		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())
 		self.assertEqual(result.reason.code, c.SEVERAL_DOCUMENTS)
 
+	def test_a_cross_check_whose_page_agrees_with_the_einvoice_records_nothing_more(self):
+		result = settle_pair(einvoice=self.xml(), embedded=True, cross_check=True)
+		self.assertEqual((result.state, result.data_source), (State.SETTLED, c.EINVOICE))
+		self.assertEqual(result.observations, ())
+		self.assertEqual([note.label for note in result.readings], ["text", "pages"])
+
+	def test_a_cross_check_that_could_not_be_made_says_why_and_keeps_the_einvoice(self):
+		unusable = document(totals__total_gross="121.00")
+		other = document(document__number="RE-2026-0099")
+		for readings, why in (
+			([], c.NO_READING),
+			([c.given_of("text", document())], c.READING_KIND_MISSING),
+			([c.given_of("text", unusable), c.given_of("pages", unusable)], c.READINGS_UNUSABLE),
+			([c.given_of("text", other), c.given_of("pages", document())], c.READINGS_DISAGREE),
+		):
+			with self.subTest(why=why):
+				result = c.settle_document(
+					readings, REFERENCE, einvoice=self.xml(), embedded=True, cross_check=True
+				)
+				self.assertEqual((result.state, result.data_source), (State.SETTLED, c.EINVOICE))
+				self.assertIn(c.Observation(c.CROSS_CHECK_NOT_MADE, "readings", why), result.observations)
+				self.assertEqual(result.structure["document"]["number"], "RE-2026-0042")
+		self.assertIn(c.CROSS_CHECK_NOT_MADE, c.OBSERVATIONS)
+
+	def test_without_a_cross_check_the_readings_beside_an_einvoice_record_no_such_observation(self):
+		result = c.settle_document([c.given_of("text", document())], REFERENCE, einvoice=self.xml())
+		self.assertNotIn(c.CROSS_CHECK_NOT_MADE, [o.code for o in result.observations])
+
 	def test_the_same_difference_is_recorded_once(self):
 		page = document(buyer__vat_id="DE111111111")
 		result = settle_pair(page, copy.deepcopy(page), einvoice=self.xml())

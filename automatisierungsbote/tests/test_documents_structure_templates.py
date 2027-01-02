@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from types import MappingProxyType
 from unittest import TestCase
 
 from automatisierungsbote.core import context, evaluation
@@ -9,7 +10,7 @@ from automatisierungsbote.core.evaluation import isolated
 from automatisierungsbote.core.questions import Image, Question, QuestionKind, images_of, read_answer
 from automatisierungsbote.core.readings import Given, settle
 from automatisierungsbote.core.registry import Kind, PromptTemplate, Registry
-from automatisierungsbote.packs.documents import consensus, pages, schema
+from automatisierungsbote.packs.documents import chain, consensus, pages, schema
 from automatisierungsbote.packs.documents import structure_templates as templates
 from automatisierungsbote.packs.documents.structure_templates import (
 	BankAccount,
@@ -18,6 +19,7 @@ from automatisierungsbote.packs.documents.structure_templates import (
 	Person,
 )
 from automatisierungsbote.tests import documents_files as files
+from automatisierungsbote.tests.test_documents_chain import Reads
 
 FILES = {
 	"file-1": files.pdf(["Invoice RE-1", "Page two"]),
@@ -371,3 +373,45 @@ class EInvoiceIsTheDataTest(TestCase):
 		self.assertTrue(templates.einvoice_alone({"einvoice_only": True}))
 		self.assertFalse(templates.einvoice_alone({"einvoice_is_data": False, "einvoice_only": False}))
 		self.assertFalse(templates.einvoice_alone({}))
+
+
+class EInvoiceCrossCheckTest(TestCase):
+	"""A company that cross-checks its e-invoices has the page of a PDF that carries its e-invoice read as well; an
+	e-invoice alone has no page to read."""
+
+	CARRIED = MappingProxyType(
+		{
+			"einvoice_is_data": True,
+			"einvoice_only": False,
+			"document_file": "file-1",
+			"page_count": Decimal(2),
+			"cross_check_einvoices": True,
+		}
+	)
+
+	def test_the_page_of_a_pdf_that_carries_the_einvoice_is_read_where_the_company_cross_checks(self):
+		self.assertTrue(templates.einvoice_cross_checked(self.CARRIED))
+		self.assertFalse(templates.einvoice_alone(self.CARRIED))
+
+	def test_without_the_switch_or_without_a_page_the_structure_is_not_asked_as_before(self):
+		for changes in (
+			{"cross_check_einvoices": False},
+			{"cross_check_einvoices": None},
+			{"einvoice_only": True},
+			{"document_file": None},
+			{"page_count": None},
+		):
+			with self.subTest(changes=changes):
+				facts = self.CARRIED | changes
+				self.assertFalse(templates.einvoice_cross_checked(facts))
+				self.assertTrue(templates.einvoice_alone(facts))
+
+	def test_a_document_whose_einvoice_is_not_the_data_is_read_whatever_the_switch(self):
+		facts = self.CARRIED | {"einvoice_is_data": False}
+		self.assertFalse(templates.einvoice_cross_checked(facts))
+		self.assertFalse(templates.einvoice_alone(facts))
+
+	def test_the_readings_of_the_template_are_optional_where_the_page_is_cross_checked(self):
+		template = templates.structure(load, then=chain.then(Reads()))
+		self.assertIs(template.optional, templates.einvoice_cross_checked)
+		self.assertIsNone(templates.structure(load).optional)
