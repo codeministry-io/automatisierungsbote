@@ -50,7 +50,7 @@ A pack decides how its document and its proposal read ([Architecture](architectu
 
 - **Confirm** shows the proposed voucher again with what the checks say now, and asks; then it runs the checks again on the stored facts and executes the proposed action as the acting user. The decision records the document it created, who confirmed it and when, and the checks the person confirmed it despite (see below).
 - **Change** shows a control for each parameter the action declares, by its label and help text and filled with the rule's value; a text with placeholders says in words what each stands for, and below it the text the voucher would get with what is typed. Only values the rule holds that the action does not declare appear as JSON, named and explained. Only the values the person changes replace those of the rule. It builds the action anew, runs the checks and executes it as the acting user. The decision keeps the proposed action and records the person's values beside it. When the parameters of the rule do not read as controls, Change asks for the own values as a JSON object and says why.
-- **Reject** asks for a reason and executes nothing; the document stays for a person to handle. A candidate, which no rule matched on known facts, can only be rejected.
+- **Reject** asks for a reason and executes nothing; the document stays for a person to handle. The draft of a proposal that nobody changed is removed; one that cannot be removed stays, and a message names it with the reason and asks to delete it by hand. A candidate, which no rule matched on known facts, can only be rejected.
 - **Evaluate Again** has the document evaluated anew in the next generation, with the rules released now; it is refused while an executed decision about the document is not undone. The form then asks a few times, a few seconds apart, whether the new decision exists; once it does, the form reloads, reads as superseded with the link to the new decision under What happened, and offers to open it; otherwise a reload shows it there. A proposal that a later evaluation supersedes can no longer be confirmed or changed, and the message names the newer decision to a user who may read it.
 - **Create Rule from This Decision**, on a decision on which no rule matched (no rule applies, or a candidate) and on one whose document a person posted, opens a new draft rule of the company in the mode Shadow, prefilled from the decision; nothing is saved until the manager saves it ([Rule model](rules.md#a-rule-from-a-decision)).
 - **Undo** takes an executed decision back with the undo of its action, as the acting user, and records who did it, when and why. What undo means depends on the action; for a document that can be cancelled, the action cancels it explicitly.
@@ -73,14 +73,3 @@ When the payer of an invoice is not known for its party, the dialog of Confirm o
 ## Reports
 
 The workspace and the sidebar lead to four reports: Automatic Postings by Month with the monthly list of the automatic postings, Open Money in Transit, Shadow Comparison and Rule Register. The button Rule Sheet on the form of a rule opens its rule sheet to print or save as PDF. What each shows and what a company files for the documentation of its procedure is described in [Reports](reports.md).
-
-## A site that had the delivery pack
-
-The fork releases up to 0.11.4-ist.1 had a pack that sent files over HTTP and by mail. This version has none; another app sends files. The upgrade changes the site once and says so in the migrate output and in an Error Log entry (`patches/leave_the_delivery_pack.py`):
-
-- Nothing is sent any more. Set up the app that sends before the upgrade, or files wait until it is.
-- Each released rule with an action or a trigger of the pack is suspended, with the reason in its timeline. Left released, it would make the cases of its trigger wait for a person, because nothing is executed beside a rule that is not valid.
-- The decisions stay. An open one about sending can no longer be confirmed; a person rejects it. One that sent keeps its answer as a comment, and undoing it does not exist.
-- The marks of the mails that were sent stay, a comment each on the DocType Automation Delivery Target: before the app that sends now takes over documents of the time before, mark what is in them as sent there, or a document may go out twice.
-- The migrate removes the DocType Automation Delivery Target. Its table and the encrypted secrets stay in the database until `bench trim-tables` or the removal of this app, which takes the table, the secrets and the marks along. Note the addresses before the upgrade; no form shows them afterwards.
-- The folder Outgoing Documents stays with its files, and a file placed in it from now on is not sent and is no case.

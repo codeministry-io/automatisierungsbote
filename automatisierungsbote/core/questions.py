@@ -226,7 +226,9 @@ class Classification:
 class Field:
 	"""One field of an extraction: its name, its type, whether the answer must give it, and its bounds. A text or
 	code is at most `max_length` characters; a number lies between `minimum` and `maximum` and has at most `places`
-	decimal places; a date lies between `earliest` and `latest`. A bound that is None does not bound."""
+	decimal places; a date lies between `earliest` and `latest`. A bound that is None does not bound. A `lenient` text,
+	in a tolerant record, takes a list of texts or numbers joined with commas and is cut to `max_length`, each recorded
+	as a repair (`list_as_text`, `cut`), for a field whose content is a hint and whose loss of a tail harms nothing."""
 
 	name: str
 	type: FactType
@@ -239,6 +241,7 @@ class Field:
 	latest: date | None = None
 	description: str = ""
 	values: tuple[str, ...] | None = None
+	lenient: bool = False
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.name, str) or FIELD_NAME.fullmatch(self.name) is None:
@@ -254,6 +257,8 @@ class Field:
 				f"the field {self.name!r} says whether it is required and how long it may be"
 			)
 		self._check_bounds()
+		if not isinstance(self.lenient, bool) or (self.lenient and self.type != FactType.TEXT):
+			raise InvalidQuestion(f"only a text field can be read leniently: {self.name!r}")
 		if self.values is not None:
 			if self.type not in (FactType.TEXT, FactType.CODE) or allowed_values(self.values) is None:
 				raise InvalidQuestion(
@@ -296,6 +301,7 @@ class Field:
 			{"name": self.name, "type": str(self.type), "required": self.required}
 			| {key: value for key, value in bounds.items() if value is not None}
 			| ({"values": list(self.values)} if self.values is not None else {})
+			| ({"lenient": True} if self.lenient else {})
 			| _described(self.description)
 		)
 
@@ -1092,9 +1098,20 @@ def _read_list(item: Many, given: object, where: str, walk: _Walk, listed: bool)
 	return entries
 
 
+def _is_word(part: object) -> bool:
+	return isinstance(part, str) or (isinstance(part, int | Decimal) and not isinstance(part, bool))
+
+
+def _word(part: object) -> str:
+	return part.strip() if isinstance(part, str) else decimal_text(Decimal(part))  # type: ignore[arg-type]
+
+
 def _repaired(item: Field, given: object, where: str, walk: _Walk) -> object:
 	"""What a tolerant reading makes of a value before it is checked, each repair recorded with its path."""
 	if item.type in (FactType.TEXT, FactType.CODE):
+		if item.lenient and isinstance(given, list | tuple) and all(_is_word(part) for part in given):
+			walk.repairs.append(f"list_as_text.{where}")
+			given = ", ".join(_word(part) for part in given)
 		if isinstance(given, int | Decimal) and not isinstance(given, bool):
 			walk.repairs.append(f"number_as_text.{where}")
 			given = decimal_text(Decimal(given))
@@ -1103,6 +1120,9 @@ def _repaired(item: Field, given: object, where: str, walk: _Walk) -> object:
 			if given.lower() in PLACEHOLDERS:
 				walk.repairs.append(f"placeholder.{where}")
 				return None
+			if item.lenient and len(given) > item.max_length:
+				walk.repairs.append(f"cut.{where}")
+				given = given[: item.max_length].strip()
 			if item.values is not None:
 				match = {name.lower(): name for name in item.values}.get(given.lower())
 				if match is None:

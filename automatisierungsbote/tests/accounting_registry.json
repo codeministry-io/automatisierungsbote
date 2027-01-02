@@ -2019,7 +2019,8 @@
 				"title": "Account the rule may post to",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2046,7 +2047,8 @@
 				"title": "Currency of the bank account",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2063,7 +2065,8 @@
 				"title": "Within the largest amount of the rule",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2090,7 +2093,8 @@
 				"title": "Within the limit for automatic posting",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2117,7 +2121,8 @@
 				"title": "May be posted without a person",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2134,7 +2139,8 @@
 				"title": "IBAN of the chosen party in the master data",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2151,7 +2157,8 @@
 				"title": "Counterparty's IBAN belongs to no other party",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2168,7 +2175,8 @@
 				"title": "Chosen party or account may be booked",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2195,7 +2203,8 @@
 				"title": "Company of the rule",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2212,7 +2221,8 @@
 				"title": "Counterparty's IBAN belongs to no other party",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2233,7 +2243,8 @@
 					"type": "Remedy",
 					"offer": "offer_iban",
 					"apply": "remember_iban"
-				}
+				},
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2260,7 +2271,8 @@
 				"title": "Posting certain",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2281,7 +2293,8 @@
 					"type": "Remedy",
 					"offer": "offer_iban",
 					"apply": "remember_iban"
-				}
+				},
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2298,7 +2311,8 @@
 				"title": "Party or account of the earlier bookings may be booked",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2315,7 +2329,8 @@
 				"title": "Invoices within the window of the payment",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2342,7 +2357,8 @@
 				"title": "No tax line",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2369,7 +2385,8 @@
 				"title": "Row not yet allocated",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2396,7 +2413,8 @@
 				"title": "Not reconciled elsewhere",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2413,7 +2431,8 @@
 				"title": "Party enabled and not on hold",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2430,7 +2449,8 @@
 				"title": "Party of the counterparty in the master data",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2457,7 +2477,8 @@
 				"title": "Posting period open",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2484,7 +2505,8 @@
 				"title": "On or after the start date",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2511,7 +2533,8 @@
 				"title": "Counterparty not on the stop list",
 				"explain": "explain_check",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2538,7 +2561,8 @@
 				"title": "Bank transaction submitted",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2565,7 +2589,8 @@
 				"title": "Debit equals credit",
 				"explain": "explain_check",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -2721,6 +2746,7 @@
 				"derive": "derive",
 				"then": null,
 				"skip": null,
+				"optional": null,
 				"company_facts": []
 			}
 		},
@@ -2769,6 +2795,7 @@
 				"derive": null,
 				"then": null,
 				"skip": null,
+				"optional": null,
 				"company_facts": []
 			}
 		},

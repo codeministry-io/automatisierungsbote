@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 d196da2866f150a1d41134e67cad2cbfb1b8dec8c6a2018d5da3b170d1183d39 -->
+<!-- translated from docs/en/operation.md sha256 b04eb0ec8efb407b8628cd5f994fd42fd134665c51322a0e8b3ec765f045cbb5 -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -51,7 +51,7 @@ Ein Paket bestimmt, wie sein Dokument und sein Vorschlag sich lesen ([Architektu
 
 - **Bestätigen** zeigt den vorgeschlagenen Beleg noch einmal mit dem, was die Prüfungen jetzt sagen, und fragt nach; dann führt es die Prüfungen auf den gespeicherten Fakten erneut aus und führt die vorgeschlagene Aktion als handelnder Benutzer aus. Die Entscheidung hält das erzeugte Dokument fest, wer bestätigt hat und wann, und die Prüfungen, trotz derer der Mensch bestätigt hat (siehe unten).
 - **Ändern** zeigt für jeden Parameter, den die Aktion erklärt, ein Eingabefeld mit Beschriftung und Hilfe, gefüllt mit dem Wert der Regel; ein Text mit Platzhaltern sagt in Worten, wofür jeder steht, und darunter den Text, den der Beleg mit dem Eingetippten erhielte. Nur Werte der Regel, die die Aktion nicht erklärt, erscheinen als JSON, benannt und erklärt. Nur die Werte, die die Person ändert, ersetzen die der Regel. Es baut die Aktion neu, führt die Prüfungen aus und führt sie als handelnder Benutzer aus. Die Entscheidung behält die vorgeschlagene Aktion und hält die Werte der Person daneben fest. Lassen sich die Parameter der Regel nicht als Eingabefelder lesen, fragt Ändern nach den eigenen Werten als JSON-Objekt und sagt, warum.
-- **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
+- **Ablehnen** fragt nach einer Begründung und führt nichts aus; das Dokument bleibt für eine Person zur Bearbeitung. Der Entwurf eines Vorschlags, den niemand geändert hat, wird entfernt; einer, der sich nicht entfernen lässt, bleibt, und eine Meldung nennt ihn mit dem Grund und bittet, ihn von Hand zu löschen. Ein Kandidat, auf den keine Regel mit bekannten Fakten passt, kann nur abgelehnt werden.
 - **Erneut auswerten** lässt das Dokument in der nächsten Generation neu auswerten, mit den jetzt freigegebenen Regeln; abgelehnt wird es, solange eine ausgeführte Entscheidung zu dem Dokument nicht rückgängig gemacht ist. Das Formular fragt danach einige Male im Abstand von wenigen Sekunden, ob die neue Entscheidung da ist; sobald sie da ist, lädt das Formular neu, zeigt sich als ersetzt mit dem Verweis auf die neue Entscheidung unter Was geschah und bietet an, sie zu öffnen; sonst zeigt ein Neuladen sie dort. Einen Vorschlag, den eine spätere Auswertung ersetzt, kann niemand mehr bestätigen oder ändern, und die Meldung nennt die neuere Entscheidung einem Benutzer, der sie lesen darf.
 - **Regel daraus anlegen** öffnet auf einer Entscheidung, auf die keine Regel zutraf (keine Regel trifft zu, oder ein Kandidat), und auf einer, zu deren Dokument ein Mensch einen Beleg gebucht hat, einen neuen Entwurf einer Regel des Unternehmens im Modus Schatten, vorbelegt aus der Entscheidung; nichts wird gespeichert, bis der Manager speichert ([Regelmodell](rules.md#eine-regel-aus-einer-entscheidung)).
 - **Rückgängig machen** nimmt eine ausgeführte Entscheidung mit dem Rückgängigmachen ihrer Aktion zurück, als handelnder Benutzer, und hält fest, wer es getan hat, wann und warum. Was Rückgängigmachen bedeutet, hängt von der Aktion ab; ein Dokument, das storniert werden kann, storniert die Aktion ausdrücklich.
@@ -74,14 +74,3 @@ Ist der Zahler einer Rechnung für ihre Partei nicht bekannt, bietet der Dialog 
 ## Auswertungen
 
 Arbeitsbereich und Seitenleiste führen zu vier Auswertungen: Automatische Buchungen je Monat mit der Monatsliste der automatischen Buchungen, Geldtransit offen, Schattenvergleich und Regelverzeichnis. Die Schaltfläche Regelblatt im Formular einer Regel öffnet ihr Regelblatt zum Drucken oder Speichern als PDF. Was jede zeigt und was ein Unternehmen zur Dokumentation seines Verfahrens ablegt, beschreibt [Auswertungen](reports.md).
-
-## Eine Site mit dem früheren Paket Lieferung
-
-Die Fork-Versionen bis 0.11.4-ist.1 hatten ein Paket, das Dateien über HTTP und per E-Mail versendete. Diese Version hat keines; Dateien versendet eine andere App. Die Aktualisierung ändert die Site einmal und sagt es in der Ausgabe des Migrierens und in einem Eintrag im Error Log (`patches/leave_the_delivery_pack.py`):
-
-- Es wird nichts mehr versendet. Richten Sie die App, die versendet, vor der Aktualisierung ein, sonst bleiben Dateien bis dahin liegen.
-- Jede freigegebene Regel mit einer Aktion oder einem Auslöser des Pakets wird ausgesetzt, mit dem Grund in ihrem Verlauf. Bliebe sie freigegeben, warteten die Fälle ihres Auslösers auf einen Menschen, weil neben einer ungültigen Regel nichts ausgeführt wird.
-- Die Entscheidungen bleiben. Eine offene über das Versenden lässt sich nicht mehr bestätigen; ein Mensch lehnt sie ab. Eine, die versendet hat, behält die Antwort als Kommentar, und ein Zurücknehmen gibt es nicht.
-- Die Marken der versendeten E-Mails bleiben, je ein Kommentar am DocType Automation Delivery Target: Bevor die App, die jetzt versendet, Belege aus der Zeit davor übernimmt, kennzeichnen Sie dort als versendet, was in ihnen steht, sonst kann ein Beleg zweimal hinausgehen.
-- Das Migrieren entfernt den DocType Automation Delivery Target. Seine Tabelle und die verschlüsselten Geheimnisse bleiben in der Datenbank, bis `bench trim-tables` läuft oder diese App entfernt wird, was die Tabelle, die Geheimnisse und die Marken mitnimmt. Notieren Sie die Adressen vor der Aktualisierung; danach zeigt sie kein Formular mehr.
-- Der Ordner Outgoing Documents bleibt mit seinen Dateien, und eine Datei, die ab jetzt hineingelegt wird, wird nicht versendet und ist kein Fall.

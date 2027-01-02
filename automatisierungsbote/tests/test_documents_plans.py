@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal
 from unittest import TestCase
 
-from automatisierungsbote.packs.documents import chain, consensus, plans, record, site_values, views
+from automatisierungsbote.packs.documents import chain, checks, consensus, plans, record, site_values, views
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_chain import BUNDLE, COMPANY, Reads, answered, facts, run
@@ -144,44 +144,6 @@ class InvoiceTest(TestCase):
 			(item["qty"], item["price_list_rate"], item["discount_amount"], item["rate"], item["amount"]),
 			("5", "10.00", "1.00", "9.00", "45.00"),
 		)
-
-	def test_a_fraction_of_a_unit_is_one_piece_at_its_net_amount_and_says_what_it_printed(self):
-		# An e-invoice bills 0.211 hours; the unit "Nos" takes whole numbers only, and
-		# the draft failed with UOMMustBeIntegerError. Exact at two decimals or not, the quantity is never a fraction.
-		for quantity, price, net in (("0.211", "100.00", "21.10"), ("1.5", "10.00", "15.00")):
-			with self.subTest(quantity=quantity):
-				value = document()
-				value["lines"] = [line("Support", net=net, quantity=quantity, unit_price=price)]
-				value["lines"][0]["unit"] = "HUR"
-				vat = format(Decimal(net) * Decimal("0.19"), ".2f")
-				value["totals"].update(
-					total_net=net, total_vat=vat, total_gross=format(Decimal(net) + Decimal(vat), ".2f")
-				)
-				value["vat_breakdown"][0].update(taxable_amount=net, tax_amount=vat)
-				preview = made(value)[1]
-				(item,) = preview["items"]
-				self.assertEqual(
-					(item["qty"], item["rate"], item["amount"], item["price_list_rate"]),
-					("1", net, net, None),
-				)
-				self.assertIn(f"quantity and price as printed: {quantity} HUR x {price}", item["description"])
-				self.assertEqual(preview["blockers"], [])
-
-	def test_a_fraction_of_a_unit_names_its_allowance_and_charge_and_no_price_it_does_not_print(self):
-		# The description said "2.5 h x 10.00" of a line that also printed an allowance of 5.00, and
-		# "x None" of a line without a price.
-		value = document()
-		value["lines"] = [line("Support", net="20.00", quantity="2.5", unit_price="10.00")]
-		value["lines"][0].update(unit="HUR", allowance_amount="5.00")
-		value["totals"].update(total_net="20.00", total_vat="3.80", total_gross="23.80")
-		value["vat_breakdown"][0].update(taxable_amount="20.00", tax_amount="3.80")
-		(item,) = made(value)[1]["items"]
-		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("1", "20.00", "20.00"))
-		self.assertIn("quantity and price as printed: 2.5 HUR x 10.00, less 5.00", item["description"])
-		value["lines"][0].update(unit_net_price="", allowance_amount="", charge_amount="1.00")
-		(item,) = made(value)[1]["items"]
-		self.assertIn("quantity and price as printed: 2.5 HUR, plus 1.00", item["description"])
-		self.assertNotIn("None", item["description"])
 
 	def test_a_line_that_is_not_exact_at_two_decimals_is_one_piece_at_its_net_amount(self):
 		value = document()
@@ -520,6 +482,85 @@ def ruled(case="eu_service_rc", **reads):
 	return made(reverse_charge(), reads=localised(**reads), answer=answered(case))
 
 
+def charged(country="CH", vat_id="", nets=("80.00",), rate="19"):
+	"""An invoice of a foreign seller over lines that prints VAT at the rate."""
+	return document(nets=nets, rate=rate, seller__country=country, seller__vat_id=vat_id)
+
+
+class PrintedTaxOfAReverseChargeTest(TestCase):
+	"""A reverse charge whose document shows VAT is held with one reason: who owes that VAT and what the base is are
+	for a person to clarify."""
+
+	def held(self, value, case):
+		found, preview = made(value, reads=localised(), answer=answered(case))
+		return found, preview
+
+	def test_every_reverse_charge_that_prints_vat_is_held_with_the_printed_amounts(self):
+		for name, value, case, detail in (
+			(
+				"third country, own VAT",
+				charged(rate="8.1"),
+				"third_country_rc",
+				"80.00 EUR / 6.48 EUR / 86.48 EUR",
+			),
+			("third country, 19 %", charged(), "third_country_rc", "80.00 EUR / 15.20 EUR / 95.20 EUR"),
+			("EU", charged("IE", "IE1234567T"), "eu_service_rc", "80.00 EUR / 15.20 EUR / 95.20 EUR"),
+		):
+			with self.subTest(name):
+				found, preview = self.held(value, case)
+				self.assertEqual(found["tax_case"], case)
+				self.assertEqual(
+					preview["tax_problem"], {"code": "reverse_charge_vat_printed", "detail": detail}
+				)
+				self.assertEqual(preview["tax_rows"], [])
+				self.assertEqual(len(preview["items"]), 1)
+				self.assertNotIn("tax_computed", {key for key, value in found.items() if value})
+				self.assertEqual(
+					checks.tax_template_known(found, preview).reason.code, "reverse_charge_vat_printed"
+				)
+				totals = checks.totals_reproduce(found, preview)
+				self.assertFalse(totals.passed)
+				self.assertEqual(
+					(totals.reason.code, totals.reason.detail), ("reverse_charge_vat_printed", detail)
+				)
+				view = views.describe_invoice(preview)
+				self.assertEqual(view.not_evaluated, frozenset({checks.TOTALS}))
+				self.assertIn(
+					checks.SENTENCES["reverse_charge_vat_printed"], [item.text for item in view.why]
+				)
+
+	def test_the_hold_wins_over_a_line_in_doubt_no_draft_and_its_own_reason(self):
+		found, preview = made(
+			charged(), reads=localised(), answer=answered("third_country_rc", sure="no", candidates="4980")
+		)
+		self.assertEqual(preview["tax_problem"]["code"], "reverse_charge_vat_printed")
+		self.assertEqual(checks.tax_template_known(found, preview).reason.code, "reverse_charge_vat_printed")
+		self.assertEqual(checks.totals_reproduce(found, preview).reason.code, "reverse_charge_vat_printed")
+		said = [item.text for item in views.describe_invoice(preview).why]
+		self.assertIn(checks.SENTENCES["reverse_charge_vat_printed"], said)
+		self.assertNotIn(views.LINE_UNCERTAIN, said)
+		self.assertEqual(views.account_doubt_sentences(preview), [])
+		verdict = checks.accounts_sure(found, preview)
+		self.assertEqual(
+			(verdict.passed, verdict.reason.code, verdict.reason.detail), (True, "accounts_not_checked", "")
+		)
+
+	def test_a_reverse_charge_that_prints_no_vat_is_not_held(self):
+		_found, preview = ruled("third_country_rc")
+		self.assertIsNone(preview["tax_problem"])
+		self.assertEqual(views.describe_invoice(preview).not_evaluated, frozenset())
+
+	def test_a_case_the_fixed_rules_hold_gets_no_second_reason(self):
+		value = charged("DE", "DE123456789")
+		value["vat_breakdown"][0]["category"] = "reverse_charge"
+		found, preview = made(value, reads=localised(), answer=answered("domestic_rc"))
+		self.assertEqual(found["hold_reason"], "vat_categories_mixed")
+		self.assertIsNone(preview["tax_problem"])
+		found, preview = made(charged("IE", "IE1234567T"), reads=localised(), answer=answered("eu_goods"))
+		self.assertEqual(found["assignment_reason"], "foreign_goods_domestic_vat")
+		self.assertIsNone(preview["tax_problem"])
+
+
 class ReverseChargeTest(TestCase):
 	"""The German rate of a reverse charge lies in the item tax template of each line, never in what the document prints."""
 
@@ -627,6 +668,46 @@ class LineAmountTest(TestCase):
 		(item,) = preview["items"]
 		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("3", "2.09", "6.27"))
 		self.assertEqual((preview["blockers"], preview["lines_from"]), ([], "lines"))
+
+	def test_a_quantity_with_a_fraction_is_one_piece_at_its_net_amount_and_says_what_it_printed(self):
+		energy = line("Energy", net="250.10", quantity="1250.5", unit_price="0.20")
+		energy["unit"] = "kWh"
+		preview = made(printed([energy], "250.10", "47.52", "297.62"))[1]
+		(item,) = preview["items"]
+		self.assertEqual(
+			(item["qty"], item["uom"], item["price_list_rate"], item["rate"], item["amount"]),
+			("1", "Nos", None, "250.10", "250.10"),
+		)
+		self.assertEqual(item["description"], "quantity and price as printed: 1250.5 kWh x 0.20")
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_quantity_with_a_fraction_keeps_the_allowance_and_the_charge_it_printed(self):
+		cloth = line("Cloth", net="24.00", quantity="2.5", unit_price="10.00", allowance_amount="1.00")
+		cloth["unit"] = "MTR"
+		(item,) = made(printed([cloth], "24.00", "4.56", "28.56"))[1]["items"]
+		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("1", "24.00", "24.00"))
+		self.assertEqual(
+			item["description"], "quantity and price as printed: 2.5 MTR x 10.00, allowance 1.00"
+		)
+		cable = line("Cable", net="25.50", quantity="2.5", unit_price="10.00")
+		cable.update(unit="MTR", charge_amount="0.50")
+		(item,) = made(printed([cable], "25.50", "4.85", "30.35"))[1]["items"]
+		self.assertEqual(item["description"], "quantity and price as printed: 2.5 MTR x 10.00, charge 0.50")
+
+	def test_a_quantity_with_a_fraction_and_no_price_keeps_the_quantity_in_the_description(self):
+		hours = line("Consulting", net="200.00", quantity="2.5", unit_price="")
+		hours["unit"] = "HUR"
+		(item,) = made(printed([hours], "200.00", "38.00", "238.00"))[1]["items"]
+		self.assertEqual((item["qty"], item["rate"]), ("1", "200.00"))
+		self.assertEqual(item["description"], "quantity as printed: 2.5 HUR")
+
+	def test_a_whole_quantity_written_with_decimals_stays_the_quantity(self):
+		(item,) = made(
+			printed(
+				[line("Paper", net="30.00", quantity="3.000", unit_price="10.00")], "30.00", "5.70", "35.70"
+			)
+		)[1]["items"]
+		self.assertEqual((item["qty"], item["rate"], item["description"]), ("3.000", "10.00", ""))
 
 	def test_the_allowance_and_the_charge_of_the_line_count_where_the_net_amount_is_worked_out(self):
 		cable = line("Cable", net="", quantity="2", unit_price="10.00", allowance_amount="1.00")
@@ -908,30 +989,6 @@ class TaxRoundingTest(TestCase):
 		# Lines that print no amount, such as those `_per_rate` takes together, still count; only a
 		# line of an amount of 0.00 does not.
 		self.assertTrue(taken((None, None, None)))
-
-	def test_german_vat_printed_on_a_reverse_charge_still_fails_the_totals(self):
-		"""A seller of another member state that prints German VAT although the case is a reverse charge: neither the
-		frozen preview nor the rounding lets it through."""
-		from automatisierungsbote.core.canonical import freeze
-		from automatisierungsbote.packs.documents import checks
-
-		value = rounded_per_line()
-		value["seller"].update(country="IE", vat_id="IE1234567A", tax_number="")
-		found, preview = made(value, answer=accounts("4930", "4930", "4930", case="eu_service_rc"))
-		self.assertEqual(preview["tax_case"], "eu_service_rc")
-		self.assertNotIn("tax_note", preview)
-		self.assertNotIn("Actual", [row["charge_type"] for row in preview["tax_rows"]])
-		posted = [
-			{"account": row["account_head"], "add_deduct": row["add_deduct_tax"], "amount": "10.53"}
-			for row in preview["tax_rows"]
-		]
-		worked = {"net": "55.44", "vat": "0.00", "gross": "55.44", "by_rate": {}, "rows": posted}
-		found["tax_computed"] = json.dumps(worked)
-		preview = freeze(plans.invoice(found, {}))
-		totals = checks.totals_reproduce(freeze(found), preview)
-		self.assertEqual((totals.passed, totals.reason.code), (False, "totals_differ"))
-		self.assertIn("vat 10.54 printed, 0.00 worked out", totals.reason.detail)
-		self.assertTrue(checks.reverse_charge_posts(freeze(found), preview).passed)
 
 
 def one_cent_off(**changes):

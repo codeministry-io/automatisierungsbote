@@ -158,10 +158,10 @@ LOST_RETRIES = 2
 again before it is logged as a failure in the Error Log, where a person sees it."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
-GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}"
+GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}:{follow_up}"
 GATE_SECONDS = 300
-"""The cache key of whether the hit-rate gate is met for a rule version and the set of models of its company, and
-for how long the answer is kept."""
+"""The cache key of whether the hit-rate gate is met for a rule version, the set of models of its company and the
+version of the follow-up question of its template, and for how long the answer is kept."""
 SETTINGS_FIELDS = (
 	"evaluation_enabled",
 	"evaluate_from",
@@ -709,11 +709,14 @@ def _models_of(doc) -> str:
 def _proven(doc) -> bool:
 	"""Whether the hit-rate gate is met for the rule version, the template version and the set of models of the
 	company as they are now, so that a rule with a model step in the mode Automatic may execute. The answer is kept
-	in the cache for `GATE_SECONDS` under a key that names the rule version, its hash and the set of models, so that
-	a change of any of them is asked at once and the decisions of the rule are read once in a while, not for each
-	evaluation. A gate that cannot be read is not met, and that answer is not kept."""
+	in the cache for `GATE_SECONDS` under a key that names the rule version, its hash, the set of models and the
+	version of the follow-up, so that a change of any of them is asked at once and the decisions of the rule are read
+	once in a while, not for each evaluation. A gate that cannot be read is not met, and that answer is not kept."""
 	try:
-		key = GATE_KEY.format(rule=doc.name, hash=doc.content_hash, models=rules.gate_subject(doc).model)
+		subject = rules.gate_subject(doc)
+		key = GATE_KEY.format(
+			rule=doc.name, hash=doc.content_hash, models=subject.model, follow_up=subject.follow_up_version
+		)
 		with suppress(Exception):
 			kept = frappe.cache.get_value(key, use_local_cache=False)
 			if kept is not None:
@@ -1352,12 +1355,15 @@ def retry_model_provider(company: str) -> dict:
 
 
 def _last_provider_error(companies: list[str]) -> dict | None:
-	"""The latest failure of a model provider among the decisions of the companies: its code, its detail and when."""
-	codes = sorted({*provider_retry.TRANSIENT, "model_provider_error"})
+	"""The latest failure of a model provider among the decisions of the companies, also that of an optional question
+	the case went on without (`provider_retry.provider_failure`): its code, its detail and when."""
+	codes = sorted(provider_retry.PROVIDER_FAILURES)
+	optional = provider_retry.OPTIONAL_FAILED
 	rows = frappe.get_all(
 		DECISION,
 		filters={"company": ["in", companies or [""]]},
-		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in codes],
+		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in codes]
+		+ [["reasons", "like", f'%"code":"{optional}","detail":"{code}%'] for code in codes],
 		fields=["reasons", "creation"],
 		order_by="creation desc",
 		limit=1,
@@ -1365,8 +1371,12 @@ def _last_provider_error(companies: list[str]) -> dict | None:
 	if not rows:
 		return None
 	listed = json.loads(rows[0].reasons or "[]")
-	failed = next((item for item in listed if item.get("code") in codes), {})
-	return {"code": failed.get("code"), "detail": failed.get("detail", ""), "at": str(rows[0].creation)}
+	failed = provider_retry.provider_failure(
+		Reason(item.get("code", ""), item.get("detail", "")) for item in listed if isinstance(item, dict)
+	)
+	if failed is None:
+		return None
+	return {"code": failed.code, "detail": failed.detail, "at": str(rows[0].creation)}
 
 
 def _cutoff():

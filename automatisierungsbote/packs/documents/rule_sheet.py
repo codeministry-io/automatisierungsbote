@@ -3,7 +3,7 @@ accounting, each with its source (a statute, an administrative guideline) and ma
 
 `FIXED` says that the program has decided the point before the model is asked and checks the answer again
 afterwards (`fixed_rules.py`); the model may not contradict it. `MODEL` says that the model decides, using the rule,
-and answers `unknown` or holds a line where the rule says so. The sheet is the guidance of the template
+and answers `unknown` or says it is not sure of the account of a line where the rule says so. The sheet is the guidance of the template
 `documents.line_accounts`; its wording is what the template asks, so a change of the text is a new version
 (`SHEET_VERSION`), which the request names and a test pins together with the SHA-256 of the text.
 
@@ -12,7 +12,7 @@ ticked off for a question."""
 
 from automatisierungsbote.core.context import text_hash
 
-SHEET_VERSION = "sheet-2026-12-02-d"
+SHEET_VERSION = "sheet-2027-01-02-a"
 """The version of the text below. A change of a word is a new version."""
 BLOCK_NAME = "rule_sheet"
 BLOCK_TITLE = "Rule sheet"
@@ -20,7 +20,7 @@ BLOCK_TITLE = "Rule sheet"
 
 RULE_SHEET = """DECISION SHEET (read with the record; a rule of law names its statute or guidance, a rule of practice is marked as such)
 FIXED = the program has already decided it and shows it in the record as "fixed" or restricts your choices; do not contradict it.
-MODEL = you decide, using the rule. If a rule below says "answer unknown", give tax_case "unknown" (or account "" for a line): a person decides.
+MODEL = you decide, using the rule. If a rule below says "answer unknown", give tax_case "unknown" (or, for a line, your most likely account with sure "no"): a person decides.
 
 Tax case
 1. FIXED. The addressee must be the company. A document addressed to another entity or a private person is not booked here
@@ -64,8 +64,8 @@ Assets and accounts
     800 EUR is expense, above it an asset (§ 6 Abs. 2 EStG). An asset account without that decision contradicts the rule.
 14. MODEL (practice of the company's books). Choosing between expense accounts has no tax effect. If the supplier has earlier bookings for the same kind of
     cost, use the account most of them used, even if another account name would describe the cost better. With no earlier bookings,
-    choose by the nature of the cost and hold a line only if two accounts fit equally well. Accounts with their own function (assets
-    0xxx, wages, taxes) are never a free choice.
+    choose by the nature of the cost; if two accounts fit equally well, give the one you find more likely, say you are not sure and
+    name the other. Accounts with their own function (assets 0xxx, wages, taxes) are never a free choice.
 15. MODEL (practice of the company's books). A conversion difference of a foreign-currency payment is not a line of the document; do not invent a line for it.
 16. MODEL. Shipping, packing, a levy that belongs to an item (for example a copyright levy) and a discount or promotion that offsets them are
     ancillary costs of the purchase and follow the account of the item they belong to, an asset account included (§ 255 Abs. 1 HGB:

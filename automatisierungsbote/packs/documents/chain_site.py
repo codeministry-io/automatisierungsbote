@@ -174,8 +174,8 @@ def _bundle_content(file: str) -> bytes | None:
 
 
 def provide(document: Any) -> dict[str, object]:
-	"""The facts of the document a file is: the company and the day, the file that is read with its text and pages, and
-	the master data of the company."""
+	"""The facts of the document a file is: the company and the day, the file that is read with its text and pages, the
+	master data of the company and whether it cross-checks its e-invoices."""
 	bundle = intake_site.bundle_of(document)
 	member = document_facts.read_member(bundle.members)
 	company = intake_site.company_of(document)
@@ -190,8 +190,16 @@ def provide(document: Any) -> dict[str, object]:
 		books_closed_through(company) if company else None,
 		_xml_number(bundle.members),
 		_embedded(member, document_facts.day_of(received)),
+		cross_checks_einvoices(company) if company else False,
 	)
 	return found | {"routed_from": document.flags.get(intake_site.ROUTED_FROM_FLAG) or None}
+
+
+def cross_checks_einvoices(company: str) -> bool:
+	"""Whether the settings of the company have the page of a document whose e-invoice is the data read as well."""
+	import frappe
+
+	return bool(frappe.db.get_value(SETTINGS, company, document_facts.CROSS_CHECK_FACT))
 
 
 def _embedded(member: intake.Member | None, received: Any) -> Mapping[str, object] | None:
@@ -254,6 +262,11 @@ class SiteReads:
 			)
 		)
 
+	def default_expense_account(self, company: str) -> str | None:
+		import frappe
+
+		return frappe.db.get_value(COMPANY, company, "default_expense_account") or None
+
 	def suppliers(self) -> Sequence[SupplierRecord]:
 		return documents_site.supplier_records()
 
@@ -264,12 +277,20 @@ class SiteReads:
 		return documents_site.company_lines(company, COMPANY_LINES)
 
 	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]:
-		"""The tax templates of the company with the rows and the accounts they post to, for `site_values.identify`."""
+		"""The tax templates of the company with the rows, the accounts they post to and the Tax Category of each, for
+		`site_values.identify`."""
 		import frappe
 
-		names = frappe.get_all(
-			TAX_TEMPLATE, filters={"company": company, "disabled": 0}, pluck="name", order_by="name"
-		)
+		categories = {
+			row.name: row.tax_category or ""
+			for row in frappe.get_all(
+				TAX_TEMPLATE,
+				filters={"company": company, "disabled": 0},
+				fields=["name", "tax_category"],
+				order_by="name",
+			)
+		}
+		names = list(categories)
 		rows = {
 			name: frappe.get_all(
 				"Purchase Taxes and Charges",
@@ -315,6 +336,7 @@ class SiteReads:
 					)
 					for row in rows[name]
 				),
+				categories[name],
 			)
 			for name in names
 		]

@@ -129,20 +129,20 @@ jobs:
       - name: Make a site with ERPNext, Bankbote, Forderungsbote and Versandbote
         # The accounting pack reads the bank-side settings from Bankbote and has it post every voucher; the
         # receivables pack has Forderungsbote make the Dunnings and Versandbote send them. Each sister app is pinned
-        # to a commit of its main branch, so that a later change there cannot break this job unseen.
+        # to the commit of its release tag, so that a later change there cannot break this job unseen.
         working-directory: /home/runner/frappe-bench
         env:
           CI: 'Yes'
-          BANKBOTE_BRANCH: feat/ist-0.18.0
-          BANKBOTE_COMMIT: a62fcdc5d21c5c98c7b49c26beb6dcdfd9de8150
-          FORDERUNGSBOTE_BRANCH: main
-          FORDERUNGSBOTE_COMMIT: a73a891e393364a5fac61577e7861be5cbf2c56d
-          VERSANDBOTE_BRANCH: main
-          VERSANDBOTE_COMMIT: 3605a84d4adc13786fc00f7a5fb8b584832624eb
+          BANKBOTE_BRANCH: v0.18.0
+          BANKBOTE_COMMIT: cf4dce3aec1bea7814e8f9b75af3598d9426cc15
+          FORDERUNGSBOTE_BRANCH: v0.1.0
+          FORDERUNGSBOTE_COMMIT: 1279dc047b96fcb7b6195b68c2cba465caaf4b51
+          VERSANDBOTE_BRANCH: v0.1.0
+          VERSANDBOTE_COMMIT: 37e50c8cef3e2f11594d7af9b2e84e7a64379751
         run: |
           bench get-app erpnext --branch version-16
-          bench get-app bankbote https://github.com/codeministry-io/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
-          git -C apps/bankbote fetch --quiet --depth 1 https://github.com/codeministry-io/bankbote "$BANKBOTE_COMMIT"
+          bench get-app bankbote https://github.com/encircle360-oss/bankbote --branch "$BANKBOTE_BRANCH" --skip-assets
+          git -C apps/bankbote fetch --quiet --depth 1 https://github.com/encircle360-oss/bankbote "$BANKBOTE_COMMIT"
           git -C apps/bankbote checkout --quiet "$BANKBOTE_COMMIT"
           bench get-app forderungsbote https://github.com/encircle360-oss/forderungsbote --branch "$FORDERUNGSBOTE_BRANCH" --skip-assets
           git -C apps/forderungsbote fetch --quiet --depth 1 https://github.com/encircle360-oss/forderungsbote "$FORDERUNGSBOTE_COMMIT"
@@ -276,90 +276,3 @@ jobs:
           bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
           (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
           bench --site test_site migrate
-
-  upgrade-from-the-delivery-pack:
-    name: Upgrade from the last release with the delivery pack
-    # A site of the fork release v0.11.4-ist.1 with a target, a rule that sends, an open proposal and the mark of a
-    # mail, migrated to this code: nothing fails, nothing is lost and nothing is sent.
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      # The model library the app declares loads its table of models from the network on import unless told to
-      # use the copy it ships; no step of the tests reaches a service.
-      LITELLM_LOCAL_MODEL_COST_MAP: 'True'
-
-    services:
-      redis-cache:
-        image: redis:alpine
-        ports:
-          - 13000:6379
-      redis-queue:
-        image: redis:alpine
-        ports:
-          - 11000:6379
-      mariadb:
-        image: mariadb:11.8
-        env:
-          MYSQL_ROOT_PASSWORD: root
-        ports:
-          - 3306:3306
-        options: --health-cmd="mariadb-admin ping" --health-interval=5s --health-timeout=2s --health-retries=3
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14'
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Install MariaDB client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y mariadb-client
-
-      - name: Set up a bench with Frappe and ERPNext version-16
-        run: |
-          pip install frappe-bench==5.31.1
-          bench init --skip-redis-config-generation --skip-assets --python "$(which python)" --frappe-branch version-16 ~/frappe-bench
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
-          mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
-
-      - name: Make a site with ERPNext and the release with the delivery pack
-        working-directory: /home/runner/frappe-bench
-        env:
-          CI: 'Yes'
-          FORMER_COMMIT: 74368fb8e4798ad159afd6f82a522997f008e768
-        run: |
-          bench get-app erpnext --branch version-16
-          bench get-app automatisierungsbote "$GITHUB_WORKSPACE"
-          bench setup requirements --dev
-          bench new-site --db-root-password root --admin-password admin test_site
-          bench --site test_site install-app erpnext
-          git -C apps/automatisierungsbote rev-parse HEAD > ~/this-code
-          git -C apps/automatisierungsbote fetch --quiet --depth 1 https://github.com/codeministry-io/automatisierungsbote "$FORMER_COMMIT"
-          git -C apps/automatisierungsbote checkout --quiet "$FORMER_COMMIT"
-          bench --site test_site install-app automatisierungsbote
-          (cd sites && ../env/bin/python "$GITHUB_WORKSPACE/automatisierungsbote/tests/ci_former_delivery.py" test_site leave_what_the_pack_made)
-
-      - name: Migrate twice to this code and check the site
-        working-directory: /home/runner/frappe-bench
-        run: |
-          git -C apps/automatisierungsbote checkout --quiet "$(cat ~/this-code)"
-          bench --site test_site migrate
-          bench --site test_site migrate
-          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_with_the_app)
-          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci_former_delivery test_site check_what_the_upgrade_made_of_it)
-
-      - name: Remove the app and check the site without it
-        working-directory: /home/runner/frappe-bench
-        run: |
-          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site leave_a_decision_on_the_site)
-          bench --site test_site uninstall-app automatisierungsbote --yes --no-backup
-          (cd sites && ../env/bin/python -m automatisierungsbote.tests.ci test_site check_the_site_without_the_app)
-          (cd sites && ../env/bin/python "$GITHUB_WORKSPACE/automatisierungsbote/tests/ci_former_delivery.py" test_site check_the_site_without_the_app)

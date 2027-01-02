@@ -56,6 +56,7 @@ from frappe.utils import (
 	get_system_timezone,
 	get_url_to_form,
 	now_datetime,
+	strip_html_tags,
 )
 from frappe.utils.number_format import NUMBER_FORMAT_MAP
 
@@ -364,13 +365,18 @@ def _draft_of_rule(decision: str):
 		return None
 
 
-def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: str) -> bool:
+def release_draft(
+	decision: str, draft: tuple[str, str], company: str, *, why: str, refused: list[str] | None = None
+) -> bool:
 	"""Lets go of the draft of a decision that is settled another way: a draft that is gone is forgotten, an open draft
 	nobody changed is discarded by its action and forgotten, and any other draft stays, with the decision still naming
-	it. Returns whether the decision forgot the draft; a draft that cannot be discarded stays."""
+	it. Returns whether the decision forgot the draft; a draft that cannot be discarded stays, and what refused it is
+	added to `refused`."""
 	try:
 		user = acting_user(company)
-	except frappe.ValidationError:
+	except frappe.ValidationError as error:
+		if refused is not None:
+			refused.append(str(error) or type(error).__name__)
 		return False
 	state, changed = draft_stand(draft, user)
 	if state != DraftState.GONE and not discards(state, changed=changed):
@@ -383,8 +389,10 @@ def release_draft(decision: str, draft: tuple[str, str], company: str, *, why: s
 		try:
 			with _as(user):
 				action.discard({"doctype": draft[0], "name": draft[1]}, why)
-		except Exception:
+		except Exception as error:
 			rollback_to(RELEASE)
+			if refused is not None:
+				refused.append(str(error) or type(error).__name__)
 			return False
 		frappe.db.release_savepoint(RELEASE)
 	forget_draft(decision)
@@ -550,33 +558,59 @@ def decisions_of(subject_type: str, subject: str, *, lock: bool = False) -> list
 	return frappe.get_all(DECISION, filters=filters, fields=fields, order_by="generation asc")
 
 
+FOLLOW_UP = "$.model_call.then"
+"""Where the canonical form of a decision holds the call of its follow-up question, whose version the gate counts."""
+
+
+def shadow_query(rule_hash: str):
+	"""The query of the decisions `shadow_records` reads. On MariaDB the database reads the version of the follow-up
+	out of the canonical form (`follow_up_valid`, `follow_up_then`, `follow_up_version`), so that the whole form, with
+	the facts sent and the readings, is never loaded for the gate; another database hands the form over instead."""
+	from frappe.query_builder import CustomFunction
+
+	decision = frappe.qb.DocType(DECISION)
+	query = (
+		frappe.qb.from_(decision)
+		.select(
+			decision.name,
+			decision.rule_key,
+			decision.rule_hash,
+			decision.prompt_template,
+			decision.template_version,
+			decision.model,
+			decision.creation,
+			decision.shadow_agreement,
+			decision.model_answer,
+		)
+		.where(decision.rule_hash == rule_hash)
+		.where(
+			(decision.mode == MODES[Mode.SHADOW])
+			| decision.shadow_agreement.isin([AGREEMENTS[True], AGREEMENTS[False]])
+		)
+		.orderby(decision.creation)
+	)
+	if frappe.db.db_type == "postgres":
+		return query.select(decision.canonical_json)
+	valid = CustomFunction("JSON_VALID", ["document"])
+	exists = CustomFunction("JSON_EXISTS", ["document", "path"])
+	value = CustomFunction("JSON_VALUE", ["document", "path"])
+	return query.select(
+		valid(decision.canonical_json).as_("follow_up_valid"),
+		exists(decision.canonical_json, FOLLOW_UP).as_("follow_up_then"),
+		value(decision.canonical_json, f"{FOLLOW_UP}.template_version").as_("follow_up_version"),
+	)
+
+
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	"""The shadow decisions with this rule hash as the hit-rate gate reads them, and the decisions of a draft action
 	whose draft a person submitted and which were compared with it, each with the key of its rule, so that the gate
 	counts only those of the rule it judges, and with its comparison as `agreed` (None while it is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
 	executed, so it is no evidence for what a valid answer leads to. A check that only decides whether a person
 	confirms (`Check.confirmation_only`), such as a cap that is not set yet, does not keep a decision from counting:
-	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic."""
-	rows = frappe.get_all(
-		DECISION,
-		filters={"rule_hash": rule_hash},
-		or_filters=[
-			["mode", "=", MODES[Mode.SHADOW]],
-			["shadow_agreement", "in", [AGREEMENTS[True], AGREEMENTS[False]]],
-		],
-		fields=[
-			"name",
-			"rule_key",
-			"rule_hash",
-			"prompt_template",
-			"template_version",
-			"model",
-			"creation",
-			"shadow_agreement",
-			"model_answer",
-		],
-		order_by="creation asc",
-	)
+	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic.
+	One whose failure says the result itself is in doubt (`Check.counts_as_evidence` false), such as an account the
+	model is not sure of, keeps it from counting like any other failed check (`Registry.evidence_checks`)."""
+	rows = shadow_query(rule_hash).run(as_dict=True)
 	failed = set(
 		frappe.get_all(
 			"Automation Decision Check",
@@ -584,7 +618,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 				"parenttype": DECISION,
 				"parent": ["in", [row.name for row in rows] or [""]],
 				"passed": 0,
-				"check_name": ["not in", sorted(site_registry.registry().confirmation_checks()) or [""]],
+				"check_name": ["not in", sorted(site_registry.registry().evidence_checks()) or [""]],
 			},
 			pluck="parent",
 		)
@@ -942,7 +976,7 @@ def change_preview(decision: str, values: str) -> dict:
 def reject(decision: str, reason: str) -> None:
 	"""Rejects an open proposal or candidate with a reason; nothing is executed, and the document stays for a
 	person to handle. The draft of a proposal is discarded when nobody changed it, and stays with the decision when
-	somebody did."""
+	somebody did; a draft that cannot be discarded stays too, and the person is told which and why."""
 	doc = _locked(decision)
 	_refuse(reject_problem(doc.as_dict()))
 	draft = draft_of(doc.as_dict())
@@ -954,7 +988,17 @@ def reject(decision: str, reason: str) -> None:
 		review_reason=_reason(reason),
 	)
 	if draft:
-		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_REJECTED)
+		refused: list[str] = []
+		release_draft(doc.name, draft, doc.company, why=messages.DRAFT_DISCARD_REJECTED, refused=refused)
+		if refused:
+			url = get_url_to_form(*draft)
+			link = f'<a href="{url}">{escape_html(draft[1])}</a>'
+			frappe.msgprint(
+				_(messages.DRAFT_NOT_DISCARDED).format(
+					link, escape_html(strip_html_tags(refused[0]).strip().rstrip("."))
+				),
+				indicator="orange",
+			)
 
 
 @frappe.whitelist(methods=["POST"])

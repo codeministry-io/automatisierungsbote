@@ -71,6 +71,12 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertEqual(found["company_printed_names"], "\n".join(names))
 		self.assertIn("Further name on documents: Erika Beispielfrau\n", found["company_master_data"])
 
+	def test_whether_the_company_cross_checks_its_einvoices_comes_from_its_settings(self):
+		name = make_file("rechnung.pdf", self.folder_of_the_company(), invented.pdf([TEXT]))
+		self.assertIs(chain_site.provide(frappe.get_doc(FILE, name))["cross_check_einvoices"], False)
+		frappe.db.set_value("Automation Company Settings", self.company, "cross_check_einvoices", 1)
+		self.assertIs(chain_site.provide(frappe.get_doc(FILE, name))["cross_check_einvoices"], True)
+
 	def test_a_bundle_of_an_xml_alone_has_no_file_to_read(self):
 		name = make_file("rechnung.xml", self.folder_of_the_company(), invented.cii())
 		found = chain_site.provide(frappe.get_doc(FILE, name))
@@ -92,6 +98,13 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertIsNone(chain_site.SiteReads().einvoice(listed))
 		self.assertIsNone(chain_site.SiteReads().einvoice("not json"))
 		self.assertIsNone(chain_site.SiteReads().einvoice("{}"))
+
+	def test_the_default_expense_account_of_the_company_is_read_and_none_where_it_has_none(self):
+		reads = chain_site.SiteReads()
+		frappe.db.set_value("Company", self.company, "default_expense_account", "")
+		self.assertIsNone(reads.default_expense_account(self.company))
+		frappe.db.set_value("Company", self.company, "default_expense_account", "4900 - Other expenses - EX")
+		self.assertEqual(reads.default_expense_account(self.company), "4900 - Other expenses - EX")
 
 	def test_the_bytes_of_a_file_are_read_only_for_a_user_who_may_read_it(self):
 		name = make_file("rechnung.pdf", self.folder_of_the_company(), invented.pdf([TEXT]))

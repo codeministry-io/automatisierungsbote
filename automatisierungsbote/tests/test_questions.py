@@ -827,6 +827,46 @@ def tolerant(value: object, **changes) -> Reading:
 	return read_answer(question, value if isinstance(value, str) else json.dumps(value), "doc")
 
 
+HINTS = (
+	Field("number", FactType.CODE),
+	Field("hint", FactType.TEXT, required=False, max_length=10, lenient=True),
+	Field("note", FactType.TEXT, required=False, max_length=10),
+)
+
+
+class LenientTextTest(TestCase):
+	"""A lenient text of a tolerant record takes a list joined and a text that is too long cut, each as a repair."""
+
+	def read(self, value, tolerant_=True):
+		question = classification(kind=QuestionKind.RECORD, allowed=(), fields=HINTS, tolerant=tolerant_)
+		return read_answer(question, json.dumps(value), "doc")
+
+	def test_a_list_is_joined_and_a_long_text_cut(self):
+		facts = self.read({"number": "7", "hint": ["4930", 4980, " 3300 "]}).facts
+		self.assertEqual(facts["doc.hint"], "4930, 4980")
+		self.assertEqual(facts["doc.repaired"], ("list_as_text.hint", "cut.hint"))
+		self.assertEqual(self.read({"number": "7", "hint": "12345678901234"}).facts["doc.hint"], "1234567890")
+
+	def test_only_a_lenient_field_of_a_tolerant_record_is_forgiven(self):
+		self.assertEqual(
+			self.read({"number": "7", "note": "12345678901234"}), Reading(None, "field_out_of_bounds.note")
+		)
+		self.assertEqual(self.read({"number": "7", "hint": ["a", True]}), Reading(None, "field_invalid.hint"))
+		self.assertEqual(
+			self.read({"number": "7", "hint": ["a", "b"]}, tolerant_=False),
+			Reading(None, "field_invalid.hint"),
+		)
+
+	def test_only_a_text_field_can_be_lenient_and_it_is_part_of_the_form(self):
+		for field_type in (FactType.CODE, FactType.NUMBER):
+			with self.subTest(field_type=field_type), self.assertRaises(InvalidQuestion):
+				Field("hint", field_type, lenient=True)
+		with self.assertRaises(InvalidQuestion):
+			Field("hint", FactType.TEXT, lenient="yes")
+		self.assertTrue(HINTS[1].form()["lenient"])
+		self.assertNotIn("lenient", HINTS[2].form())
+
+
 class TolerantRecordTest(TestCase):
 	BASE: ClassVar[dict] = {"number": "7", "seller": {"name": "Quorvex"}, "lines": [{"net": 1}]}
 

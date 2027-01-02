@@ -119,6 +119,7 @@ FIELDS = {
 		"model_steps_allowed": ("Check", None),
 		"model": ("Autocomplete", None),
 		"second_model": ("Autocomplete", None),
+		"cross_check_einvoices": ("Check", None),
 		"model_setup": ("JSON", None),
 		"printed_names": ("Small Text", None),
 	},

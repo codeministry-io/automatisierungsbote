@@ -5,7 +5,8 @@ The engine asks a model step once per case, so the second question is the follow
 once the readings of the structure are settled it hands the stage (`prepare`) what each reading gave, and the stage
 makes everything the second question and the rules need that the readings alone do not hold:
 
-- the **consensus** of the readings (`consensus.settle_document`), with the e-invoice of the bundle where it has one;
+- the **consensus** of the readings (`consensus.settle_document`), with the e-invoice of the bundle where it has one,
+  and whether the readings were asked only to compare the page with it (`structure_templates.einvoice_cross_checked`);
 - the **supplier** the master data know for the seller, and whether the document has been seen before;
 - the **route** the document takes: it is booked (`book`), attached to the document that exists (`attach`), proposed as
   a change to the invoice it refunds the tax of (`propose_tax_change`), filed away because it is no invoice
@@ -30,6 +31,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from automatisierungsbote.core.canonical import plain
+from automatisierungsbote.core.evaluation import UNANSWERED_KEY
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import Fact, Stage, Then
@@ -47,6 +49,7 @@ from automatisierungsbote.packs.documents import (
 	reverse_charge,
 	schema,
 	site_values,
+	structure_templates,
 	supplier,
 )
 from automatisierungsbote.packs.documents import facts as consensus_facts
@@ -86,6 +89,7 @@ _MATCHES = tuple(
 _ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts.State.HELD.value, "Held"))
 TEMPLATE_SOURCES = (
 	(site_values.TAX_RULE, "The Tax Rule of ERPNext for the supplier"),
+	(site_values.TAX_CATEGORY, "The template of the supplier's Tax Category"),
 	(site_values.SUPPLIER, "The template the supplier's last invoice was booked with"),
 	(site_values.ONLY, "The one way the company posts the tax case"),
 	(site_values.RATES, "The template with a row for every rate the document prints"),
@@ -170,6 +174,9 @@ class Reads(Protocol):
 		...
 
 	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]: ...
+
+	def default_expense_account(self, company: str) -> str | None:
+		"""The name of the company's default expense account, or None where it has none."""
 
 	def suppliers(self) -> Sequence[SupplierRecord]: ...
 
@@ -419,7 +426,8 @@ def _amount(value: Decimal | None) -> str | None:
 
 
 def lines_json(assignment: line_accounts.Assignment) -> str:
-	"""The lines an assignment holds as JSON: what each prints apart, its account and why it is held; amounts as text."""
+	"""The lines an assignment holds as JSON: what each prints apart, its account, why it is held, and why its account
+	needs a person with the other accounts the model weighed; amounts as text."""
 	return _dump(
 		[
 			{
@@ -437,6 +445,12 @@ def lines_json(assignment: line_accounts.Assignment) -> str:
 				"treatment": line.treatment.value if line.treatment else None,
 				"held": line.held or None,
 				"settled": line.settled,
+				"doubt": line.doubt or None,
+				"candidates": list(line.candidates),
+				"doubt_reason": line.doubt_reason or None,
+				"models": [
+					{"model": model, "account": account, "sure": sure} for model, account, sure in line.models
+				],
 			}
 			for line in assignment.lines
 		]
@@ -478,6 +492,12 @@ def _day(value: object) -> date:
 	return value
 
 
+def _unanswered(facts: Mapping[str, object]) -> str | None:
+	"""The reason the engine gave for a structure question whose answer was not needed and that gave none."""
+	said = facts.get(f"{consensus.ANSWER_AS}.{UNANSWERED_KEY}")
+	return str(said) if said else None
+
+
 def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
 	"""The stage between the two questions (see the module). What the engine hands over is frozen (tuples, read-only
 	mappings), and the consensus reads plain lists and dictionaries, so each reading is made plain first."""
@@ -499,6 +519,8 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		str(hold) if hold else None,
 		embedded=_embedded(_bundle_files(facts)),
 		text_differs=str(differs) if differs else None,
+		cross_check=structure_templates.einvoice_cross_checked(facts),
+		unanswered=_unanswered(facts),
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure
@@ -517,8 +539,10 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
 	seen = None
+	records: Sequence[SupplierRecord] = ()
 	if structure is not None:
-		match = supplier.match_supplier(schema.supplier_reading(structure), reads.suppliers())
+		records = reads.suppliers()
+		match = supplier.match_supplier(schema.supplier_reading(structure), records)
 		seen = duplicates.find_duplicate(structure, reads.seen(company), match.supplier or "")
 	file = facts.get(FILE_FACT)
 	posted = reads.posted_with(str(file), company) if file else None
@@ -558,6 +582,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			_last_templates(lines, structure),
 			_rule(reads, company, match.supplier, structure),
 			_printed_rates(structure),
+			next((item.tax_category for item in records if item.name == match.supplier), None),
 		)
 		context = line_accounts.Context(
 			chart=reads.chart(company),
@@ -565,6 +590,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			company_lines=reads.company_lines(company),
 			tax_templates=identified.names,
 			supplier=match.supplier,
+			default_account=reads.default_expense_account(company),
 		)
 		made |= line_accounts.request_facts(prepared, context)
 	state = _State(result, prepared, context, routed, identified, reads, items, templates, {**facts, **made})

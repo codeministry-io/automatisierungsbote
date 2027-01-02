@@ -1336,6 +1336,7 @@ The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
 The case changed since the proposal.,Der Fall hat sich seit dem Vorschlag geändert.
+"The proposal is rejected, but its draft {0} could not be removed and stays with the decision. Reason: {1}. Delete the draft by hand.","Der Vorschlag ist abgelehnt, aber sein Entwurf {0} konnte nicht entfernt werden und bleibt bei der Entscheidung. Grund: {1}. Löschen Sie den Entwurf von Hand."
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
 "Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
 "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."
@@ -1510,6 +1511,7 @@ Due date,Fälligkeit
 ERPNext works out the totals of the document,ERPNext rechnet die Summen des Belegs aus
 ERPNext works out the totals the document prints.,"ERPNext rechnet die Summen aus, die der Beleg druckt."
 "ERPNext would work out other totals than the document prints: {detail}. Check the lines, the discount and the tax template.","ERPNext würde andere Summen ausrechnen, als der Beleg druckt: {detail}. Prüfen Sie die Zeilen, den Rabatt und die Steuervorlage."
+"ERPNext has not worked out the totals, because the invoice cannot be made: {detail}.","ERPNext hat die Summen nicht ausgerechnet, weil die Rechnung nicht gemacht werden kann: {detail}."
 Every line has an account,Jede Zeile hat ein Konto
 Every line has an account.,Jede Zeile hat ein Konto.
 "Filed away by the rules: the document is a {0}, not an invoice.","Von den Regeln abgelegt: Der Beleg ist ein {0}, keine Rechnung."
@@ -1568,6 +1570,7 @@ The rows of the tax template of the tax case,Die Zeilen der Steuervorlage des St
 The tax case no tax template was identified for,"Der Steuerfall, für den keine Steuervorlage erkannt wurde"
 "No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.","Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt, deshalb wird keine Rechnung gemacht. Legen Sie die Vorlage an oder wählen Sie sie und bewerten Sie den Beleg dann neu."
 "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.","Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %, deshalb wird keine Rechnung gemacht."
+"The document shows VAT although the company as the recipient owes the tax (reverse charge); it prints a net amount, VAT and an amount payable of {detail}. No invoice is made: clarify the tax treatment and book the invoice by hand, or ask the seller for a corrected invoice.","Der Beleg weist Umsatzsteuer aus, obwohl das Unternehmen als Leistungsempfänger die Steuer schuldet (Reverse Charge); er druckt einen Nettobetrag, Umsatzsteuer und einen Zahlbetrag von {detail}. Es wird keine Rechnung gemacht: Klären Sie die steuerliche Behandlung und buchen Sie die Rechnung von Hand, oder fordern Sie beim Verkäufer eine berichtigte Rechnung an."
 "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.","Das Unternehmen hat keine Artikelsteuervorlage für den Satz {detail} %, die zur Steuervorlage des Steuerfalls passt, deshalb wird keine Rechnung gemacht."
 The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
 Discount of the document,Rabatt des Belegs
@@ -1599,6 +1602,7 @@ purchase invoice {number} of {supplier} for {gross},Eingangsrechnung {number} vo
 the document attached to the invoice {invoice},"der Beleg, angehängt an die Rechnung {invoice}"
 "the document filed away: it is a {kind}, not an invoice","der Beleg abgelegt: Er ist ein {kind}, keine Rechnung"
 the document has no lines to book,der Beleg hat keine Zeilen zu buchen
+the question of the account of each line has no settled answer; the reasons of the decision say why,"die Frage nach dem Konto jeder Zeile hat keine gesicherte Antwort; die Gründe der Entscheidung sagen, warum"
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
 the record of the document is missing,der Datensatz des Belegs fehlt
@@ -1606,6 +1610,22 @@ the record of the document is missing,der Datensatz des Belegs fehlt
 Follow-up Question,Folgefrage
 "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}.","Steuer zu {rate} %: Der Beleg druckt {printed}, ERPNext rechnet {worked}."
 The items at {rate} % get the item tax template {name}.,Die Positionen zu {rate} % bekommen die Artikelsteuervorlage {name}.
+Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line.,Zeile {line} ({name}): Das Modell ist sich des Kontos nicht sicher. Der Entwurf nimmt {account}; das Modell hat auch {candidates} erwogen. Prüfen Sie das Konto dieser Zeile.
+"Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line.","Zeile {line} ({name}): Das Modell hat kein verwendbares Konto angegeben ({reason}). Der Entwurf nimmt das Standard-Aufwandskonto des Unternehmens, {account}. Prüfen Sie das Konto dieser Zeile."
+Line {line} ({name}): the models answered differently. The draft takes {account}; also weighed: {candidates}. Check the account of this line.,Zeile {line} ({name}): Die Modelle haben verschieden geantwortet. Der Entwurf nimmt {account}; auch erwogen: {candidates}. Prüfen Sie das Konto dieser Zeile.
+Line {line}: the model of the company answered {account} ({sureness}).,Zeile {line}: Das Modell des Unternehmens hat {account} geantwortet ({sureness}).
+Line {line}: the second model answered {account} ({sureness}).,Zeile {line}: Das zweite Modell hat {account} geantwortet ({sureness}).
+sure,sicher
+not sure,nicht sicher
+no account,kein Konto
+no other account,kein anderes Konto
+The rules are not sure of the account of some lines of this draft. Check them before you submit it:,"Die Regeln sind sich des Kontos einiger Zeilen dieses Entwurfs nicht sicher. Prüfen Sie sie, bevor Sie ihn buchen:"
+Open the decision,Entscheidung öffnen
+no account given,kein Konto angegeben
+an account that is not offered,"ein Konto, das nicht angeboten ist"
+no answer for the line,keine Antwort für die Zeile
+two different answers for the line,zwei verschiedene Antworten für die Zeile
+an asset account for an expense,ein Anlagekonto für einen Aufwand
 Entry of the upload queue,Eintrag der Upload-Warteschlange
 Not an invoice: the document is a {0}. The upload stays in the queue for a person.,Keine Rechnung: Der Beleg ist ein {0}. Der Upload bleibt für eine Person in der Warteschlange.
 The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks.,"Der aus diesem Upload gemachte Entwurf {0} wurde gelöscht. Der Upload wartet auf eine Person; die Regeln lesen ihn nur wieder, wenn eine Person darum bittet."
@@ -1633,11 +1653,13 @@ Try the Model Provider Again,Modellanbieter erneut versuchen
 The provider of the model could not be reached or was busy.,Der Anbieter des Modells war nicht erreichbar oder ausgelastet.
 Waiting for the provider of the model: the case is tried again by itself ({detail}).,Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail}).
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
+"A question whose answer the case did not need gave none ({detail}); the case went on without it.","Eine Frage, deren Antwort der Fall nicht brauchte, gab keine ({detail}); der Fall ging ohne sie weiter."
 payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
 Acting User,Handelnder Benutzer,Automation Company Settings
 Allow Automatic Execution,Automatische Ausführung erlauben,Automation Company Settings
 Allow Model Steps,Modellschritte erlauben,Automation Company Settings
 Company,Unternehmen,Automation Company Settings
+Cross-check E-Invoices,E-Rechnungen gegenlesen,Automation Company Settings
 Evaluate Documents,Dokumente auswerten,Automation Company Settings
 Evaluate From,Auswerten ab,Automation Company Settings
 Model,Modell,Automation Company Settings
@@ -1743,6 +1765,7 @@ passed,bestanden
 What was sent to the model,Was an das Modell gesendet wurde
 Where the tax template of the tax case comes from,Woher die Steuervorlage des Steuerfalls kommt
 The Tax Rule of ERPNext for the supplier,Die Steuerregel von ERPNext für den Lieferanten
+The template of the supplier's Tax Category,Die Vorlage der Steuerkategorie des Lieferanten
 The template the supplier's last invoice was booked with,"Die Vorlage, mit der die letzte Rechnung des Lieferanten gebucht wurde"
 The one way the company posts the tax case,"Die eine Art, wie das Unternehmen den Steuerfall bucht"
 The template with a row for every rate the document prints,"Die Vorlage mit einer Zeile für jeden Satz, den der Beleg druckt"
@@ -1767,6 +1790,11 @@ The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er ke
 "The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.","Die Steuer ({detail}) ist aus der Bruttosumme und dem Steuersatz errechnet, die eine Kleinbetragsrechnung allein ausweisen darf. Prüfen Sie sie."
 How the document was read,Wie der Beleg gelesen wurde
 "From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"
+"From its e-invoice; its page could not be compared with it: {reason}","Aus seiner E-Rechnung; seine Seite konnte nicht mit ihr verglichen werden: {reason}"
+"From its e-invoice; its page could not be compared with it: {reason} ({model})","Aus seiner E-Rechnung; seine Seite konnte nicht mit ihr verglichen werden: {reason} ({model})"
+Cross-check E-Invoices,E-Rechnungen gegenlesen
+"Whether the page of a PDF that carries its e-invoice is read as well and compared with the e-invoice, which stays the data: a page whose readings agree and contradict it in the number, the date or a total holds the document, a reading that fails does not.","Ob die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen und mit der E-Rechnung verglichen wird, die die Datengrundlage bleibt: Stimmen die Lesungen der Seite überein und widersprechen ihr in Nummer, Datum oder einer Summe, wird der Beleg gehalten, scheitert eine Lesung, nicht."
+"The page of a document whose e-invoice is the data is read and compared with it","Die Seite eines Belegs, dessen E-Rechnung die Datengrundlage ist, wird gelesen und mit ihr verglichen"
 The document names the company as its recipient,Der Beleg nennt das Unternehmen als Empfänger
 The document prints its number,Der Beleg weist seine Nummer aus
 The addressee is the company by more than a further name,Der Adressat ist das Unternehmen nicht allein durch einen weiteren Namen
@@ -1777,6 +1805,11 @@ The addressee is the company by a further name alone,Der Adressat ist das Untern
 The document names the company as its recipient.,Der Beleg nennt das Unternehmen als Empfänger.
 The document names no recipient. Confirm that it belongs to the company.,"Der Beleg nennt keinen Empfänger. Bestätigen Sie, dass er zum Unternehmen gehört."
 The document prints its number.,Der Beleg weist seine Nummer aus.
+The account of every line is sure,Das Konto jeder Zeile ist sicher
+The model is sure of the account of every line.,Das Modell ist sich des Kontos jeder Zeile sicher.
+"No invoice is made for this document, so the account of its lines is not checked.","Für diesen Beleg wird keine Rechnung gemacht, deshalb wird das Konto seiner Zeilen nicht geprüft."
+"The account of these lines needs a person (the number and name of each line, the account of the draft and in brackets the other accounts weighed): {detail}. The decision and the draft name each line; check them before the invoice is submitted.","Das Konto dieser Zeilen braucht eine Person (Nummer und Name jeder Zeile, das Konto des Entwurfs und in Klammern die anderen erwogenen Konten): {detail}. Die Entscheidung und der Entwurf nennen jede Zeile; prüfen Sie sie, bevor die Rechnung gebucht wird."
+"The decision does not list the lines whose account is in doubt, because it was made before they were listed. Check the account of every line before the invoice is submitted.","Die Entscheidung nennt die Zeilen nicht, deren Konto im Zweifel ist, weil sie gemacht wurde, bevor sie genannt wurden. Prüfen Sie das Konto jeder Zeile, bevor die Rechnung gebucht wird."
 "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.","Der Beleg weist keine Nummer aus, was eine Kleinbetragsrechnung nicht muss; die Rechnung hat keine Rechnungsnummer des Lieferanten. Bestätigen Sie, dass er nicht schon gebucht ist."
 "No invoice, but it asks for a payment: book it by hand","Keine Rechnung, aber sie fordert eine Zahlung: Buchen Sie sie von Hand"
 Age of the bank data in days,Alter der Bankdaten in Tagen
@@ -2029,4 +2062,3 @@ The further name {0} is the name of another company.,Der weitere Name {0} ist de
 Log in to ask which of your files arrived.,"Melden Sie sich an, um zu fragen, welche Ihrer Dateien angekommen sind."
 Each hash must be the MD5 of a file: 32 hexadecimal digits.,Jeder Hash muss der MD5 einer Datei sein: 32 hexadezimale Ziffern.
 Ask for at most {0} hashes at a time.,Fragen Sie nach höchstens {0} Hashes auf einmal.
-The delivery pack is no longer part of this app; another app sends files now.,Das Paket Lieferung gehört nicht mehr zu dieser App; Dateien versendet jetzt eine andere App.

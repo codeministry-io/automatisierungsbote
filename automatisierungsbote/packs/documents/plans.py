@@ -6,7 +6,9 @@ site here.
 **The invoice.** One item per line of the document, each with its account, and what the line prints kept apart: the list
 price (`price_list_rate`), the discount (`discount_amount`, per unit) and the net price (`rate`), never an allowance
 folded into an amount. Where quantity, price and discount do not come to exactly the net amount of the line at the
-precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. A line that prints
+precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. So is a line whose
+quantity has a fraction: the unit of every item is the one unit of the rule (Nos, which ERPNext allows in whole numbers
+only), and the readings do not compare the unit a line prints. A line that prints
 no net amount comes to its quantity times its net price, less its allowance and plus its charge; an item never carries an
 amount the document does not support. A line without a rate of its own on a document that prints exactly one VAT row
 takes the rate of that row (`rate_sources`, source `vat_breakdown`). A credit note is a return: its quantities are
@@ -47,7 +49,11 @@ so that no rounding line is ever made to close a gap.
 
 **What stops a draft.** A preview names, in `blockers`, what keeps the invoice from being made at all: no record, no
 lines, a line held without an account, a charge or a discount of the document where the amounts cannot be worked out.
-They are codes, never values."""
+They are codes, never values.
+
+**Accounts in doubt.** A line whose account the model is not sure of, or that takes the company's default expense
+account, is an item with that account like any other, so that the draft is complete; the preview names each such line
+in `account_doubts` with its account, the other accounts the model weighed and why, for the person who checks it."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -108,6 +114,9 @@ POSTING_DAYS = ("document_date", "received_date")
 
 NO_RECORD = "record_missing"
 NO_LINES = "no_lines"
+NO_ANSWER = "answer_missing"
+"""No answer to the account of each line was settled, such as where the models differ in the tax case; the reason of
+the decision says why."""
 LINES_HELD = "lines_held"
 DOCUMENT_CHARGE = "document_charge"
 RETURN_DISCOUNT = "return_discount"
@@ -170,13 +179,17 @@ def line_net(line: Mapping[str, Any]) -> Decimal | None:
 	return quantity * abs(price) - allowance + charge
 
 
-def _as_printed(quantity: str, price: Decimal | None, allowance: Decimal, charge: Decimal) -> str:
-	"""What a line that becomes one piece printed: its quantity, its price where it prints one, its allowance and its
-	charge."""
-	parts = [quantity + (f" x {money(price)}" if price is not None else "")]
-	parts += [f"less {money(allowance)}"] if allowance else []
-	parts += [f"plus {money(charge)}"] if charge else []
-	return "quantity and price as printed: " + ", ".join(parts)
+def _as_printed(line: Mapping[str, Any], price: Decimal | None, allowance: Decimal, charge: Decimal) -> str:
+	"""The quantity, the unit, the price, the allowance and the charge of a line as it printed them, for the description
+	of an item that carries the line as one piece."""
+	quantity = " ".join(str(part) for part in (line.get("quantity"), line.get("unit")) if part)
+	printed = f"quantity as printed: {quantity}"
+	if price is not None:
+		printed = f"quantity and price as printed: {quantity} x {money(price)}"
+	extras = [
+		f"{name} {money(value)}" for name, value in (("allowance", allowance), ("charge", charge)) if value
+	]
+	return ", ".join((printed, *extras))
 
 
 def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
@@ -190,14 +203,11 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	values: dict[str, object] = {}
 	unit_discount = allowance / quantity if quantity else None
 	rate: Decimal | None
-	if quantity != quantity.to_integral_value():
-		# A unit the site counts in whole pieces ("Nos", UOM must be whole number) refuses 0.211 h or 1.5 months: the
-		# line is one piece at its net amount, and its description keeps what it printed.
-		rate, quantity = net, Decimal(1)
-		unit = f" {line.get('unit')}" if line.get("unit") else ""
-		notes.append(_as_printed(f"{line.get('quantity')}{unit}", price, allowance, charge))
-	elif net is None:
+	if net is None:
 		rate = None
+	elif quantity != quantity.to_integral_value():
+		rate, quantity = net, Decimal(1)
+		notes.append(_as_printed(line, price, allowance, charge))
 	elif (
 		price is not None
 		and not charge
@@ -217,7 +227,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 			notes.append(f"list price {money(price)}, allowance {money(allowance)}, charge {money(charge)}")
 	else:
 		rate, quantity = net, Decimal(1)
-		notes.append(_as_printed(str(line.get("quantity")), price, allowance, charge))
+		notes.append(_as_printed(line, price, allowance, charge))
 	amount = None if rate is None else sign * quantity * rate
 	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
 	return {
@@ -248,6 +258,9 @@ VAT_BREAKDOWN = "vat_breakdown_differs"
 TAX_TEMPLATE_UNKNOWN = "tax_template_unknown"
 TAX_RATE_UNKNOWN = "tax_rate_unknown"
 ITEM_TAX_TEMPLATE_UNKNOWN = "item_tax_template_unknown"
+REVERSE_CHARGE_VAT_PRINTED = "reverse_charge_vat_printed"
+"""A reverse charge whose document shows VAT although the company owes the tax: the treatment of that VAT is for a
+person to clarify, so nothing is booked and the invoice is booked by hand."""
 
 
 def _row(row: Mapping[str, Any], **more: object) -> dict[str, object]:
@@ -330,10 +343,17 @@ def taxes(
 
 	The tax of an invoice of a small amount, which the consensus worked out from the gross total (`from_gross`), is taken
 	as it is (`Actual`) where the rates lie on the rows, because ERPNext working it out from the net total may come to a
-	cent more or less; a person confirms it either way."""
+	cent more or less; a person confirms it either way.
+
+	A reverse charge whose document shows VAT other than 0 gets no rows and is not made (`REVERSE_CHARGE_VAT_PRINTED`,
+	with the net, the tax and the amount payable as printed): German VAT a seller shows although the company owes the tax
+	is owed by the seller (§ 14c Abs. 1 UStG) and can be corrected by a corrected invoice, and how a foreign seller's own
+	VAT is treated is for the company's tax adviser, so nothing is booked."""
 	case = facts.get("tax_case")
 	if not case or case == "no_tax":
 		return Taxes([], Decimal(0))
+	if case in REVERSE_CHARGE and _vat_printed(structure):
+		return Taxes([], None, (REVERSE_CHARGE_VAT_PRINTED, _printed_totals(structure)))
 	if facts.get("tax_template_missing"):
 		return Taxes([], None, (TAX_TEMPLATE_UNKNOWN, str(facts["tax_template_missing"])))
 	rows = _json(facts, "tax_template_rows") or []
@@ -342,6 +362,25 @@ def taxes(
 	if case in REVERSE_CHARGE:
 		return _reverse_charge(rows, by_item, items, _json(facts, "tax_line_rates"))
 	return _domestic(rows, by_item, structure, items, sign, allowance, from_gross)
+
+
+def _vat_printed(structure: Mapping[str, Any]) -> bool:
+	"""Whether the document shows VAT: a VAT row or the VAT total with an amount other than 0."""
+	amounts = [row.get("tax_amount") for row in structure.get("vat_breakdown") or ()]
+	amounts.append((structure.get("totals") or {}).get("total_vat"))
+	return any(_decimal(amount) for amount in amounts)
+
+
+def _printed_totals(structure: Mapping[str, Any]) -> str:
+	"""The net total, the VAT total and the gross total as the document prints them, without sign, each with the
+	currency of the document."""
+	totals = structure.get("totals") or {}
+	currency = str((structure.get("document") or {}).get("currency") or "")
+	found = (_decimal(totals.get(key)) for key in ("total_net", "total_vat", "total_gross"))
+	return " / ".join(
+		" ".join(part for part in (money(abs(value)) if value is not None else "-", currency) if part)
+		for value in found
+	)
 
 
 def _german_rates(items: Sequence[Mapping[str, Any]], given: object) -> list[dict[str, str]]:
@@ -709,7 +748,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		items, taken, missing = per_rate, [], False
 		tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	if not items:
-		blockers.append(NO_LINES)
+		blockers.append(NO_ANSWER if facts.get("assignment_reason") == NO_ANSWER else NO_LINES)
 	if any(not item["expense_account"] for item in items):
 		blockers.append(LINES_HELD)
 	if missing:
@@ -761,6 +800,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"note": NOT_TAKEN_OVER if taken_per_rate else None,
 		"record": record.dump(found),
 		"blockers": blockers,
+		"account_doubts": account_doubts(lines),
 	}
 	if rounded:
 		made["tax_note"] = TAX_ROUNDED
@@ -770,6 +810,26 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	if isinstance(computed, dict):
 		return made | worked_out(made, computed)
 	return made
+
+
+def account_doubts(lines: Sequence[Mapping[str, Any]]) -> list[dict[str, object]]:
+	"""The lines of the assignment whose account needs a person: the number and name of each, the account the draft
+	takes, why it needs a person (`line_accounts.DoubtCode`), the other accounts the model weighed, and for the default
+	expense account why the answer gave none that could be used, and where the models answered the line differently,
+	what each said."""
+	return [
+		{
+			"line": line.get("number"),
+			"name": line.get("name"),
+			"account": line.get("account"),
+			"doubt": line["doubt"],
+			"candidates": list(line.get("candidates") or ()),
+			"reason": line.get("doubt_reason"),
+			"models": list(line.get("models") or ()),
+		}
+		for line in lines
+		if line.get("doubt")
+	]
 
 
 def attachment(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:

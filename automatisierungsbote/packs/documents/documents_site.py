@@ -28,8 +28,8 @@ INVOICE_ITEM = "Purchase Invoice Item"
 
 
 def supplier_records() -> tuple[SupplierRecord, ...]:
-	"""Every Supplier with its VAT ID and the IBANs and account numbers of its Bank Accounts that are not disabled
-	and not the company's own: two reads, whatever the number of suppliers."""
+	"""Every Supplier with its VAT ID, its Tax Category and the IBANs and account numbers of its Bank Accounts that are
+	not disabled and not the company's own: two reads, whatever the number of suppliers."""
 	import frappe
 
 	accounts: dict[str, list[str]] = {}
@@ -49,9 +49,10 @@ def supplier_records() -> tuple[SupplierRecord, ...]:
 			row.tax_id or None,
 			tuple(accounts.get(row.name, ())),
 			bool(row.disabled),
+			row.tax_category or "",
 		)
 		for row in frappe.get_all(
-			SUPPLIER, fields=["name", "supplier_name", "tax_id", "disabled"], order_by="name"
+			SUPPLIER, fields=["name", "supplier_name", "tax_id", "disabled", "tax_category"], order_by="name"
 		)
 	)
 

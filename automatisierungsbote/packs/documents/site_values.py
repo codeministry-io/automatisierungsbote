@@ -18,22 +18,18 @@ one the company's item tax templates give its account (`with_item_rates`), which
 - Anything else, such as the import of goods with its import turnover tax, is not identified.
 
 Which template a case takes, and where it comes from (`Identified.sources`): the template ERPNext's Tax Rule gives
-the supplier where it posts the case (`tax_rule`); else, among templates that post the same, the one the supplier used
-last (`supplier`) or the first by name (`only`); else, where templates of the case post differently, the one way of
-posting that has a row for every rate the document prints (`rates`). Otherwise no template is identified for the case:
-the case is then a proposal that names the case, never a wrong template.
-
-The domestic case is taxed at the rates the document prints, so its template must have them. The template of the Tax
-Rule stands only where it has a row for each of them, or where every domestic template posts alike; a rule that gives
-the template of 19 % does not keep a document at 7 % from the template that has that rate. Where the templates that
-have the printed rates post these rates to different accounts or in different directions, only the Tax Rule decides,
-else none is identified: one of them may hold input tax that must not be deducted, and neither the supplier's last
-invoice nor the number of its rows says which the document needs. Where they post them alike, those with exactly these
-rates come first (the template of 7 % before one of 19 % and 7 %). A reverse charge is taxed at the German rate of
-each line and not at what the seller prints, so its template is chosen as before. On the standard German charts the
-cases domestic, `eu_goods`, `eu_service_rc` and `third_country_rc` are identified (the last two by the same template);
-the tax case without tax needs no template; a company whose accounts have no standard numbers and no telling words in
-their names identifies no reverse charge."""
+the supplier where it posts the case (`tax_rule`); else, among templates that post the same, the one kept for the
+supplier's Tax Category (`tax_category`), the one the supplier used last (`supplier`) or the first by name (`only`);
+else, where templates of the case post differently, the one way of posting that has a row for every rate the document
+prints (`rates`), and among those again by the Tax Category, the supplier's last and the name. Templates that post
+alike book the same and fill the VAT return the same, but their names differ, such as one for construction services
+and one for services from a third country under § 13b UStG, which share their accounts: the Tax Category is the one
+value of ERPNext that ties a template to a kind of supplier. The tax case itself names no template, in ERPNext as in
+the pack. Otherwise no template is identified for the case:
+the case is then a proposal that names the case, never a wrong template. On the standard German charts the cases domestic,
+`eu_goods`, `eu_service_rc` and `third_country_rc` are identified (the last two by the same template); the tax case
+without tax needs no template; a company whose accounts have no standard numbers and no telling words in their names
+identifies no reverse charge."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -116,10 +112,11 @@ class TaxRow:
 
 @dataclass(frozen=True)
 class TaxTemplate:
-	"""A tax template of the company with its rows."""
+	"""A tax template of the company with its rows and the Tax Category it is kept for, empty where it names none."""
 
 	name: str
 	rows: tuple[TaxRow, ...]
+	tax_category: str = ""
 
 
 def _rated(rows: Iterable[TaxRow]) -> bool:
@@ -215,10 +212,10 @@ def with_item_rates(
 			return row
 		return replace(row, item_rate=rates.pop())
 
-	return tuple(TaxTemplate(item.name, tuple(rated(row) for row in item.rows)) for item in templates)
+	return tuple(replace(item, rows=tuple(rated(row) for row in item.rows)) for item in templates)
 
 
-TAX_RULE, SUPPLIER, ONLY, RATES = "tax_rule", "supplier", "only", "rates"
+TAX_RULE, TAX_CATEGORY, SUPPLIER, ONLY, RATES = "tax_rule", "tax_category", "supplier", "only", "rates"
 """Where the template of a tax case comes from (`Identified.sources`)."""
 
 
@@ -241,38 +238,27 @@ def _adds_rates(template: TaxTemplate) -> frozenset[Decimal]:
 	return frozenset(row.effective for row in template.rows if row.add_deduct == ADD)
 
 
-def _posts(template: TaxTemplate, rates: frozenset[Decimal]) -> frozenset[tuple[str, str, Decimal]]:
-	"""Where the template posts the tax of these rates: the account, the direction and the rate of each such row."""
-	return frozenset(
-		(row.account, row.add_deduct, row.effective) for row in template.rows if row.effective in rates
-	)
-
-
 def _choose(
 	found: Sequence[TaxTemplate],
 	preferred: Collection[str],
 	rule: str | None,
 	needed: frozenset[Decimal],
-	by_rates: bool = False,
+	category: str | None = None,
 ) -> tuple[TaxTemplate, str] | None:
-	"""The template of one case among those that post it, and where it comes from (see the module). `by_rates` is for
-	the case whose document prints the rates it is taxed at, the domestic one."""
+	"""The template of one case among those that post it, and where it comes from (see the module)."""
 	ruled = next((item for item in found if item.name == rule), None)
-	several = len({signature(item) for item in found}) > 1
-	if ruled is not None and not (by_rates and several and not needed <= _adds_rates(ruled)):
+	if ruled is not None:
 		return ruled, TAX_RULE
 	narrowed = list(found)
 	source = ONLY
-	if several and needed:
+	if len({signature(item) for item in found}) > 1 and needed:
 		narrowed = [item for item in found if needed <= _adds_rates(item)]
 		source = RATES
-	if by_rates and needed:
-		alike = len({_posts(item, needed) for item in narrowed}) == 1
-		narrowed = [item for item in narrowed if _adds_rates(item) == needed] or narrowed
-	else:
-		alike = len({signature(item) for item in narrowed}) == 1
-	if not alike:
+	if not narrowed or len({signature(item) for item in narrowed}) != 1:
 		return None
+	kept = next((item for item in narrowed if category and item.tax_category == category), None)
+	if kept is not None:
+		return kept, TAX_CATEGORY
 	last = next((item for item in narrowed if item.name in preferred), None)
 	return (last, SUPPLIER) if last is not None else (narrowed[0], source)
 
@@ -282,11 +268,12 @@ def identify(
 	preferred: Collection[str] = (),
 	rule: str | None = None,
 	needed: frozenset[Decimal] = frozenset(),
+	category: str | None = None,
 ) -> Identified:
 	"""The template of each tax case that needs one, by what it posts, and where it comes from (see the module):
 	`preferred` holds the template the supplier used last, `rule` the template ERPNext's Tax Rule gives the supplier,
-	`needed` the rates other than 0 the document prints. A case whose templates cannot be told apart that way has
-	none."""
+	`needed` the rates other than 0 the document prints, `category` the supplier's Tax Category. A case whose templates
+	cannot be told apart that way has none."""
 	candidates: dict[str, list[TaxTemplate]] = {}
 	for template in sorted(templates, key=lambda item: item.name):
 		kind = kind_of(template)
@@ -295,7 +282,7 @@ def identify(
 	chosen: dict[str, TaxTemplate] = {}
 	sources: dict[str, str] = {}
 	for case in NEEDS_TEMPLATE:
-		picked = _choose(candidates.get(case, []), preferred, rule, needed, case == fixed_rules.DOMESTIC)
+		picked = _choose(candidates.get(case, []), preferred, rule, needed, category)
 		if picked is not None:
 			chosen[case], sources[case] = picked
 	return Identified(chosen, tuple(case for case in NEEDS_TEMPLATE if case not in chosen), sources)

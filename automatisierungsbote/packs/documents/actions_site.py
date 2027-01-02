@@ -486,7 +486,35 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	if differing:
 		raise Refused(differing)
 	_attach(plain, document.name)
+	_note_doubts(plain, document)
 	return {"doctype": INVOICE, "name": document.name}
+
+
+def doubts_text(preview: Mapping[str, Any]) -> list[str]:
+	"""The lines of a preview whose account is in doubt, as sentences in the language of the user (`views`); empty
+	where there are none."""
+	from automatisierungsbote.core.display import render
+	from automatisierungsbote.decisions import _formatter
+	from automatisierungsbote.packs.documents import views
+
+	sentences = views.account_doubt_sentences(preview)
+	formatter = _formatter() if sentences else None
+	return [render(sentence, formatter) for sentence in sentences]  # type: ignore[arg-type]
+
+
+def _note_doubts(preview: Mapping[str, Any], document: Any) -> None:
+	"""Tells the timeline of the draft which lines have an account in doubt, so that whoever submits it from the
+	invoice sees what to check."""
+	import frappe
+	from frappe.utils import escape_html
+
+	from automatisierungsbote.packs.documents import views
+
+	lines = doubts_text(preview)
+	if lines:
+		document.add_comment(
+			"Info", "<br>".join(escape_html(text) for text in (frappe._(views.DRAFT_DOUBTS), *lines))
+		)
 
 
 def submit(reference: Mapping[str, str]) -> dict[str, str]:
@@ -501,10 +529,17 @@ def submit(reference: Mapping[str, str]) -> dict[str, str]:
 
 
 def discard(reference: Mapping[str, str], reason: str) -> None:
-	"""Removes a draft nobody changed, and gives the original files back to the intake."""
+	"""Removes a draft nobody changed, and gives the original files back to the intake. The engine discards as the
+	acting user, whose roles the guide names (Accounts User), and ERPNext gives no such role the right to delete a
+	purchase invoice; a draft that user made and saved last, and that is still a draft, holds nothing of anybody else,
+	so it is deleted without that right. Any other draft is deleted only with the rights of the user."""
 	import frappe
 
 	records = _own_records(reference["name"])
+	draft = frappe.db.get_value(
+		INVOICE, reference["name"], ["docstatus", "owner", "modified_by"], as_dict=True
+	)
+	own = bool(draft) and draft.docstatus == 0 and draft.owner == draft.modified_by == frappe.session.user
 	for name in frappe.get_all(
 		FILE, filters={"attached_to_doctype": INVOICE, "attached_to_name": reference["name"]}, pluck="name"
 	):
@@ -514,7 +549,7 @@ def discard(reference: Mapping[str, str], reason: str) -> None:
 			frappe.db.set_value(
 				FILE, name, {"attached_to_doctype": None, "attached_to_name": None}, update_modified=False
 			)
-	frappe.delete_doc(INVOICE, reference["name"], ignore_permissions=False)
+	frappe.delete_doc(INVOICE, reference["name"], ignore_permissions=own)
 
 
 def draft_invoice(preview: Mapping[str, Any]) -> dict[str, str]:

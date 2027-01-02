@@ -728,7 +728,11 @@ class Check:
 	automatic execution, and not whether the result is right. It applies in every mode like any other check, but in
 	the mode Shadow its failure does not lower the class of the decision, and the hit-rate gate counts a shadow
 	decision that failed only such checks (`outcome.py`). A person may confirm a proposal despite such a check, and
-	such a check may offer the person a `Remedy` with the confirmation."""
+	such a check may offer the person a `Remedy` with the confirmation.
+
+	`counts_as_evidence=False` marks a check that only decides a confirmation but whose failure says the result itself
+	is in doubt, such as an account the model is not sure of: a decision that failed it never counts for the hit-rate
+	gate, in any mode and under any rule (`Registry.evidence_checks`)."""
 
 	name: str
 	evaluate: Callable[[Facts, Preview], CheckResult]
@@ -737,6 +741,7 @@ class Check:
 	explain: Callable[[str, str], Any] | None = None
 	confirmation_only: bool = False
 	remedy: Remedy | None = None
+	counts_as_evidence: bool = True
 
 	def __post_init__(self) -> None:
 		_check_name(Kind.CHECK, self.name)
@@ -751,6 +756,12 @@ class Check:
 			raise InvalidEntry(f"the remedy of the check {self.name!r} is not a remedy")
 		if self.remedy is not None and not self.confirmation_only:
 			raise InvalidEntry(f"the check {self.name!r} has a remedy but not only decides a confirmation")
+		if not isinstance(self.counts_as_evidence, bool):
+			raise InvalidEntry(f"the check {self.name!r} does not say whether its failure counts as evidence")
+		if not self.counts_as_evidence and not self.confirmation_only:
+			raise InvalidEntry(
+				f"the check {self.name!r} protects the result, so its failure never counts as evidence anyway"
+			)
 
 	def applies_to(self, action: str) -> bool:
 		return not self.actions or action in self.actions
@@ -815,9 +826,10 @@ class Then:
 	answer of the follow-up, or None where it was not asked or gave none, and returns the facts that depend on it, such
 	as the gate facts of an assignment. A step that fails leaves the facts it declares unknown.
 
-	The follow-up is part of the question: a change of its template is a new version of the template that names it
-	(`version` is the one it was built for), so that the hit-rate gate, which counts per template version, starts again.
-	The decision records the follow-up call beside the first (`ModelCall.then`)."""
+	The follow-up is part of the question: `version` is the version of the follow-up template the question was built
+	for, and the hit-rate gate counts per version of the template and of its follow-up (`GateSubject.follow_up_version`,
+	taken from the follow-up call the decision records beside the first, `ModelCall.then`), so that a new version of
+	the follow-up starts the gate again without a new version of the template that names it."""
 
 	template: str
 	answer_as: str
@@ -892,7 +904,11 @@ class PromptTemplate:
 	answer of this one is settled, and a rule with this template as its model step may test the facts of both.
 	`skip(facts)`, when given with a follow-up, says for the facts of a case that the first question is not asked, because
 	what it would give is known otherwise, such as a document that is an e-invoice and nothing else: the stage then
-	receives no reading, and the follow-up is asked as before.
+	receives no reading, and the follow-up is asked as before. `optional(facts)`, when given with a follow-up, says for
+	the facts of a case that the first question is asked but its answer is not needed, because the follow-up has what it
+	needs otherwise and the readings only add to it, such as the page of a document whose e-invoice is the data: where
+	the question cannot be made, a model gives no valid answer or the readings do not settle, the case does not end
+	there, the stage receives the valid readings there are, and the follow-up is asked as before.
 
 	`company_facts` names facts of the template that describe the company that asks and have no part in what a reading
 	says about the document, such as the master data of the company. A reading of an earlier call is used again for the
@@ -920,6 +936,7 @@ class PromptTemplate:
 	derive: Callable[[Facts, str], Facts] | None = None
 	then: Then | None = None
 	skip: Callable[[Facts], bool] | None = None
+	optional: Callable[[Facts], bool] | None = None
 	company_facts: tuple[str, ...] = ()
 
 	@property
@@ -1012,6 +1029,12 @@ class PromptTemplate:
 			if self.then is None:
 				raise InvalidEntry(
 					f"{owner} may be skipped only where a follow-up question stands in its place"
+				)
+		if self.optional is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "optional test", self.optional)
+			if self.then is None:
+				raise InvalidEntry(
+					f"{owner} may be optional only where a follow-up question stands in its place"
 				)
 
 	def _check_context(self, owner: str) -> None:
@@ -1393,6 +1416,15 @@ class Registry:
 	def confirmation_checks(self) -> frozenset[str]:
 		"""The names of the checks that only decide whether a person must confirm (`Check.confirmation_only`)."""
 		return frozenset(check.name for check in self._declarations(Kind.CHECK) if check.confirmation_only)
+
+	def evidence_checks(self) -> frozenset[str]:
+		"""The names of the checks whose failure leaves a decision evidence for the hit-rate gate: those that only
+		decide a confirmation and do not say the result is in doubt (`Check.counts_as_evidence`)."""
+		return frozenset(
+			check.name
+			for check in self._declarations(Kind.CHECK)
+			if check.confirmation_only and check.counts_as_evidence
+		)
 
 	def problems(self) -> tuple[str, ...]:
 		"""What the declarations name but the registry lacks: a trigger of a fact provider or of a comparer, an action

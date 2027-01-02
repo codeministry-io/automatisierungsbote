@@ -9,9 +9,11 @@ from unittest import TestCase
 
 from automatisierungsbote.core.canonical import freeze
 from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Sentence, Term, render, text
-from automatisierungsbote.packs.documents import chain, consensus, plans, site_values, views
+from automatisierungsbote.packs.documents import chain, consensus, line_accounts, plans, site_values, views
 from automatisierungsbote.tests import documents_taxes as taxes
+from automatisierungsbote.tests.test_documents_chain import Reads, answered
 from automatisierungsbote.tests.test_documents_consensus import document
+from automatisierungsbote.tests.test_documents_line_accounts import GOODS
 from automatisierungsbote.tests.test_documents_plans import (
 	TWO_RATES,
 	chain_template,
@@ -249,6 +251,86 @@ class InvoiceViewTest(TestCase):
 		self.assertIn(plans.NOT_TAKEN_OVER, said)
 		self.assertIn(plans.TAX_ROUNDED, said)
 
+	def test_each_line_whose_account_needs_a_person_is_named_with_the_account_of_the_draft_and_why(self):
+		_found, preview = made(answer=answered(sure="no", candidates="4980"))
+		view = views.describe_invoice(preview)
+		said = [render(item, F) for item in view.why]
+		name = preview["account_doubts"][0]["name"]
+		self.assertIn(
+			f"Line 1 ({name}): the model is not sure of the account. The draft takes 4930 - Office supplies - MH; "
+			"the model also weighed 4980 - Hosting and services - MH. Check the account of this line.",
+			said,
+		)
+		self.assertEqual(
+			view.why_states[said.index(next(line for line in said if line.startswith("Line 1")))], "failed"
+		)
+		(item, *_rest) = view.voucher.lines
+		self.assertEqual(read(item.account), "4930 - Office supplies - MH")
+
+	def test_a_line_on_the_default_expense_account_says_why_the_answer_gave_none(self):
+		_found, preview = made(reads=Reads(default_account=GOODS.name), answer=answered(account="9999"))
+		said = [render(item, F) for item in views.describe_invoice(preview).why]
+		name = preview["account_doubts"][0]["name"]
+		self.assertIn(
+			f"Line 1 ({name}): the model gave no usable account (an account that is not offered). The draft takes "
+			"the default expense account of the company, 3300 - Goods purchased - MH. Check the account of this line.",
+			said,
+		)
+
+	def test_a_line_in_doubt_without_the_accounts_weighed_or_a_known_reason_says_what_there_is(self):
+		doubts = [
+			{"line": 2, "name": None, "account": None, "doubt": "line_account_uncertain", "candidates": []},
+			{
+				"line": 3,
+				"name": "Fee",
+				"account": "4900",
+				"doubt": "line_default_account",
+				"reason": "odd_code",
+			},
+		]
+		said = [render(item, F) for item in views.describe_invoice({"account_doubts": doubts}).why]
+		self.assertIn(
+			"Line 2 (not stated): the model is not sure of the account. The draft takes not stated; the model also "
+			"weighed no other account. Check the account of this line.",
+			said,
+		)
+		self.assertIn(
+			"Line 3 (Fee): the model gave no usable account (odd_code). The draft takes the default expense account "
+			"of the company, 4900. Check the account of this line.",
+			said,
+		)
+		self.assertEqual(set(views.UNUSABLE), set(line_accounts.DEFAULT_FOR))
+
+	def test_a_line_the_models_answered_differently_names_what_each_model_said(self):
+		doubts = [
+			{
+				"line": 1,
+				"name": "Paper",
+				"account": "4930 - Office supplies - MH",
+				"doubt": "line_models_differ",
+				"candidates": ["4980 - Hosting and services - MH"],
+				"models": [
+					{"model": "1", "account": "4930 - Office supplies - MH", "sure": True},
+					{"model": "2", "account": "", "sure": False},
+					{"model": "3", "account": "4980", "sure": True},
+					"x",
+				],
+			}
+		]
+		view = views.describe_invoice({"supplier": "SUP-0001", "account_doubts": doubts})
+		said = [render(item, F) for item in view.why]
+		self.assertEqual(
+			said,
+			[
+				"Line 1 (Paper): the models answered differently. The draft takes 4930 - Office supplies - MH; also "
+				"weighed: 4980 - Hosting and services - MH. Check the account of this line.",
+				"Line 1: the model of the company answered 4930 - Office supplies - MH (sure).",
+				"Line 1: the second model answered no account (not sure).",
+				"Line 1: the second model answered 4980 (sure).",
+			],
+		)
+		self.assertEqual(view.why_states, ("failed",) * 4)
+
 	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
 		view = views.describe_invoice(
 			{"items": [{"expense_account": None, "amount": None}], "tax_rows": [{"account_head": "x"}]}
@@ -401,6 +483,47 @@ class OtherViewsTest(TestCase):
 			with self.subTest(record=record):
 				plain = views.describe_document({"document_route": "book", "document_record": record})
 				self.assertNotIn(views.READ_ROW, [row.label for row in plain.rows])
+
+	def test_an_einvoice_whose_page_could_not_be_compared_says_why(self):
+		gap = {"code": consensus.CROSS_CHECK_NOT_MADE, "field": "readings", "detail": "reading_kind_missing"}
+		record = {"data_source": "einvoice", "observations": [gap]}
+		facts = {"document_route": "book", "document_record": json.dumps(record)}
+		shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
+		self.assertEqual(
+			shown[views.READ_ROW],
+			views.CROSS_CHECK_GAP.format(reason=views.READING_REASONS[consensus.READING_KIND_MISSING]),
+		)
+		self.assertIn(views.CROSS_CHECK_GAP, views.TEXTS)
+		for observations in ([], [{"code": consensus.PAGE_DIFFERS, "field": "document.number"}], "none"):
+			with self.subTest(observations=observations):
+				record = {"data_source": "einvoice", "observations": observations}
+				plain = views.describe_document(
+					{"document_route": "book", "document_record": json.dumps(record)}
+				)
+				self.assertNotIn(views.READ_ROW, [row.label for row in plain.rows])
+		unknown = {"data_source": "einvoice", "observations": [dict(gap, detail="something_else")]}
+		shown = views.describe_document({"document_route": "book", "document_record": json.dumps(unknown)})
+		self.assertEqual(
+			{row.label: read(row.value) for row in shown.rows}[views.READ_ROW],
+			views.CROSS_CHECK_GAP.format(reason="something_else"),
+		)
+
+	def test_the_reason_the_engine_gave_for_the_failed_readings_is_named_as_well(self):
+		gap = {
+			"code": consensus.CROSS_CHECK_NOT_MADE,
+			"field": "readings",
+			"detail": "no_reading; model_provider_unavailable: text",
+		}
+		record = {"data_source": "einvoice", "observations": [gap]}
+		facts = {"document_route": "book", "document_record": json.dumps(record)}
+		shown = {row.label: read(row.value) for row in views.describe_document(facts).rows}
+		self.assertEqual(
+			shown[views.READ_ROW],
+			views.CROSS_CHECK_GAP_MODEL.format(
+				reason=views.READING_REASONS[consensus.NO_READING], model="model_provider_unavailable: text"
+			),
+		)
+		self.assertIn(views.CROSS_CHECK_GAP_MODEL, views.TEXTS)
 
 	def test_a_document_that_came_through_the_upload_queue_links_its_entry(self):
 		view = views.describe_document({"document_route": "hold", "queue_entry": "a1b2c3"})

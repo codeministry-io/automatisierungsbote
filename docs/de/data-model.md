@@ -1,4 +1,4 @@
-<!-- translated from docs/en/data-model.md sha256 915630684c4fed920ef85f44cdfb3a4946b1f4dd71c85d6513e527c01068ce84 -->
+<!-- translated from docs/en/data-model.md sha256 f2e8161e44949c2281720f5282900ea58666e8c1cd251a11198ac30cc4646177 -->
 # Datenmodell
 
 [English](../en/data-model.md)
@@ -150,6 +150,7 @@ Ein Dokument je Unternehmen, benannt nach dem Unternehmen.
 | An überfällige Rechnungen erinnern, An Rechnungen erinnern, fällig ab | ob überfällige Ausgangsrechnungen des Unternehmens Fälle des Pakets Forderungen sind, und ab welcher Fälligkeit; der Tag wird mit dem Tag gefüllt, an dem das Paket eingeschaltet wird ([Paket Forderungen](receivables.md#einschalten)) |
 | Modellschritte erlauben, Modell | ob Regeln mit Modellschritt freigegeben werden dürfen und welches Flow Model sie verwenden, gewählt aus der Liste der Modelle der Site |
 | Zweites Modell | optional: ein zweites Flow Model, dem jede Lesung ebenfalls gestellt wird, so dass eine Antwort nur zählt, wenn beide Modelle übereinstimmen; leer heißt ein Modell ([Modellschritte](model-steps.md#lesungen-und-ein-zweites-modell)) |
+| E-Rechnungen gegenlesen | vorgegeben aus: ob die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen und mit der E-Rechnung verglichen wird, die die Daten bleibt ([Belege](documents.md#gegenlesen-von-e-rechnungen)) |
 | Modell-Einrichtung | optional, JSON: je Modellfrage die eigenen Anweisungen des Betreibers und ob sie die mitgelieferte Anleitung ergänzen oder ersetzen, die Abweichungen von den Standardwerten ihrer Bausteine und eine Version, die der Server beim Ändern der Einrichtung zählt; bearbeitet mit Modell-Einrichtung bearbeiten, was nur kann, wer die Einstellungen ändern darf ([Modellschritte](model-steps.md#der-kontext-einer-frage)) |
 | Weitere Namen auf Belegen | optional: Namen, die eingehende Belege für das Unternehmen neben seinem eigenen drucken, einer je Zeile, etwa der Name der Inhaberin ([Paket Belege](documents.md#weitere-namen-des-unternehmens)) |
 

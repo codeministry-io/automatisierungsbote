@@ -106,6 +106,7 @@ DRAFT_DISCARD_REJECTED = "The proposal was rejected."
 DRAFT_DISCARD_BY_HAND = "A person handled the document by hand."
 DRAFT_DISCARD_SETTLED = "The rule no longer proposes it."
 DRAFT_DISCARD_CHANGED = "The case changed since the proposal."
+DRAFT_NOT_DISCARDED = "The proposal is rejected, but its draft {0} could not be removed and stays with the decision. Reason: {1}. Delete the draft by hand."
 SUPERSEDED_BY = "A newer decision about the document supersedes this one: {0}. Handle that decision instead."
 
 # Why a user cannot act for the app (records.settings), with the user as {0}.
@@ -380,8 +381,6 @@ ARRIVALS = {
 	"malformed": "Each hash must be the MD5 of a file: 32 hexadecimal digits.",
 	"too_many": "Ask for at most {0} hashes at a time.",
 }
-
-DELIVERY_GONE = "The delivery pack is no longer part of this app; another app sends files now."
 
 TEXTS = tuple(
 	text

@@ -10,11 +10,12 @@ from erpnext.utilities.transaction_base import UOMMustBeIntegerError
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.utils import add_days
 
+from automatisierungsbote.core.lifecycle import ENGINE
 from automatisierungsbote.core.results import CaseChanged
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_data
 from automatisierungsbote.tests import documents_files as invented
-from automatisierungsbote.tests.helpers import other_connection, site_guard
+from automatisierungsbote.tests.helpers import make_user, other_connection, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
 	DAY,
@@ -38,6 +39,8 @@ setUpModule, tearDownModule = site_guard()
 
 FILE = "File"
 INVOICE = "Purchase Invoice"
+GUIDE_USER = "automatisierungsbote-acting-accounts-user@example.com"
+"""An acting user with exactly the roles the guide names: the role of the engine and Accounts User."""
 RECORD = json.dumps({"format": 1})
 SUPPLIES = "Example Actions Supplies GmbH"
 FOLDER = f"{intake.INTAKE}/{COMPANY}"
@@ -131,6 +134,29 @@ def make_file(name: str = "rechnung.pdf") -> str:
 		.insert(ignore_permissions=True)
 		.name
 	)
+
+
+DOUBTS = [
+	{
+		"line": 1,
+		"name": "Copy paper",
+		"account": "4930 - Office supplies - EX",
+		"doubt": "line_account_uncertain",
+		"candidates": ["4980 - Hosting - EX"],
+		"reason": None,
+		"models": [],
+	},
+	{
+		"line": 2,
+		"name": "Fee",
+		"account": "4900 - Other expenses - EX",
+		"doubt": "line_default_account",
+		"candidates": [],
+		"reason": "line_account_not_offered",
+		"models": [],
+	},
+]
+"""Lines of a draft whose account is in doubt, as a preview lists them."""
 
 
 PROTECTED = ("Purchase Invoice", "Sales Invoice", "Payment Entry", "Journal Entry", "Bank Transaction")
@@ -397,6 +423,52 @@ class DocumentsActions:
 		reference = actions_site.prepare(self.preview(make_file(), items=[piece]), None)
 		invoice = frappe.get_doc(INVOICE, reference["name"])
 		self.assertEqual((invoice.items[0].qty, invoice.items[0].amount, invoice.net_total), (1, 100, 100))
+
+	def timeline(self, name: str) -> list[str]:
+		return frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": INVOICE, "reference_name": name, "comment_type": "Info"},
+			pluck="content",
+		)
+
+	def test_a_draft_with_lines_in_doubt_names_them_in_its_timeline(self):
+		reference = actions_site.prepare(self.preview(make_file(), account_doubts=DOUBTS), None)
+		(note,) = [text for text in self.timeline(reference["name"]) if "Copy paper" in text]
+		self.assertIn("not sure of the account", note)
+		self.assertIn("4980 - Hosting - EX", note)
+		self.assertIn("Line 2 (Fee)", note)
+		self.assertIn("an account that is not offered", note)
+		plain = actions_site.prepare(self.preview(make_file(), account_doubts=[]), None)
+		self.assertFalse([text for text in self.timeline(plain["name"]) if "not sure" in text])
+
+	def test_a_discarded_draft_leaves_no_note_of_its_lines_in_doubt_behind(self):
+		from automatisierungsbote import documents_upload
+
+		reference = actions_site.prepare(self.preview(make_file(), account_doubts=DOUBTS), None)
+		self.assertTrue(self.timeline(reference["name"]))
+		actions_site.discard(reference, "rejected")
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertEqual(self.timeline(reference["name"]), [])
+		self.assertEqual(documents_upload.draft_doubts(reference["name"]), {})
+
+	def test_the_form_of_a_draft_a_decision_made_lists_its_lines_in_doubt_until_it_is_submitted(self):
+		from unittest import mock
+
+		from automatisierungsbote import documents_upload
+
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		name = reference["name"]
+		self.assertEqual(documents_upload.draft_doubts(name), {})
+		frappe.db.set_value(INVOICE, name, actions_site.DECISION_FIELD, "DEC-EXAMPLE", update_modified=False)
+		self.assertEqual(documents_upload.draft_doubts(name), {})
+		with mock.patch.object(documents_upload, "_preview_of", return_value={"account_doubts": DOUBTS}):
+			found = documents_upload.draft_doubts(name)
+			self.assertEqual((found["decision"], len(found["lines"])), ("DEC-EXAMPLE", 2))
+			self.assertIn("Check them before you submit it", found["title"])
+			frappe.db.set_value(INVOICE, name, "docstatus", 1, update_modified=False)
+			self.assertEqual(documents_upload.draft_doubts(name), {})
+		self.assertEqual(documents_upload.draft_doubts(None), {})
+		self.assertEqual(documents_upload.draft_doubts("PINV-DOES-NOT-EXIST"), {})
 
 	def test_a_draft_of_a_company_that_carries_its_rates_in_item_templates_gets_its_tax_from_them(self):
 		item_templates = localised_company()
@@ -795,6 +867,30 @@ class DocumentsActions:
 		self.by_a_person(reference["name"])
 		actions_site.submit(reference)
 		self.assertEqual(frappe.db.get_value(INVOICE, reference["name"], "docstatus"), 1)
+
+	def test_the_acting_user_with_the_roles_the_guide_names_discards_the_draft_it_made(self):
+		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])
+		file = make_file()
+		frappe.set_user(acting)
+		try:
+			self.assertFalse(frappe.has_permission(INVOICE, "delete"))
+			reference = actions_site.prepare(self.preview(file), None)
+			actions_site.discard(reference, "The proposal was rejected.")
+		finally:
+			frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertFalse(frappe.db.get_value("File", file, "attached_to_name"))
+
+	def test_a_draft_another_user_saved_is_discarded_only_with_the_rights_of_the_acting_user(self):
+		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		frappe.set_user(acting)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				actions_site.discard(reference, "The proposal was rejected.")
+		finally:
+			frappe.set_user("Administrator")
+		self.assertTrue(frappe.db.exists(INVOICE, reference["name"]))
 
 	def test_the_submitted_draft_agrees_with_its_proposal_and_a_corrected_one_names_the_difference(self):
 		file = make_file()

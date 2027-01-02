@@ -184,6 +184,17 @@ class HooksTest(TestCase):
 		self.assertIn("attachment_queue", script)
 		self.assertIn("documents_upload.queue_prefill", script)
 
+	def test_the_form_of_a_draft_purchase_invoice_shows_the_lines_whose_account_is_in_doubt_until_it_is_submitted(
+		self,
+	):
+		script = (APP / "public" / "js" / "purchase_invoice.js").read_text(encoding="utf-8")
+		self.assertIn("documents_upload.draft_doubts", script)
+		self.assertIn("frm.doc.docstatus !== 0", script)
+		self.assertIn("automation_decision", script)
+		self.assertIn("set_intro", script)
+		self.assertNotIn("validate", script)
+		self.assertNotIn("before_submit", script)
+
 	def test_the_patch_that_makes_the_folders_of_the_intake_is_listed_after_the_model_sync(self):
 		patches = (APP / "patches.txt").read_text(encoding="utf-8")
 		listed = patches.split("[post_model_sync]")[1]

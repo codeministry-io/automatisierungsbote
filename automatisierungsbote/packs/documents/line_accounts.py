@@ -21,11 +21,18 @@ The steps, each a pure function:
 - `apply_answer` takes the answer as `answer_of` reads it from the facts of a valid answer, applies the fixed rules to
   it again, and returns the `Assignment` with the gate facts a rule may test.
 
+The model gives every line the account it finds most likely and says whether it is sure of it; where it is not, it
+names the other offered accounts it weighed. A line it is not sure of keeps that account with its doubt
+(`DoubtCode.UNCERTAIN`), and a line without a usable account takes the company's default expense account
+(`DoubtCode.DEFAULT`), so that a person gets a complete draft and knows which field to check. Either kind of line
+counts as held for the gate (`lines_held`), so that it never passes to automatic execution.
+
 A line keeps what it prints apart: the list price, the allowance and the charge, and the net amount. The check
 `quantity x price - allowance + charge = net` marks a line that fails it as not settled, and the line is held; no
 allowance is ever added to make it fit."""
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -79,6 +86,8 @@ EXPENSE, ASSET = "Expense", "Asset"
 """The root types of an account of the chart."""
 YES, NO = "yes", "no"
 ASSET_VALUES = (YES, NO, fixed_rules.UNKNOWN)
+SURE_VALUES = (YES, NO)
+CANDIDATES_LENGTH = 200
 TAX_CASE_VALUES = (
 	*fixed_rules.TAX_CASES,
 	fixed_rules.THIRD_COUNTRY_GOODS,
@@ -122,6 +131,30 @@ class LineCode(StrEnum):
 	LINE_NOT_ANSWERED = "line_not_answered"
 	LINE_ANSWERED_TWICE = "line_answered_twice"
 	LINE_NOT_SETTLED = "line_not_settled"
+
+
+class DoubtCode(StrEnum):
+	"""Why a line that has an account still needs a person: the model is not sure of it, the models answered it
+	differently, or it is the company's default expense account because the answer gave the line no usable one. A
+	code is part of the public contract."""
+
+	UNCERTAIN = "line_account_uncertain"
+	DEFAULT = "line_default_account"
+	MODELS_DIFFER = "line_models_differ"
+
+
+DEFAULT_FOR = frozenset(
+	{
+		LineCode.NO_ACCOUNT,
+		LineCode.ACCOUNT_NOT_OFFERED,
+		LineCode.LINE_NOT_ANSWERED,
+		LineCode.LINE_ANSWERED_TWICE,
+		Code.ASSET_RULE_CONTRADICTED,
+	}
+)
+"""Why a line may take the default expense account instead: the answer gave it no usable account. A line that does not
+add up stays held, because its amount is in doubt and not its account."""
+CANDIDATE_SEPARATORS = re.compile(r"[,;]| or ")
 
 
 class DocCode(StrEnum):
@@ -311,7 +344,8 @@ class Context:
 	"""What the site gives the question besides the document: the chart of the company, the earlier lines of the
 	supplier and of the whole company (each is cut to the lines before the date of the document), the tax template
 	each tax case is booked with (a case without one is compared as it is; `none` is the case `no_tax`), the name of
-	the supplier in the master data (None for a seller that is new), and the limits of the chart."""
+	the supplier in the master data (None for a seller that is new), the limits of the chart, and the name of the
+	company's default expense account (None where it has none), which a line without a usable account takes."""
 
 	chart: Sequence[ChartAccount] = ()
 	supplier_lines: Sequence[HistoryLine] = ()
@@ -319,6 +353,7 @@ class Context:
 	tax_templates: Mapping[str, str] = field(default_factory=lambda: {fixed_rules.NO_TAX: history.NO_TAX})
 	supplier: str | None = None
 	limits: ChartLimits = ChartLimits()
+	default_account: str | None = None
 
 
 def _before(prepared: Prepared) -> date | None:
@@ -531,9 +566,12 @@ GUIDANCE = "\n".join(
 		"- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge "
 		'= line net. A line marked "not_settled" does not add up: leave its account empty.',
 		"- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. "
-		'If the record does not let you decide a line with confidence, answer account "" for that line: a wrong '
-		"account is worse than none. Answer the tax case unknown where the rule sheet says so or where you "
-		"cannot tell.",
+		"Give each line that adds up the account you find most likely, also where the record does not let you "
+		'decide it with confidence. Answer sure "yes" only where an earlier line of this supplier for the same kind '
+		"of purchase names that account, or where exactly one offered account fits what the line says. Otherwise "
+		'answer sure "no" and name in candidates the other offered accounts you weighed, such as "4930, 4980": a '
+		"person checks every line you are not sure of before anything is booked. Answer the tax case unknown where "
+		"the rule sheet says so or where you cannot tell.",
 		"- reason: one short sentence for the tax case and for each line.",
 	)
 )
@@ -652,7 +690,22 @@ def answer_record() -> Record:
 						FactType.TEXT,
 						required=False,
 						max_length=120,
-						description="the key of one offered account, or empty to hold the line",
+						description="the key of the offered account you find most likely",
+					),
+					Field(
+						"sure",
+						FactType.CODE,
+						required=False,
+						values=SURE_VALUES,
+						description="yes where you are sure of the account, no where you are not",
+					),
+					Field(
+						"candidates",
+						FactType.TEXT,
+						required=False,
+						max_length=CANDIDATES_LENGTH,
+						description="where you are not sure: the keys of the other offered accounts you weighed",
+						lenient=True,
 					),
 					Field(
 						"asset",
@@ -701,16 +754,19 @@ FACTS = (*REQUEST_FACTS, *GATE_FACTS)
 FACT_KEYS = tuple(fact.key for fact in REQUEST_FACTS)
 REQUIRED = ("line_items", "tax_decision", "account_chart")
 
-EXPLANATIONS = ("tax_reason", "lines.*.reason")
-"""The explanations of an answer, free words two models never write the same: two answers that agree in the tax case
-and in the number, account and asset answer of every line settle, and the settled answer keeps the explanations of
-the model named first."""
+EXPLANATIONS = ("tax_reason", "lines.*.reason", "lines.*.candidates")
+"""The explanations of an answer, free words two models never write the same, and the other accounts a model weighed:
+two answers that agree in the tax case and in the number, account, sureness and asset answer of every line settle, and
+the settled answer keeps the explanations and the candidates of the model named first."""
 
 ASSET_SAME_TREATMENT = "asset_same_treatment"
 """The repair a reading's asset answer gets where the models differed in it and the asset rule books the line the same
 either way: the value of a piece is at most the limit of a low-value good (`fixed_rules.LOW_VALUE_LIMIT`, § 6 Abs. 2
 EStG), so "yes" and "no" are both an expense."""
 ASSET_WORDS = ("yes", "no")
+MODELS_DIFFER = "models_differ"
+"""The repair of a line the models answered differently: it is a line in doubt in every reading (`_models_alike`), so
+that the doubt of one model is never settled away and the draft is still made."""
 
 
 def _pieces(sent: Mapping[str, object]) -> dict[str, Mapping[str, object]]:
@@ -740,43 +796,151 @@ def _rule_word(line: Mapping[str, object]) -> str | None:
 	return "no" if treatments["no"] is fixed_rules.Treatment.EXPENSE else "yes"
 
 
+def _repair(answer: dict[str, object], path: str) -> None:
+	repaired = list(answer.get(f"{ANSWER_AS}.repaired") or ())  # type: ignore[call-overload]
+	answer[f"{ANSWER_AS}.repaired"] = [*repaired, path]
+	answer[f"{ANSWER_AS}.repairs"] = Decimal(answer.get(f"{ANSWER_AS}.repairs") or 0) + 1  # type: ignore[arg-type]
+
+
+def _offered_in(sent: Mapping[str, object]) -> Callable[[str], bool]:
+	"""Whether a key names an account the request offered (`account_chart`, each offered account as its key and
+	title), by its key or by its first word, as `_find` takes it."""
+	listed = _parsed(sent, "account_chart")
+	chart = [str(entry) for entry in listed] if isinstance(listed, list) else []
+
+	def offered(key: str) -> bool:
+		return bool(key) and any(
+			entry == word or entry.startswith(word + " ")
+			for entry in chart
+			for word in (key, key.split(" ")[0])
+		)
+
+	return offered
+
+
+def _by_line(entries: object) -> dict[int, dict[str, object]] | None:
+	"""The entries of a reading by the number of their line; None where an entry is no object, names no line or
+	names a line twice, which are left for the comparison to find."""
+	if not isinstance(entries, list | tuple):
+		return None
+	found: dict[int, dict[str, object]] = {}
+	for entry in entries:
+		number = _text(entry, "line") if isinstance(entry, Mapping) else ""
+		if not number.isdigit() or int(number) in found:
+			return None
+		found[int(number)] = dict(entry)  # type: ignore[arg-type]
+	return found
+
+
+def _weighed(row: Sequence[Mapping[str, object] | None], chosen: str) -> str:
+	"""The other accounts of a line the models named, each once: the accounts the others answered, then the
+	candidates of each, without the chosen account."""
+	keys = [_text(entry, "account") for entry in row if entry] + [
+		part.strip()
+		for entry in row
+		if entry
+		for part in CANDIDATE_SEPARATORS.split(_text(entry, "candidates"))
+	]
+	return ", ".join(key for key in dict.fromkeys(keys) if key and key != chosen)
+
+
+def _models_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
+	"""Where the models answer a line differently (another account, one sure and the other not, or no usable account
+	or no entry in one), the line is one in doubt in every reading: it takes the first model's account where the
+	request offered it, else the account of the next model that gave an offered one, else the first model's answer,
+	which then takes the default expense account. The asset answer goes with the account it came with where the
+	accounts differ. The line is not sure, its candidates are the other accounts the models named, and `models` keeps
+	what each said, so that the readings settle and the decision names it; each reading records the repair
+	`models_differ` with the line. A difference in the tax case or in the asset answer of one account is left for the
+	comparison, which does not settle on it."""
+	if len(given) < 2:
+		return list(given)
+	answers = [dict(item.facts) for item in given]
+	found = [_by_line(answer.get(f"{ANSWER_AS}.lines")) for answer in answers]
+	if any(each is None for each in found):
+		return list(given)
+	readings: list[dict[int, dict[str, object]]] = found  # type: ignore[assignment]
+	offered = _offered_in(sent)
+	aligned: list[list[dict[str, object]]] = [[] for _ in readings]
+	changed = False
+	numbers = sorted({key for each in readings for key in each})
+	for index, number in enumerate(numbers):
+		row = [each.get(number) for each in readings]
+		said = [(_text(entry, "account"), _text(entry, "sure").lower()) if entry else None for entry in row]
+		if len(set(said)) == 1:
+			for lines, entry in zip(aligned, row, strict=True):
+				lines.append(entry)  # type: ignore[arg-type]
+			continue
+		present = [entry for entry in row if entry]
+		pick = next((entry for entry in present if offered(_text(entry, "account"))), present[0])
+		chosen = _text(pick, "account")
+		accounts_differ = len({_text(entry or {}, "account") for entry in row}) > 1
+		models = [
+			{
+				"model": str(position),
+				"account": _text(entry or {}, "account"),
+				"sure": YES if _text(entry or {}, "sure").lower() == YES else NO,
+			}
+			for position, entry in enumerate(row, 1)
+		]
+		for answer, lines, entry in zip(answers, aligned, row, strict=True):
+			own = entry or {}
+			lines.append(
+				{
+					"line": str(number),
+					"account": chosen,
+					"asset": _text(pick if accounts_differ else own, "asset"),
+					"sure": NO,
+					"candidates": _weighed(row, chosen),
+					"models": models,
+					"reason": _text(own, "reason"),
+				}
+			)
+			_repair(answer, f"{MODELS_DIFFER}.lines.{index}")
+		changed = True
+	if not changed and all(list(each) == numbers for each in readings):
+		return list(given)
+	for answer, lines in zip(answers, aligned, strict=True):
+		answer[f"{ANSWER_AS}.lines"] = lines
+	return [Given(item.label, answer) for item, answer in zip(given, answers, strict=True)]
+
+
 def comparable(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
-	"""The answers of the readings as the asset rule books them: where the readings differ in the asset answer of a
-	line ("yes" against "no") and the rule books the line the same either way, each reading takes the rule's answer,
-	and one that changed records the repair `asset_same_treatment` with the path of the field. Everything else is
-	left as it is, so that any other difference stays one."""
+	"""The answers of the readings as they are compared: the asset answers the asset rule books alike made the same
+	(`_asset_alike`), then each line the models answer differently made a line in doubt (`_models_alike`). Everything
+	else is left as it is, so that any other difference, such as in the tax case, stays one."""
+	return _models_alike(_asset_alike(given, sent), sent)
+
+
+def _asset_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
+	"""Where the readings differ in the asset answer of a line ("yes" against "no") and the asset rule books the line
+	the same either way, each reading takes the rule's answer, and one that changed records the repair
+	`asset_same_treatment` with the path of the field. The lines are matched by their number, whatever their order."""
 	lines = _pieces(sent)
 	answers = [dict(item.facts) for item in given]
-	entries = [answer.get(f"{ANSWER_AS}.lines") for answer in answers]
-	if not lines or not all(isinstance(each, list | tuple) for each in entries):
+	readings = [_by_line(answer.get(f"{ANSWER_AS}.lines")) for answer in answers]
+	if not lines or any(each is None for each in readings):
 		return list(given)
-	listed = [[dict(entry) if isinstance(entry, Mapping) else entry for entry in each] for each in entries]  # type: ignore[union-attr]
-	for index in range(max(len(each) for each in listed)):
-		row = [each[index] if index < len(each) else None for each in listed]
-		if not all(isinstance(entry, dict) for entry in row):
-			continue
-		words = {str(entry.get("asset") or "").lower() for entry in row}  # type: ignore[union-attr]
-		number = {str(entry.get("line")) for entry in row}  # type: ignore[union-attr]
-		line = lines.get(next(iter(number))) if len(number) == 1 else None
-		if len(words) < 2 or not words <= set(ASSET_WORDS) or line is None:
-			continue
-		word = _rule_word(line)
+	found: list[dict[int, dict[str, object]]] = readings  # type: ignore[assignment]
+	for number in sorted(set.intersection(*(set(each) for each in found))):
+		row = [each[number] for each in found]
+		words = {_text(entry, "asset").lower() for entry in row}
+		line = lines.get(str(number))
+		word = _rule_word(line) if line is not None and len(words) > 1 and words <= set(ASSET_WORDS) else None
 		if word is None:
 			continue
-		for answer, entry in zip(answers, row, strict=True):
-			if entry["asset"].lower() != word:  # type: ignore[index]
-				entry["asset"] = word  # type: ignore[index]
-				repaired = list(answer.get(f"{ANSWER_AS}.repaired") or ())
-				answer[f"{ANSWER_AS}.repaired"] = [*repaired, f"{ASSET_SAME_TREATMENT}.lines.{index}.asset"]
-				answer[f"{ANSWER_AS}.repairs"] = Decimal(answer.get(f"{ANSWER_AS}.repairs") or 0) + 1
-	for answer, each in zip(answers, listed, strict=True):
-		answer[f"{ANSWER_AS}.lines"] = each
+		for answer, each, entry in zip(answers, found, row, strict=True):
+			if _text(entry, "asset").lower() != word:
+				entry["asset"] = word
+				_repair(answer, f"{ASSET_SAME_TREATMENT}.lines.{list(each).index(number)}.asset")
+	for answer, each in zip(answers, found, strict=True):
+		answer[f"{ANSWER_AS}.lines"] = list(each.values())
 	return [Given(item.label, answer) for item, answer in zip(given, answers, strict=True)]
 
 
 TEMPLATE = PromptTemplate(
 	TEMPLATE_NAME,
-	1,
+	2,
 	FACT_KEYS,
 	render,
 	answer=answer_record(),
@@ -821,7 +985,11 @@ class Reason:
 class BookedLine:
 	"""A line as it is handed on: what it prints apart (quantity, list price, allowance, charge, net amount, rate),
 	the account of the chart it is assigned to (None where it is held, with the code in `held`), how the asset rule
-	carries it, and whether it adds up. The allowance is never folded into an amount."""
+	carries it, and whether it adds up. The allowance is never folded into an amount. A line whose account needs a
+	person says why (`doubt`, a `DoubtCode`): the other accounts the model weighed (`candidates`, their names on the
+	site), for the default expense account why the answer gave none that could be used (`doubt_reason`), and where the
+	models answered the line differently, what each said (`models`: its position, the account, as a name of the site
+	where it was offered, and whether it was sure)."""
 
 	number: int
 	name: str
@@ -837,6 +1005,10 @@ class BookedLine:
 	treatment: Treatment | None
 	held: str
 	settled: bool
+	doubt: str = ""
+	candidates: tuple[str, ...] = ()
+	doubt_reason: str = ""
+	models: tuple[tuple[str, str, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -866,30 +1038,101 @@ def _find(chosen: str, offered: Mapping[str, ChartAccount]) -> ChartAccount | No
 	return offered.get(chosen) or offered.get(chosen.split(" ")[0])
 
 
+@dataclass(frozen=True)
+class _Pick:
+	"""What the answer gives a line: the offered account (None where it gives none that can be used, with the code in
+	`held`), the asset flag, whether the model is sure of the account, and the other offered accounts it weighed."""
+
+	account: ChartAccount | None
+	asset: str = ""
+	held: str = ""
+	sure: bool = False
+	candidates: tuple[ChartAccount, ...] = ()
+	models: tuple[tuple[str, str, bool], ...] = ()
+
+
+def _candidates(
+	given: Sequence[Mapping[str, object]], offered: Mapping[str, ChartAccount], chosen: ChartAccount
+) -> tuple[ChartAccount, ...]:
+	"""The offered accounts the entries of a line name as the others the model weighed, each once and without the
+	account it chose; what is not offered is left out."""
+	found: dict[str, ChartAccount] = {}
+	for entry in given:
+		for part in CANDIDATE_SEPARATORS.split(_text(entry, "candidates")):
+			account = _find(part.strip(), offered) if part.strip() else None
+			if account is not None and account != chosen:
+				found.setdefault(account.name, account)
+	return tuple(found.values())
+
+
 def _pick(
 	number: int,
 	entries: Mapping[int, list[Mapping[str, object]]],
 	offered: Mapping[str, ChartAccount],
 	check: LineCheck,
-) -> tuple[ChartAccount | None, str, str]:
-	"""The account of a line, the asset flag of the answer, and the code that holds the line (empty if none does)."""
+) -> _Pick:
+	"""What the answer gives a line. The model is sure of an account only where every entry of the line says so."""
 	if check is LineCheck.FAILS:
-		return None, "", LineCode.LINE_NOT_SETTLED
+		return _Pick(None, held=LineCode.LINE_NOT_SETTLED)
 	given = entries.get(number, [])
 	if not given:
-		return None, "", LineCode.LINE_NOT_ANSWERED
+		return _Pick(None, held=LineCode.LINE_NOT_ANSWERED)
 	if len({(_text(entry, "account"), _text(entry, "asset").lower()) for entry in given}) > 1:
-		return None, "", LineCode.LINE_ANSWERED_TWICE
+		return _Pick(None, held=LineCode.LINE_ANSWERED_TWICE)
 	chosen, asset = _text(given[0], "account"), _text(given[0], "asset").lower()
+	models = _models(given[0], offered)
 	if not chosen:
-		return None, asset, LineCode.NO_ACCOUNT
+		return _Pick(None, asset, LineCode.NO_ACCOUNT, models=models)
 	found = _find(chosen, offered)
-	return (found, asset, "") if found else (None, asset, LineCode.ACCOUNT_NOT_OFFERED)
+	if found is None:
+		return _Pick(None, asset, LineCode.ACCOUNT_NOT_OFFERED, models=models)
+	sure = all(_text(entry, "sure").lower() == YES for entry in given) and not models
+	return _Pick(found, asset, "", sure, () if sure else _candidates(given, offered, found), models)
+
+
+def _models(
+	entry: Mapping[str, object], offered: Mapping[str, ChartAccount]
+) -> tuple[tuple[str, str, bool], ...]:
+	"""What each model answered for a line the models answered differently (`_models_alike`): its position, the
+	account as a name of the site where it was offered and as answered otherwise, and whether it was sure."""
+	listed = entry.get("models")
+	said = [item for item in listed if isinstance(item, Mapping)] if isinstance(listed, list | tuple) else []
+	return tuple(
+		(
+			_text(item, "model"),
+			found.name if (found := _find(_text(item, "account"), offered)) else _text(item, "account"),
+			_text(item, "sure").lower() == YES,
+		)
+		for item in said
+	)
+
+
+def _default_account(context: Context, params: Parameters) -> ChartAccount | None:
+	"""The company's default expense account where a line may take it: an expense account of the chart that is neither
+	a group nor disabled, and that the asset rule does not take for an asset account."""
+	found = next((account for account in context.chart if account.name == context.default_account), None)
+	if found is None or found.is_group or found.disabled or found.root_type != EXPENSE:
+		return None
+	return None if params.asset_account(found.key) else found
 
 
 def _reason(decision: fixed_rules.Decision) -> Reason:
 	line = decision.detail.get("line")
 	return Reason(decision.code.value, int(line) if line is not None else None, dict(decision.detail))
+
+
+def _decided_expense(line: Mapping[str, object], asset: str, hardware: bool, params: Parameters) -> bool:
+	"""Whether a line may take the company's default expense account: the model says it is no durable good, or it
+	is a durable good, or may be one, whose net price per piece needs no record of its own
+	(`fixed_rules.RECORD_FREE_LIMIT`, § 6 Abs. 2 Satz 4 EStG). A low-value good above that is kept on a record or
+	account of its own, and a device, a good above the limit of a low-value good and one without a price are assets
+	or undecided, so none of them takes a general expense account."""
+	if hardware:
+		return False
+	if asset == NO:
+		return True
+	price = fixed_rules.net_per_piece(line)
+	return price is not None and price <= params.record_free_limit
 
 
 def _gate(
@@ -933,6 +1176,10 @@ def _booked(
 	treatment: Treatment | None,
 	held: str,
 	check: LineCheck,
+	doubt: str = "",
+	candidates: Sequence[ChartAccount] = (),
+	doubt_reason: str = "",
+	models: tuple[tuple[str, str, bool], ...] = (),
 ) -> BookedLine:
 	return BookedLine(
 		number,
@@ -949,6 +1196,10 @@ def _booked(
 		treatment,
 		held,
 		check is not LineCheck.FAILS,
+		doubt,
+		tuple(candidate.name for candidate in candidates),
+		doubt_reason,
+		models,
 	)
 
 
@@ -956,11 +1207,14 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 	"""The assignment from an answer (`answer_of`; None where there is none), with the fixed rules applied again.
 
 	A document that is not settled, one the rules hold, and a missing answer are held with their reason. Otherwise
-	each line takes the account its entry names if the chart offers it; a line whose entry has no account, names one
-	that was not offered, is missing or doubled, or does not add up, is held with its code. An answer that
-	contradicts the fixed rules (a tax case they do not allow, goods of a foreign seller that prints domestic VAT, an
-	asset account on an expense line or an expense account on an asset) holds the document with the reason of the
-	rule, and a line that contradicts the asset rule is held with it."""
+	each line takes the account its entry names if the chart offers it; where the model is not sure of it, the line
+	keeps it with its doubt and the other offered accounts the model weighed. A line whose entry has no account,
+	names one that was not offered, is missing or doubled, or names an asset account where the asset rule makes the
+	line an expense, takes the company's default expense account where it has one and the asset rule lets the line be
+	an expense; otherwise it is held with its code, and so is a line that does not add up. An answer that contradicts
+	the fixed rules otherwise (a tax case they do not allow, goods of a foreign seller that prints domestic VAT, an
+	expense account on an asset, an asset without a price) holds the document with the reason of the rule, and a line
+	that contradicts the asset rule is held with it. A line with a doubt counts as held for the gate."""
 	if prepared.unsettled:
 		return _held(prepared, context, (Reason(DocCode.READING_NOT_SETTLED),))
 	if prepared.rules.held:
@@ -972,12 +1226,13 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 	if answer is None:
 		return _held(prepared, context, (Reason(DocCode.ANSWER_MISSING),))
 	offered = {account.key: account for account in offered_accounts(context.chart, context.limits)}
+	default = _default_account(context, prepared.params)
 	entries, checks = _entries(answer), prepared.checks
 	picks = [_pick(number, entries, offered, check) for number, check in enumerate(checks, 1)]
 	chosen = {
-		number: {"account": found.key, "asset": asset}
-		for number, (found, asset, _code) in enumerate(picks, 1)
-		if found
+		number: {"account": pick.account.key, "asset": pick.asset}
+		for number, pick in enumerate(picks, 1)
+		if pick.account
 	}
 	violations = fixed_rules.check_answer(
 		prepared.rules,
@@ -985,27 +1240,47 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 		{"tax_case": _text(answer, "tax_case"), "lines": chosen},
 		prepared.params,
 	)
-	reasons = tuple(_reason(item) for item in violations)
+	expense = [
+		_decided_expense(line, pick.asset, number in prepared.rules.hardware, prepared.params)
+		for number, (line, pick) in enumerate(zip(prepared.lines, picks, strict=True), 1)
+	]
+	replaced = {
+		int(item.detail["line"])
+		for item in violations
+		if default and item.code is Code.ASSET_RULE_CONTRADICTED and expense[int(item.detail["line"]) - 1]
+	}
+	reasons = tuple(
+		_reason(item)
+		for item in violations
+		if item.code is not Code.ASSET_RULE_CONTRADICTED or int(item.detail["line"]) not in replaced
+	)
 	by_line = {reason.line: reason.code for reason in reasons if reason.line is not None}
 	lines = []
-	for number, (line, check, (found, asset, code)) in enumerate(
-		zip(prepared.lines, checks, picks, strict=True), 1
-	):
-		treatment = (
-			fixed_rules.asset_treatment(line, asset, number in prepared.rules.hardware, prepared.params)
-			if found
-			else None
-		)
-		held = code or by_line.get(number, "")
-		lines.append(
-			_booked(number, line, found if not by_line.get(number) else None, treatment, held, check)
-		)
+	for number, (line, check, pick) in enumerate(zip(prepared.lines, checks, picks, strict=True), 1):
+		hardware = number in prepared.rules.hardware
+		treatment = fixed_rules.asset_treatment(line, pick.asset, hardware, prepared.params)
+		code = Code.ASSET_RULE_CONTRADICTED if number in replaced else pick.held
+		if pick.account and not code and not by_line.get(number):
+			doubt = DoubtCode.MODELS_DIFFER if pick.models else "" if pick.sure else DoubtCode.UNCERTAIN
+			lines.append(
+				_booked(
+					number, line, pick.account, treatment, "", check, doubt, pick.candidates, "", pick.models
+				)
+			)
+		elif code in DEFAULT_FOR and default and expense[number - 1]:
+			booked = _booked(
+				number, line, default, Treatment.EXPENSE, "", check, DoubtCode.DEFAULT, (), code, pick.models
+			)
+			lines.append(booked)
+		else:
+			held = code or by_line.get(number, "")
+			lines.append(_booked(number, line, None, treatment if pick.account else None, held, check))
 	tax_case = (
 		None
 		if any(reason.code in TAX_CODES for reason in reasons)
 		else prepared.rules.tax_case or _text(answer, "tax_case")
 	)
-	held_lines = sum(1 for booked in lines if booked.held)
+	held_lines = sum(1 for booked in lines if booked.held or booked.doubt)
 	accounts = [booked.account for booked in lines if booked.account]
 	gate = _gate(prepared, context, tax_case, accounts, held_lines, not reasons)
 	state = State.HELD if reasons else State.ASSIGNED

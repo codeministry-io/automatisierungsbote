@@ -181,7 +181,9 @@ def recorded_answer(kwargs):
 	lines = []
 	for position, (name, (account, reason)) in enumerate(LINE_ACCOUNTS.items(), start=1):
 		if name in text:
-			lines.append({"line": str(position), "account": account, "asset": "no", "reason": reason})
+			lines.append(
+				{"line": str(position), "account": account, "sure": "yes", "asset": "no", "reason": reason}
+			)
 	return Completion(
 		json.dumps(
 			{

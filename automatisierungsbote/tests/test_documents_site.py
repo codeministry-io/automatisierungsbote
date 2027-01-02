@@ -362,6 +362,15 @@ class DocumentsSiteTest(AccountingSiteTestCase):
 		self.assertEqual(master.company.name, frappe.db.get_value("Company", COMPANY, "company_name"))
 		self.assertIsNone(chain_site.master_data("No such company"))
 
+	def test_the_tax_category_of_a_template_and_of_a_supplier_is_read(self):
+		category = make("Tax Category", "Example Third Country", {"title": "Example Third Country"})
+		frappe.db.set_value("Purchase Taxes and Charges Template", tax_template(), "tax_category", category)
+		party = supplier("Example Categorised Services Ltd", tax_category=category)
+		templates = {template.name: template for template in chain_site.SiteReads().tax_templates(COMPANY)}
+		self.assertEqual(templates[TEMPLATE].tax_category, category)
+		records = {record.name: record for record in documents_site.supplier_records()}
+		self.assertEqual((records[party].tax_category, records[SUPPLIES].tax_category), (category, ""))
+
 	def test_a_company_that_carries_its_rates_in_item_tax_templates_is_read_as_one(self):
 		item_templates = localised_company()
 		tax_template()

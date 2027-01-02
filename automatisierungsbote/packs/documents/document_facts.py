@@ -5,7 +5,8 @@ The file that is read is the first file of the bundle that is a document: a PDF,
 inside, or an image (`intake.DOCUMENT`, `intake.EMBEDDED`). The e-invoice of the bundle is the data, and no model reads
 the structure, where the bundle is an e-invoice alone (`einvoice_only`) or where the file that is read is a PDF that
 carries an e-invoice that passes its checks (`embedded`, which the site passes in); the text layer of such a PDF must
-then print the number and the total of its e-invoice (`text_differs`). The text layer is a fact only where it
+then print the number and the total of its e-invoice (`text_differs`). A company that cross-checks its e-invoices
+(`cross_check`, which the site passes in) has the page of such a PDF read as well and compared with its e-invoice. The text layer is a fact only where it
 is a text and not the remains of a scan (`text.TextLayer.has_text`); the pages are counted from the layer, and an
 image is one page. Reading the file is the site's, which passes its bytes in."""
 
@@ -28,6 +29,7 @@ EINVOICE_DATA_FACT = "einvoice_is_data"
 TEXT_DIFFERS_FACT = "einvoice_text_differs"
 FILE_FACT = "document_file"
 TEXT_FACT = "document_text"
+CROSS_CHECK_FACT = structure_templates.CROSS_CHECK_FACT
 
 FACTS = (
 	Fact(COMPANY_FACT, FactType.TEXT, "Company the document belongs to"),
@@ -51,6 +53,11 @@ FACTS = (
 	),
 	Fact(
 		TEXT_DIFFERS_FACT, FactType.TEXT, "What the text of the PDF contradicts of the e-invoice it carries"
+	),
+	Fact(
+		CROSS_CHECK_FACT,
+		FactType.BOOLEAN,
+		"The page of a document whose e-invoice is the data is read and compared with it",
 	),
 )
 
@@ -146,11 +153,13 @@ def facts(
 	closed_through: object = None,
 	xml_number: object = None,
 	embedded: Mapping[str, object] | None = None,
+	cross_check: bool = False,
 ) -> dict[str, object]:
 	"""The facts of the document: the company and the day, the master data of the company as the block the model is
-	given, the currency of the company and the day its books are closed through, and, where the bundle has a file to
-	read and its bytes were read, the file, its text and its pages."""
+	given, the currency of the company and the day its books are closed through, whether the company cross-checks its
+	e-invoices, and, where the bundle has a file to read and its bytes were read, the file, its text and its pages."""
 	found: dict[str, object] = {
+		CROSS_CHECK_FACT: cross_check is True,
 		COMPANY_FACT: company,
 		RECEIVED_FACT: day_of(received),
 		MASTER_FACT: structure_templates.company_block(master) or None,

@@ -2,8 +2,11 @@
 // in the route (`attachment_queue`, the same parameter the framework reads). What the documents rules read of the file
 // fills the fields that are still empty; nothing the person typed is replaced, and nothing is filled where the rules
 // have not read the file.
+// A draft a decision made whose account of a line is in doubt says so at the top of its form, with the lines and a
+// link to the decision, until it is submitted; nothing is blocked.
 (function () {
 	const METHOD = "automatisierungsbote.documents_upload.queue_prefill";
+	const DOUBTS = "automatisierungsbote.documents_upload.draft_doubts";
 	const FIELDS = ["supplier", "bill_no", "bill_date"];
 
 	const NOTE = __(
@@ -22,9 +25,26 @@
 		return options || new URLSearchParams(window.location.search).get("attachment_queue");
 	}
 
+	function show_doubts(frm) {
+		if (frm.is_new() || frm.doc.docstatus !== 0 || !frm.doc.automation_decision) {
+			return;
+		}
+		const name = frm.docname;
+		frappe.call({ method: DOUBTS, args: { invoice: name }, type: "GET", quiet: true, silent: true }).then(({ message }) => {
+			if (!message || !message.lines || frm.docname !== name || frm.doc.docstatus !== 0) {
+				return;
+			}
+			const escape = frappe.utils.escape_html;
+			const items = message.lines.map((line) => `<li>${escape(line)}</li>`).join("");
+			const link = `<a href="${frappe.utils.get_form_link("Automation Decision", message.decision)}">${escape(__("Open the decision"))}</a>`;
+			frm.set_intro(`${escape(message.title)}<ul>${items}</ul>${link}`, "orange");
+		});
+	}
+
 	frappe.ui.form.on("Purchase Invoice", {
 		refresh(frm) {
 			show_note(frm);
+			show_doubts(frm);
 		},
 		onload(frm) {
 			const entry = frm.is_new() ? entry_of_route() : null;

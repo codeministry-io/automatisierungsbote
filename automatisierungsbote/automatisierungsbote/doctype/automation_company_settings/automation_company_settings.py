@@ -40,6 +40,7 @@ class AutomationCompanySettings(Document):
 		acting_user: DF.Link | None
 		automatic_allowed: DF.Check
 		company: DF.Link
+		cross_check_einvoices: DF.Check
 		evaluate_from: DF.Date | None
 		evaluation_enabled: DF.Check
 		model: DF.Autocomplete | None

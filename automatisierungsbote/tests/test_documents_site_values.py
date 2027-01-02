@@ -1,6 +1,7 @@
 """What a row of the site means to the chain: the tax case a template books, the template of a document, an account
 of the chart, the master data of the company and a purchase invoice seen before. Every name and amount is invented."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from unittest import TestCase
@@ -326,14 +327,6 @@ def per_rate():
 	)
 
 
-def both_ways():
-	"""A site with a template per rate and three templates of both rates that post alike, their rates in item tax
-	templates."""
-	both = taxes.LOCALISED_DOMESTIC
-	named = [values.TaxTemplate(name, both.rows) for name in ("Both A", "Both B", "Both C")]
-	return (*per_rate(), *values.with_item_rates(named, taxes.item_templates(taxes.LOCALISED)))
-
-
 class IdentificationSourceTest(TestCase):
 	"""Where the template of each tax case comes from."""
 
@@ -351,6 +344,39 @@ class IdentificationSourceTest(TestCase):
 		other = values.identify(taxes.TEMPLATES, rule="Intra-community Acquisition")
 		self.assertEqual(other.sources["domestic"], "only")
 
+	def test_among_templates_that_post_the_same_the_one_of_the_suppliers_tax_category_comes_first(self):
+		construction = template("A Construction Services 13b", *taxes.REVERSE.rows)
+		services = replace(
+			template("Services from Third Countries", *taxes.REVERSE.rows), tax_category="Third Country"
+		)
+		offered = (taxes.DOMESTIC, construction, services)
+		found = values.identify(offered, category="Third Country")
+		self.assertEqual(
+			(found.templates["third_country_rc"].name, found.sources["third_country_rc"]),
+			("Services from Third Countries", "tax_category"),
+		)
+		self.assertEqual(found.sources["domestic"], "only")
+		self.assertEqual(
+			values.identify(offered, {"A Construction Services 13b"}, category="Third Country")
+			.templates["third_country_rc"]
+			.name,
+			"Services from Third Countries",
+		)
+		ruled = values.identify(offered, rule="A Construction Services 13b", category="Third Country")
+		self.assertEqual(ruled.sources["third_country_rc"], "tax_rule")
+		for other in (None, "", "Domestic"):
+			with self.subTest(category=other):
+				found = values.identify(offered, category=other)
+				self.assertEqual(
+					(found.templates["third_country_rc"].name, found.sources["third_country_rc"]),
+					("A Construction Services 13b", "only"),
+				)
+
+	def test_the_tax_category_of_a_template_survives_the_rates_of_the_item_tax_templates(self):
+		categorised = replace(taxes.LOCALISED_REVERSE, tax_category="Third Country")
+		(rated,) = values.with_item_rates((categorised,), taxes.item_templates(taxes.LOCALISED))
+		self.assertEqual(rated.tax_category, "Third Country")
+
 	def test_where_templates_post_differently_the_rates_the_document_prints_choose_one(self):
 		found = values.identify(per_rate(), needed=frozenset({Decimal(7)}))
 		self.assertEqual((found.templates["domestic"].name, found.sources["domestic"]), ("VAT 7", "rates"))
@@ -358,43 +384,6 @@ class IdentificationSourceTest(TestCase):
 			"domestic", values.identify(per_rate(), needed=frozenset({Decimal(7), Decimal(19)})).missing
 		)
 		self.assertIn("domestic", values.identify(per_rate()).missing)
-
-	def test_the_template_of_a_tax_rule_stands_only_where_it_has_the_rates_the_document_prints(self):
-		"""A site with a template per rate and templates of both rates, and a Tax Rule that gives the one of 19 %."""
-		site = both_ways()
-		for printed, name, source in (
-			((19,), "VAT 19", "tax_rule"),
-			((), "VAT 19", "tax_rule"),
-			((7,), "VAT 7", "rates"),
-			((19, 7), "Both A", "rates"),
-		):
-			with self.subTest(printed=printed):
-				needed = frozenset(Decimal(rate) for rate in printed)
-				found = values.identify(site, rule="VAT 19", needed=needed)
-				self.assertEqual(
-					(found.templates["domestic"].name, found.sources["domestic"]), (name, source)
-				)
-		found = values.identify(site, rule="Both B", needed=frozenset({Decimal(7)}))
-		self.assertEqual(
-			(found.templates["domestic"].name, found.sources["domestic"]), ("Both B", "tax_rule")
-		)
-		alone = values.identify(per_rate()[:1], rule="VAT 19", needed=frozenset({Decimal(7)}))
-		self.assertEqual(
-			(alone.templates["domestic"].name, alone.sources["domestic"]), ("VAT 19", "tax_rule")
-		)
-
-	def test_without_a_tax_rule_the_template_with_exactly_the_printed_rates_is_taken(self):
-		site = both_ways()
-		for printed, name in (((19,), "VAT 19"), ((7,), "VAT 7"), ((19, 7), "Both A")):
-			with self.subTest(printed=printed):
-				found = values.identify(site, needed=frozenset(Decimal(rate) for rate in printed))
-				self.assertEqual(
-					(found.templates["domestic"].name, found.sources["domestic"]), (name, "rates")
-				)
-		last = values.identify(site, {"Both B"}, needed=frozenset({Decimal(19), Decimal(7)}))
-		self.assertEqual((last.templates["domestic"].name, last.sources["domestic"]), ("Both B", "supplier"))
-		self.assertIn("domestic", values.identify(site, needed=frozenset({Decimal(5)})).missing)
-		self.assertIn("domestic", values.identify(site).missing)
 
 	def test_templates_that_post_a_printed_rate_to_different_accounts_leave_it_to_a_tax_rule_or_a_person(
 		self,
@@ -420,45 +409,6 @@ class IdentificationSourceTest(TestCase):
 					self.assertEqual(
 						(found.templates["domestic"].name, found.sources["domestic"]), (item.name, "tax_rule")
 					)
-		lacking = values.identify((both, apart, first), rule="VAT 19 A", needed=frozenset({Decimal(7)}))
-		self.assertIn("domestic", lacking.missing)
-
-	def test_templates_that_differ_only_at_a_rate_the_document_does_not_print_are_one_choice(self):
-		one = template(
-			"One",
-			taxes.row("Add", 19, "1406", "Asset", "Abziehbare Vorsteuer 19 %"),
-			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
-		)
-		other = template(
-			"Other",
-			taxes.row("Add", 19, "1498", "Asset", "Vorsteuer 19 % gesondert"),
-			taxes.row("Add", 7, "1401", "Asset", "Abziehbare Vorsteuer 7 %"),
-		)
-		for preferred, name, source in (((), "One", "rates"), (("Other",), "Other", "supplier")):
-			with self.subTest(preferred=preferred):
-				found = values.identify((one, other), preferred, needed=frozenset({Decimal(7)}))
-				self.assertEqual(
-					(found.templates["domestic"].name, found.sources["domestic"]), (name, source)
-				)
-		self.assertIn("domestic", values.identify((one, other), needed=frozenset({Decimal(19)})).missing)
-
-	def test_a_rate_the_seller_prints_does_not_change_the_template_of_a_reverse_charge(self):
-		half = template(
-			"13b at 19",
-			taxes.row("Add", 19, "1577", "Asset", "Abziehbare Vorsteuer nach § 13b UStG 19 %"),
-			taxes.row("Deduct", 19, "1787", "Liability", "Umsatzsteuer nach § 13b UStG 19 %"),
-		)
-		site = (*both_ways(), *taxes.TEMPLATES[1:], half)
-		for printed in ((), (7,), (19,), (19, 7), (5,)):
-			needed = frozenset(Decimal(rate) for rate in printed)
-			with self.subTest(printed=printed):
-				found = values.identify(site, rule="13b at 19", needed=needed)
-				self.assertEqual(
-					(found.templates["eu_service_rc"].name, found.sources["eu_service_rc"]),
-					("13b at 19", "tax_rule"),
-				)
-		self.assertNotIn("eu_service_rc", values.identify(site, needed=frozenset({Decimal(7)})).missing)
-		self.assertIn("eu_service_rc", values.identify(site, {"13b at 19"}, needed=frozenset()).missing)
 
 	def test_the_domestic_reverse_charge_posts_with_the_template_of_section_13b(self):
 		found = values.identify(taxes.TEMPLATES)

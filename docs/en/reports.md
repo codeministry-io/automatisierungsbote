@@ -132,6 +132,7 @@ The sheet holds, in the language of the reader:
 | Decisions | the decisions of the day and rule version that asked the model |
 | Requests | the readings asked of the model, of the model step and of the question that follows it; a reading read again from an earlier call asked nothing and is not counted |
 | Requests Without Tokens | the requests whose provider reported no tokens |
+| Failed Requests (`requests_failed`) | the requests that gave no valid answer, whether or not the case needed the answer |
 | Tokens In, Tokens Out | the tokens of the requests and of the answers as the providers reported them, added up; empty where none reported any, never estimated |
 | Seconds | how long the requests took |
 

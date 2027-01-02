@@ -4,6 +4,7 @@ it, the reference an action returns, and what a person may still do with a decis
 import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import ClassVar
 from unittest import TestCase
 from zoneinfo import ZoneInfo
 
@@ -20,6 +21,7 @@ from automatisierungsbote.records.decisions import (
 	confirmation_record,
 	decision_fields,
 	document_reference,
+	follow_up_of,
 	latest_after,
 	next_generation,
 	read_confirmation,
@@ -216,6 +218,63 @@ class ShadowRecordTest(TestCase):
 			record.subject, GateSubject("a" * 64, "account_choice", 2, "local-model", rule_key="note.fees")
 		)
 		self.assertEqual((record.checks_passed, record.agreed), (False, False))
+
+
+class FollowUpVersionTest(TestCase):
+	ROW: ClassVar[dict] = {
+		"rule_key": "note.fees",
+		"rule_hash": "a" * 64,
+		"prompt_template": "account_choice",
+		"template_version": 2,
+		"model": "local-model",
+		"creation": datetime(2026, 11, 29, 9, 0),
+	}
+
+	def test_the_version_of_the_follow_up_the_canonical_form_records_is_part_of_the_subject(self):
+		for read in (
+			{"canonical_json": json.dumps({"model_call": {"then": {"template_version": 2}}})},
+			{"canonical_json": json.dumps({"model_call": {"then": {"template_version": "2"}}})},
+			{"follow_up_valid": 1, "follow_up_then": 1, "follow_up_version": "2"},
+		):
+			with self.subTest(read=read):
+				record = shadow_record(self.ROW | read, checks_passed=True, timezone="UTC")
+				self.assertEqual((record.subject.follow_up_version, record.checks_passed), (2, True))
+
+	def test_a_readable_form_without_a_follow_up_names_none_and_counts(self):
+		for read in (
+			{"canonical_json": json.dumps({"model_call": {"template": "x"}})},
+			{"canonical_json": json.dumps({"model_call": None})},
+			{"canonical_json": json.dumps({"model_call": "x"})},
+			{"canonical_json": json.dumps({})},
+			{"canonical_json": "[]"},
+			{"follow_up_valid": 1, "follow_up_then": 0, "follow_up_version": None},
+		):
+			with self.subTest(read=read):
+				self.assertEqual(follow_up_of(read), (True, None))
+				self.assertTrue(
+					shadow_record(self.ROW | read, checks_passed=True, timezone="UTC").checks_passed
+				)
+
+	def test_a_form_that_cannot_be_read_is_no_evidence(self):
+		for read in (
+			{"canonical_json": None},
+			{"canonical_json": "not json"},
+			{"canonical_json": '{"model_call": {"then": '},
+			{"canonical_json": json.dumps({"model_call": {"then": {"template_version": True}}})},
+			{"canonical_json": json.dumps({"model_call": {"then": {"template_version": 0}}})},
+			{"canonical_json": json.dumps({"model_call": {"then": None}})},
+			{"follow_up_valid": 0, "follow_up_then": None, "follow_up_version": None},
+			{"follow_up_valid": None, "follow_up_then": None, "follow_up_version": None},
+			{"follow_up_valid": 1, "follow_up_then": 1, "follow_up_version": "x"},
+		):
+			with self.subTest(read=read):
+				self.assertEqual(follow_up_of(read)[0], False)
+				record = shadow_record(self.ROW | read, checks_passed=True, timezone="UTC")
+				self.assertFalse(record.checks_passed)
+
+	def test_a_decision_without_a_model_step_is_not_read(self):
+		row = self.ROW | {"prompt_template": None, "canonical_json": "not json"}
+		self.assertTrue(shadow_record(row, checks_passed=True, timezone="UTC").checks_passed)
 
 
 def stored(**changes) -> dict:
