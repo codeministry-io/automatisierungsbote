@@ -26,7 +26,15 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 )
-from automatisierungsbote.packs.documents import chain, checks, consensus, plans, record, site_values
+from automatisierungsbote.packs.documents import (
+	chain,
+	checks,
+	consensus,
+	line_accounts,
+	plans,
+	record,
+	site_values,
+)
 from automatisierungsbote.packs.documents import facts as consensus_facts
 
 INVOICE = "Purchase Invoice"
@@ -50,6 +58,17 @@ FILES_MOVED = "The files {files} are moved out of the intake; nothing is booked.
 PROPOSED_AT = "The tax case is reverse charge by the seat of the issuer; the invoice {number} of the supplier gets a comment that proposes it."
 TAX_AT_RATE = "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}."
 ITEM_TEMPLATE_AT_RATE = "The items at {rate} % get the item tax template {name}."
+LINE_UNCERTAIN = "Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line."
+LINE_DEFAULT = "Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line."
+NO_OTHER_ACCOUNT = "no other account"
+UNUSABLE = {
+	"line_no_account": "no account given",
+	"line_account_not_offered": "an account that is not offered",
+	"line_not_answered": "no answer for the line",
+	"line_answered_twice": "two different answers for the line",
+	"asset_rule_contradicted": "an asset account for an expense",
+}
+"""Why the answer gave a line no usable account, in words, by the code the line records."""
 NOT_STATED = "not stated"
 PAYABLE = "payable account of the supplier"
 NONE_FILES = "no file"
@@ -133,6 +152,10 @@ TEXTS = (
 	PAYABLE,
 	TAX_AT_RATE,
 	ITEM_TEMPLATE_AT_RATE,
+	LINE_UNCERTAIN,
+	LINE_DEFAULT,
+	NO_OTHER_ACCOUNT,
+	*UNUSABLE.values(),
 	NONE_FILES,
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
@@ -304,6 +327,9 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 			)
 		)
 		states.append("info" if _amount(entry.get("printed")) == _amount(entry.get("worked")) else "failed")
+	for entry in preview.get("account_doubts") or ():
+		why.append(_doubt(entry))
+		states.append("failed")
 	for rate, name in sorted(_item_templates_by_rate(preview).items()):
 		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
 		states.append("info")
@@ -351,6 +377,28 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 	return ProposalView(
 		Sentence(WHAT_INVOICE, what.values), voucher, tuple(why), what=what, why_states=tuple(states)
 	)
+
+
+def _account(name: object) -> object:
+	text = _text(name)
+	return Link(ACCOUNT, text) if text else Term(NOT_STATED)
+
+
+def _doubt(entry: Mapping[str, Any]) -> Sentence:
+	"""A line whose account needs a person: which line, the account the draft takes, and the other accounts the model
+	weighed, or why the answer gave none that could be used."""
+	values: dict[str, object] = {
+		"line": str(entry.get("line")),
+		"name": _text(entry.get("name")) or Term(NOT_STATED),
+		"account": _account(entry.get("account")),
+	}
+	if entry.get("doubt") == line_accounts.DoubtCode.DEFAULT:
+		reason = str(entry.get("reason"))
+		return Sentence(
+			LINE_DEFAULT, values | {"reason": Term(UNUSABLE[reason]) if reason in UNUSABLE else reason}
+		)
+	names = [str(name) for name in entry.get("candidates") or ()]
+	return Sentence(LINE_UNCERTAIN, values | {"candidates": ", ".join(names) or Term(NO_OTHER_ACCOUNT)})
 
 
 def _item_templates_by_rate(preview: Mapping[str, Any]) -> dict[str, str]:

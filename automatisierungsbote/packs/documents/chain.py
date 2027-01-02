@@ -159,6 +159,9 @@ class Reads(Protocol):
 
 	def chart(self, company: str) -> Sequence[line_accounts.ChartAccount]: ...
 
+	def default_expense_account(self, company: str) -> str | None:
+		"""The name of the company's default expense account, or None where it has none."""
+
 	def suppliers(self) -> Sequence[SupplierRecord]: ...
 
 	def supplier_lines(self, supplier_name: str, company: str) -> Sequence[HistoryLine]: ...
@@ -324,7 +327,8 @@ def _amount(value: Decimal | None) -> str | None:
 
 
 def lines_json(assignment: line_accounts.Assignment) -> str:
-	"""The lines an assignment holds as JSON: what each prints apart, its account and why it is held; amounts as text."""
+	"""The lines an assignment holds as JSON: what each prints apart, its account, why it is held, and why its account
+	needs a person with the other accounts the model weighed; amounts as text."""
 	return _dump(
 		[
 			{
@@ -342,6 +346,9 @@ def lines_json(assignment: line_accounts.Assignment) -> str:
 				"treatment": line.treatment.value if line.treatment else None,
 				"held": line.held or None,
 				"settled": line.settled,
+				"doubt": line.doubt or None,
+				"candidates": list(line.candidates),
+				"doubt_reason": line.doubt_reason or None,
 			}
 			for line in assignment.lines
 		]
@@ -453,6 +460,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			company_lines=reads.company_lines(company),
 			tax_templates=identified.names,
 			supplier=match.supplier,
+			default_account=reads.default_expense_account(company),
 		)
 		made |= line_accounts.request_facts(prepared, context)
 	state = _State(result, prepared, context, routed, identified, reads, items, templates, {**facts, **made})

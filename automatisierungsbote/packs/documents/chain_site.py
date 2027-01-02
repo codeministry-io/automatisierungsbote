@@ -252,6 +252,11 @@ class SiteReads:
 			)
 		)
 
+	def default_expense_account(self, company: str) -> str | None:
+		import frappe
+
+		return frappe.db.get_value(COMPANY, company, "default_expense_account") or None
+
 	def suppliers(self) -> Sequence[SupplierRecord]:
 		return documents_site.supplier_records()
 

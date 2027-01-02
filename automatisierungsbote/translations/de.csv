@@ -1508,6 +1508,7 @@ Due date,Fälligkeit
 ERPNext works out the totals of the document,ERPNext rechnet die Summen des Belegs aus
 ERPNext works out the totals the document prints.,"ERPNext rechnet die Summen aus, die der Beleg druckt."
 "ERPNext would work out other totals than the document prints: {detail}. Check the lines, the discount and the tax template.","ERPNext würde andere Summen ausrechnen, als der Beleg druckt: {detail}. Prüfen Sie die Zeilen, den Rabatt und die Steuervorlage."
+"ERPNext has not worked out the totals, because the invoice cannot be made: {detail}.","ERPNext hat die Summen nicht ausgerechnet, weil die Rechnung nicht gemacht werden kann: {detail}."
 Every line has an account,Jede Zeile hat ein Konto
 Every line has an account.,Jede Zeile hat ein Konto.
 "Filed away by the rules: the document is a {0}, not an invoice.","Von den Regeln abgelegt: Der Beleg ist ein {0}, keine Rechnung."
@@ -1602,6 +1603,14 @@ the record of the document is missing,der Datensatz des Belegs fehlt
 Follow-up Question,Folgefrage
 "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}.","Steuer zu {rate} %: Der Beleg druckt {printed}, ERPNext rechnet {worked}."
 The items at {rate} % get the item tax template {name}.,Die Positionen zu {rate} % bekommen die Artikelsteuervorlage {name}.
+Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line.,Zeile {line} ({name}): Das Modell ist sich des Kontos nicht sicher. Der Entwurf nimmt {account}; das Modell hat auch {candidates} erwogen. Prüfen Sie das Konto dieser Zeile.
+"Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line.","Zeile {line} ({name}): Das Modell hat kein verwendbares Konto angegeben ({reason}). Der Entwurf nimmt das Standard-Aufwandskonto des Unternehmens, {account}. Prüfen Sie das Konto dieser Zeile."
+no other account,kein anderes Konto
+no account given,kein Konto angegeben
+an account that is not offered,"ein Konto, das nicht angeboten ist"
+no answer for the line,keine Antwort für die Zeile
+two different answers for the line,zwei verschiedene Antworten für die Zeile
+an asset account for an expense,ein Anlagekonto für einen Aufwand
 Entry of the upload queue,Eintrag der Upload-Warteschlange
 Not an invoice: the document is a {0}. The upload stays in the queue for a person.,Keine Rechnung: Der Beleg ist ein {0}. Der Upload bleibt für eine Person in der Warteschlange.
 The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks.,"Der aus diesem Upload gemachte Entwurf {0} wurde gelöscht. Der Upload wartet auf eine Person; die Regeln lesen ihn nur wieder, wenn eine Person darum bittet."
@@ -1766,6 +1775,9 @@ The document prints its number,Der Beleg weist seine Nummer aus
 The document names the company as its recipient.,Der Beleg nennt das Unternehmen als Empfänger.
 The document names no recipient. Confirm that it belongs to the company.,"Der Beleg nennt keinen Empfänger. Bestätigen Sie, dass er zum Unternehmen gehört."
 The document prints its number.,Der Beleg weist seine Nummer aus.
+The account of every line is sure,Das Konto jeder Zeile ist sicher
+The model is sure of the account of every line.,Das Modell ist sich des Kontos jeder Zeile sicher.
+The account of these lines needs a person: {detail}. The draft takes the account named first; check it before the invoice is submitted.,"Das Konto dieser Zeilen braucht eine Person: {detail}. Der Entwurf nimmt das zuerst genannte Konto; prüfen Sie es, bevor die Rechnung gebucht wird."
 "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.","Der Beleg weist keine Nummer aus, was eine Kleinbetragsrechnung nicht muss; die Rechnung hat keine Rechnungsnummer des Lieferanten. Bestätigen Sie, dass er nicht schon gebucht ist."
 "No invoice, but it asks for a payment: book it by hand","Keine Rechnung, aber sie fordert eine Zahlung: Buchen Sie sie von Hand"
 Age of the bank data in days,Alter der Bankdaten in Tagen

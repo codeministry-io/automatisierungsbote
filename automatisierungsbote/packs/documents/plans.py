@@ -39,7 +39,11 @@ so that no rounding line is ever made to close a gap.
 
 **What stops a draft.** A preview names, in `blockers`, what keeps the invoice from being made at all: no record, no
 lines, a line held without an account, a charge or a discount of the document where the amounts cannot be worked out.
-They are codes, never values."""
+They are codes, never values.
+
+**Accounts in doubt.** A line whose account the model is not sure of, or that takes the company's default expense
+account, is an item with that account like any other, so that the draft is complete; the preview names each such line
+in `account_doubts` with its account, the other accounts the model weighed and why, for the person who checks it."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -676,6 +680,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"note": NOT_TAKEN_OVER if taken_per_rate else None,
 		"record": record.dump(found),
 		"blockers": blockers,
+		"account_doubts": account_doubts(lines),
 	}
 	computed = _json(facts, "tax_computed")
 	if isinstance(computed, dict) and computed.get("error"):
@@ -683,6 +688,24 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	if isinstance(computed, dict):
 		return made | worked_out(made, computed)
 	return made
+
+
+def account_doubts(lines: Sequence[Mapping[str, Any]]) -> list[dict[str, object]]:
+	"""The lines of the assignment whose account needs a person: the number and name of each, the account the draft
+	takes, why it needs a person (`line_accounts.DoubtCode`), the other accounts the model weighed, and for the default
+	expense account why the answer gave none that could be used."""
+	return [
+		{
+			"line": line.get("number"),
+			"name": line.get("name"),
+			"account": line.get("account"),
+			"doubt": line["doubt"],
+			"candidates": list(line.get("candidates") or ()),
+			"reason": line.get("doubt_reason"),
+		}
+		for line in lines
+		if line.get("doubt")
+	]
 
 
 def attachment(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:

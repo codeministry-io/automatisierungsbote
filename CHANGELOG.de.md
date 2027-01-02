@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b9d427194dab18796b8cf1204be10edc7e552b45e129faadcb406330ad3101ce -->
+<!-- translated from CHANGELOG.md sha256 8d5491df7949631ab8b274dbe46106049d64dbab1e124be6787830b2c613e208 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Geändert
+
+- Im Paket Belege bekommt ein gesicherter Beleg im Modus Vorschlag immer einen Entwurf, auch wo das Konto einer Zeile im Zweifel ist ([Paket Belege](docs/de/documents.md#feste-regeln-nach-der-antwort)). Die zweite Frage (`documents.line_accounts`, jetzt Version 2) fragt nach dem wahrscheinlichsten Konto jeder Zeile, danach, ob das Modell sich seiner sicher ist (`sure`), und, wo nicht, nach den anderen angebotenen Konten, die es erwogen hat (`candidates`); sie lässt das Modell kein Konto mehr leer lassen. Eine Zeile, deren das Modell sich nicht sicher ist, behält dieses Konto mit dem Zweifel `line_account_uncertain`; eine Zeile, der die Antwort kein verwendbares Konto gibt (keines, eines, das nicht angeboten ist, ein fehlender oder doppelter Eintrag, ein Anlagekonto auf einer Aufwandszeile), nimmt das Standard-Aufwandskonto des Unternehmens mit dem Zweifel `line_default_account` und dem Grund, sodass ERPNext die Summen des vollständigen Entwurfs ausrechnet. Die Entscheidung nennt jede solche Zeile mit ihrem Konto und den erwogenen Konten in beiden Sprachen, und die neue Prüfung `documents.accounts_sure` (nur Automatik, `accounts_in_doubt`) hält jede Regel davon ab, einen solchen Entwurf ohne eine Person zu buchen. Eine Zeile im Zweifel zählt in `lines_held` und macht `account_is_majority` falsch, sodass die Startregel, die buchen darf, sie nie nimmt. Nur eine Zeile ohne verwendbares Konto in einem Unternehmen ohne Standard-Aufwandskonto verhindert den Entwurf weiterhin, und eine Zeile, die nicht aufgeht, und das Halten durch die festen Regeln bleiben, wie sie waren. Wo die Rechnung nicht gemacht werden kann, schlägt `documents.totals_reproduce` mit `totals_not_worked_out` und der wirklichen Ursache fehl statt mit „no totals“. Mit zwei Modellen ist eine Zeile, deren sich eines nicht sicher ist, nicht sicher (`not_sure_in_one`). Das Regelblatt steht bei `sheet-2027-01-02-a`. Die Trefferquoten-Schwelle zählt die Version von `documents.structure`, nicht die der Folgefrage, sodass mit Version 1 Gesammeltes weiter zählt; eine neue Version einer Regel beginnt ihre Schwelle bei null.
 
 ## [0.12.0] - 2026-12-30
 

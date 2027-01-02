@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Changed
+
+- In the documents pack, a settled document always gets a draft in the mode Proposal, also where the account of a line is in doubt ([Documents pack](docs/en/documents.md#fixed-rules-after-the-answer)). The second question (`documents.line_accounts`, now version 2) asks for the most likely account of every line, whether the model is sure of it (`sure`) and, where it is not, the other offered accounts it weighed (`candidates`); it no longer lets the model leave an account empty. A line the model is not sure of keeps that account with the doubt `line_account_uncertain`; a line the answer gives no usable account (none, one not offered, a missing or doubled entry, an asset account on an expense line) takes the company's default expense account with the doubt `line_default_account` and the reason, so that ERPNext works out the totals of the complete draft. The decision names each such line with its account and the accounts weighed in both languages, and the new check `documents.accounts_sure` (only automation, `accounts_in_doubt`) keeps any rule from booking such a draft without a person. A line in doubt counts in `lines_held` and makes `account_is_majority` false, so the starter rule that may book never takes it. Only a line without a usable account in a company without a default expense account still keeps the draft from being made, and a line that does not add up and the holds of the fixed rules stay as they were. Where the invoice cannot be made, `documents.totals_reproduce` fails with `totals_not_worked_out` and the real cause instead of "no totals". With two models, a line one of them is not sure of is not sure (`not_sure_in_one`). The rule sheet is at `sheet-2027-01-02-a`. The hit-rate gate counts the version of `documents.structure`, not of the follow-up, so evidence gathered with version 1 keeps counting; a new version of a rule starts its gate from zero.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added
