@@ -6,6 +6,10 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- A line of a document whose quantity has a fraction, such as hours or kilowatt hours, no longer makes the draft purchase invoice fail: the unit of every item is the one unit of the rule, Nos by default, which ERPNext allows in whole numbers only, so such a line is one piece at its net amount, exact to the cent, and its description keeps the quantity, the unit and the price as printed ([Documents pack](docs/en/documents.md#actions)).
+
 ## [0.12.0] - 2026-12-30
 
 ### Added

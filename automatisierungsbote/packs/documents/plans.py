@@ -6,7 +6,9 @@ site here.
 **The invoice.** One item per line of the document, each with its account, and what the line prints kept apart: the list
 price (`price_list_rate`), the discount (`discount_amount`, per unit) and the net price (`rate`), never an allowance
 folded into an amount. Where quantity, price and discount do not come to exactly the net amount of the line at the
-precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. A line that prints
+precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. So is a line whose
+quantity has a fraction: the unit of every item is the one unit of the rule (Nos, which ERPNext allows in whole numbers
+only), and the readings do not compare the unit a line prints. A line that prints
 no net amount comes to its quantity times its net price, less its allowance and plus its charge; an item never carries an
 amount the document does not support. A line without a rate of its own on a document that prints exactly one VAT row
 takes the rate of that row (`rate_sources`, source `vat_breakdown`). A credit note is a return: its quantities are
@@ -147,6 +149,15 @@ def line_net(line: Mapping[str, Any]) -> Decimal | None:
 	return quantity * abs(price) - allowance + charge
 
 
+def _as_printed(line: Mapping[str, Any], price: Decimal | None) -> str:
+	"""The quantity, the unit and the price of a line as it printed them, for the description of an item that carries
+	the line as one piece."""
+	quantity = " ".join(str(part) for part in (line.get("quantity"), line.get("unit")) if part)
+	if price is None:
+		return f"quantity as printed: {quantity}"
+	return f"quantity and price as printed: {quantity} x {money(price)}"
+
+
 def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	"""One item from a line of the assignment: its amounts as the invoice holds them, none where the line prints none."""
 	quantity = abs(_decimal(line.get("quantity")) or Decimal(1))
@@ -160,6 +171,9 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	rate: Decimal | None
 	if net is None:
 		rate = None
+	elif quantity != quantity.to_integral_value():
+		rate, quantity = net, Decimal(1)
+		notes.append(_as_printed(line, price))
 	elif (
 		price is not None
 		and not charge
@@ -179,7 +193,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 			notes.append(f"list price {money(price)}, allowance {money(allowance)}, charge {money(charge)}")
 	else:
 		rate, quantity = net, Decimal(1)
-		notes.append(f"quantity and price as printed: {line.get('quantity')} x {money(price)}")
+		notes.append(_as_printed(line, price))
 	amount = None if rate is None else sign * quantity * rate
 	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
 	return {

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b9d427194dab18796b8cf1204be10edc7e552b45e129faadcb406330ad3101ce -->
+<!-- translated from CHANGELOG.md sha256 5b4d2240bb9aa5d0669541244d5ba92a9d50b98fc4727f7b80f41565594634c8 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,10 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Behoben
+
+- Eine Zeile eines Belegs, deren Menge einen Bruchteil hat, etwa Stunden oder Kilowattstunden, lässt den Entwurf der Eingangsrechnung nicht mehr scheitern: Die Einheit jeder Position ist die eine Einheit der Regel, standardmäßig Nos, die ERPNext nur in ganzen Zahlen zulässt, daher ist eine solche Zeile ein Stück zu ihrem Nettobetrag, auf den Cent genau, und ihre Beschreibung behält Menge, Einheit und Preis, wie sie gedruckt sind ([Paket Belege](docs/de/documents.md#aktionen)).
 
 ## [0.12.0] - 2026-12-30
 
