@@ -578,6 +578,33 @@ class LineAmountTest(TestCase):
 		self.assertEqual((item["qty"], item["rate"], item["amount"]), ("3", "2.09", "6.27"))
 		self.assertEqual((preview["blockers"], preview["lines_from"]), ([], "lines"))
 
+	def test_a_quantity_with_a_fraction_is_one_piece_at_its_net_amount_and_says_what_it_printed(self):
+		energy = line("Energy", net="250.10", quantity="1250.5", unit_price="0.20")
+		energy["unit"] = "kWh"
+		preview = made(printed([energy], "250.10", "47.52", "297.62"))[1]
+		(item,) = preview["items"]
+		self.assertEqual(
+			(item["qty"], item["uom"], item["price_list_rate"], item["rate"], item["amount"]),
+			("1", "Nos", None, "250.10", "250.10"),
+		)
+		self.assertEqual(item["description"], "quantity and price as printed: 1250.5 kWh x 0.20")
+		self.assertEqual(preview["blockers"], [])
+
+	def test_a_quantity_with_a_fraction_and_no_price_keeps_the_quantity_in_the_description(self):
+		hours = line("Consulting", net="200.00", quantity="2.5", unit_price="")
+		hours["unit"] = "HUR"
+		(item,) = made(printed([hours], "200.00", "38.00", "238.00"))[1]["items"]
+		self.assertEqual((item["qty"], item["rate"]), ("1", "200.00"))
+		self.assertEqual(item["description"], "quantity as printed: 2.5 HUR")
+
+	def test_a_whole_quantity_written_with_decimals_stays_the_quantity(self):
+		(item,) = made(
+			printed(
+				[line("Paper", net="30.00", quantity="3.000", unit_price="10.00")], "30.00", "5.70", "35.70"
+			)
+		)[1]["items"]
+		self.assertEqual((item["qty"], item["rate"], item["description"]), ("3.000", "10.00", ""))
+
 	def test_the_allowance_and_the_charge_of_the_line_count_where_the_net_amount_is_worked_out(self):
 		cable = line("Cable", net="", quantity="2", unit_price="10.00", allowance_amount="1.00")
 		cable["charge_amount"] = "0.50"
