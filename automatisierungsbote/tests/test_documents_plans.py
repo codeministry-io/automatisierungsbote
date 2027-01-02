@@ -517,6 +517,18 @@ class PrintedTaxOfAReverseChargeTest(TestCase):
 					checks.SENTENCES["reverse_charge_vat_printed"], [item.text for item in view.why]
 				)
 
+	def test_the_hold_wins_over_a_line_in_doubt_no_draft_and_its_own_reason(self):
+		found, preview = made(
+			charged(), reads=localised(), answer=answered("third_country_rc", sure="no", candidates="4980")
+		)
+		self.assertEqual(preview["tax_problem"]["code"], "reverse_charge_vat_printed")
+		self.assertEqual(checks.tax_template_known(found, preview).reason.code, "reverse_charge_vat_printed")
+		self.assertEqual(checks.totals_reproduce(found, preview).reason.code, "reverse_charge_vat_printed")
+		said = [item.text for item in views.describe_invoice(preview).why]
+		self.assertIn(checks.SENTENCES["reverse_charge_vat_printed"], said)
+		self.assertNotIn(views.LINE_UNCERTAIN, said)
+		self.assertEqual(views.account_doubt_sentences(preview), [])
+
 	def test_a_reverse_charge_that_prints_no_vat_is_not_held(self):
 		_found, preview = ruled("third_country_rc")
 		self.assertIsNone(preview["tax_problem"])
