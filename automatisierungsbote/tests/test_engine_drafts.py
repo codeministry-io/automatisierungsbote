@@ -464,7 +464,7 @@ class HousekeepingTest(DraftActionTestCase):
 
 	def test_the_person_who_rejects_is_told_that_the_draft_stays_and_why(self):
 		def refuse(reference, reason):
-			raise frappe.PermissionError("No permission to delete the draft")
+			raise frappe.PermissionError("No permission to <strong>delete</strong> the draft")
 
 		draft_rule("Proposal")
 		first = self.evaluate(transaction())
@@ -475,7 +475,9 @@ class HousekeepingTest(DraftActionTestCase):
 			decisions.reject(first, "Not needed")
 		shown = " ".join(str(message) for message in frappe.local.message_log)
 		self.assertIn(todo, shown)
-		self.assertIn("No permission to delete the draft", shown)
+		self.assertIn("stays with the decision. Reason: No permission to delete the draft.", shown)
+		self.assertNotIn("strong&gt;", shown)
+		self.assertNotIn("<strong>", shown)
 		self.assertIn("Delete the draft by hand", shown)
 		self.assertEqual(draft_of(first), ("ToDo", todo))
 

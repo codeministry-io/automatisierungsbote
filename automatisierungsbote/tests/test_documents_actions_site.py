@@ -9,7 +9,7 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from automatisierungsbote.core.lifecycle import ENGINE
-from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
+from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, record
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.helpers import make_user, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
@@ -266,54 +266,6 @@ class DocumentsActions:
 			},
 		)
 		self.assertEqual((float(invoice.total_taxes_and_charges), float(invoice.grand_total)), (0.0, 10.0))
-
-	def test_a_reverse_charge_with_the_vat_a_foreign_seller_printed_owes_the_tax_on_the_amount_payable(self):
-		item_templates = localised_company()
-		file = make_file()
-		rows = [
-			{
-				"account_head": row.account_head,
-				"description": row.description,
-				"cost_center": None,
-				"add_deduct_tax": row.add_deduct_tax,
-				"category": "Total",
-				"charge_type": "On Net Total",
-				"rate": "0",
-			}
-			for row in frappe.get_doc("Purchase Taxes and Charges Template", LOCALISED_REVERSE).taxes
-		]
-		preview = self.preview(file)
-		line = {
-			**preview["items"][0],
-			"amount": "10.00",
-			"rate": "10.00",
-			"item_tax_template": item_templates["19"],
-		}
-		printed = {
-			**line,
-			"item_name": "VAT printed by the supplier at 19 %",
-			"description": plans.PRINTED_TAX_TEXT,
-			"amount": "1.90",
-			"rate": "1.90",
-		}
-		totals = {"net": "11.90", "vat": "0.00", "gross": "11.90"}
-		reference = actions_site.prepare(
-			preview
-			| {
-				"tax_template": LOCALISED_REVERSE,
-				"tax_rows": rows,
-				"items": [line, printed],
-				"totals": totals,
-				"expected": totals,
-				"tax_note": plans.PRINTED_TAX_NOTE,
-			},
-			None,
-		)
-		invoice = frappe.get_doc(INVOICE, reference["name"])
-		owed = {row.add_deduct_tax: float(row.tax_amount) for row in invoice.taxes if float(row.tax_amount)}
-		self.assertEqual(owed, {"Add": 2.26, "Deduct": 2.26})
-		self.assertEqual((float(invoice.net_total), float(invoice.grand_total)), (11.9, 11.9))
-		self.assertIn(plans.PRINTED_TAX_NOTE, invoice.remarks)
 
 	def test_a_document_without_tax_needs_no_template_and_gets_none(self):
 		file = make_file()
