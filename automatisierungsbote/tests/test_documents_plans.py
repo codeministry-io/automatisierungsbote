@@ -485,9 +485,14 @@ class PrintedTaxOfAReverseChargeTest(TestCase):
 
 	def test_every_reverse_charge_that_prints_vat_is_held_with_the_printed_amounts(self):
 		for name, value, case, detail in (
-			("third country, own VAT", charged(rate="8.1"), "third_country_rc", "80.00 / 6.48 / 86.48"),
-			("third country, 19 %", charged(), "third_country_rc", "80.00 / 15.20 / 95.20"),
-			("EU", charged("IE", "IE1234567T"), "eu_service_rc", "80.00 / 15.20 / 95.20"),
+			(
+				"third country, own VAT",
+				charged(rate="8.1"),
+				"third_country_rc",
+				"80.00 EUR / 6.48 EUR / 86.48 EUR",
+			),
+			("third country, 19 %", charged(), "third_country_rc", "80.00 EUR / 15.20 EUR / 95.20 EUR"),
+			("EU", charged("IE", "IE1234567T"), "eu_service_rc", "80.00 EUR / 15.20 EUR / 95.20 EUR"),
 		):
 			with self.subTest(name):
 				found, preview = self.held(value, case)
