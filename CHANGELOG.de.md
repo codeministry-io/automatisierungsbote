@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 b9d427194dab18796b8cf1204be10edc7e552b45e129faadcb406330ad3101ce -->
+<!-- translated from CHANGELOG.md sha256 aee5f06751d653f74861f7196a595bc7e6c852687681ef40ab96bce1bc49fd61 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,11 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Die Automatisierungs-Einstellungen haben den Schalter E-Rechnungen gegenlesen (vorgegeben aus). Ist er an, wird die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen, eine Textlesung und eine Lesung der Seitenbilder mit dem Modell des Unternehmens und seinem zweiten Modell, wo eines eingestellt ist, und die Lesungen werden mit der E-Rechnung verglichen, die die Daten bleibt: Lesungen, die untereinander übereinstimmen und ihr in der Nummer, im Datum oder in einer Summe widersprechen, halten den Beleg mit `xml_differs_from_page`, ein gedruckter Lastschrifthinweis macht die Zahlungsart zur Lastschrift, und alles andere, was die Seite anders sagt, ist eine Beobachtung. Lesungen, die keinen Vergleich geben (ein Modell, das scheitert oder nicht erreichbar ist, keine brauchbare Lesung, nur eine Art, Lesungen, die einander widersprechen), halten den Beleg nie: Er geht weiter wie ohne das Gegenlesen, mit der Beobachtung `einvoice_cross_check_not_made` und ihrem Grund, die das Entscheidungsformular unter Wie der Beleg gelesen wurde zeigt. Eine E-Rechnung allein hat keine Seite und wird nicht gelesen; mit dem Schalter aus wird wie bisher nichts gelesen. Die Vorlage `documents.structure` behält ihre Version 1, weil sich ihre Anfrage nicht ändert ([Belege](docs/de/documents.md#gegenlesen-von-e-rechnungen)).
+- Eine Prompt-Vorlage mit Folgefrage kann `optional(facts)` erklären: Sagt es wahr, wird die erste Frage gestellt, aber eine Frage, die nicht gebildet werden kann, ein Modell ohne gültige Antwort oder Lesungen, die sich nicht einigen, beenden den Fall nicht; die Stufe bekommt die gültigen Lesungen, und die Folgefrage wird wie bisher gestellt ([Modellschritte](docs/de/model-steps.md#eine-frage-die-einer-frage-folgt)).
 
 ## [0.12.0] - 2026-12-30
 
