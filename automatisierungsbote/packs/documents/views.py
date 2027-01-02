@@ -60,7 +60,21 @@ TAX_AT_RATE = "Tax at {rate} %: the document prints {printed}, ERPNext works out
 ITEM_TEMPLATE_AT_RATE = "The items at {rate} % get the item tax template {name}."
 LINE_UNCERTAIN = "Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line."
 LINE_DEFAULT = "Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line."
+LINE_MODELS_DIFFER = "Line {line} ({name}): the models answered differently. The draft takes {account}; also weighed: {candidates}. Check the account of this line."
+MODEL_SAID = {
+	"1": "Line {line}: the model of the company answered {account} ({sureness}).",
+	"2": "Line {line}: the second model answered {account} ({sureness}).",
+}
+"""What each model answered for a line the models answered differently, by its position: the Model and the Second
+Model of the company's settings."""
+SURE = "sure"
+NOT_SURE = "not sure"
+NO_ACCOUNT_GIVEN = "no account"
 NO_OTHER_ACCOUNT = "no other account"
+DRAFT_DOUBTS = (
+	"The rules are not sure of the account of some lines of this draft. Check them before you submit it:"
+)
+"""The head of the list of lines in doubt that the draft's timeline and its form show (`account_doubt_sentences`)."""
 UNUSABLE = {
 	"line_no_account": "no account given",
 	"line_account_not_offered": "an account that is not offered",
@@ -119,6 +133,7 @@ CASES = {
 BLOCKERS = {
 	plans.NO_RECORD: "the record of the document is missing",
 	plans.NO_LINES: "the document has no lines to book",
+	plans.NO_ANSWER: "the question of the account of each line has no settled answer; the reasons of the decision say why",
 	plans.LINES_HELD: "a line has no account",
 	plans.DOCUMENT_CHARGE: "a charge of the whole document is not taken over",
 	plans.RETURN_DISCOUNT: "a discount of the whole document is not taken over on a credit note",
@@ -154,7 +169,13 @@ TEXTS = (
 	ITEM_TEMPLATE_AT_RATE,
 	LINE_UNCERTAIN,
 	LINE_DEFAULT,
+	LINE_MODELS_DIFFER,
+	*MODEL_SAID.values(),
+	SURE,
+	NOT_SURE,
+	NO_ACCOUNT_GIVEN,
 	NO_OTHER_ACCOUNT,
+	DRAFT_DOUBTS,
 	*UNUSABLE.values(),
 	NONE_FILES,
 	DOCUMENT,
@@ -327,8 +348,8 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 			)
 		)
 		states.append("info" if _amount(entry.get("printed")) == _amount(entry.get("worked")) else "failed")
-	for entry in preview.get("account_doubts") or ():
-		why.append(_doubt(entry))
+	for sentence in account_doubt_sentences(preview):
+		why.append(sentence)
 		states.append("failed")
 	for rate, name in sorted(_item_templates_by_rate(preview).items()):
 		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
@@ -398,7 +419,38 @@ def _doubt(entry: Mapping[str, Any]) -> Sentence:
 			LINE_DEFAULT, values | {"reason": Term(UNUSABLE[reason]) if reason in UNUSABLE else reason}
 		)
 	names = [str(name) for name in entry.get("candidates") or ()]
-	return Sentence(LINE_UNCERTAIN, values | {"candidates": ", ".join(names) or Term(NO_OTHER_ACCOUNT)})
+	text = (
+		LINE_MODELS_DIFFER if entry.get("doubt") == line_accounts.DoubtCode.MODELS_DIFFER else LINE_UNCERTAIN
+	)
+	return Sentence(text, values | {"candidates": ", ".join(names) or Term(NO_OTHER_ACCOUNT)})
+
+
+def account_doubt_sentences(preview: Mapping[str, Any]) -> list[Sentence]:
+	"""Each line of a preview whose account is in doubt, in sentences: which line, the account the draft takes, the
+	other accounts weighed or why the answer gave none, and what each model said where they answered differently. The
+	decision, the timeline of the draft and its form show the same."""
+	return [
+		sentence
+		for entry in preview.get("account_doubts") or ()
+		if isinstance(entry, Mapping)
+		for sentence in (_doubt(entry), *_models_said(entry))
+	]
+
+
+def _models_said(entry: Mapping[str, Any]) -> list[Sentence]:
+	"""What each model answered for a line the models answered differently, one sentence each."""
+	return [
+		Sentence(
+			MODEL_SAID.get(str(said.get("model")), MODEL_SAID["2"]),
+			{
+				"line": str(entry.get("line")),
+				"account": _text(said.get("account")) or Term(NO_ACCOUNT_GIVEN),
+				"sureness": Term(SURE if said.get("sure") else NOT_SURE),
+			},
+		)
+		for said in entry.get("models") or ()
+		if isinstance(said, Mapping)
+	]
 
 
 def _item_templates_by_rate(preview: Mapping[str, Any]) -> dict[str, str]:

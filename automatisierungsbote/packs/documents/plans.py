@@ -89,6 +89,9 @@ POSTING_DAYS = ("document_date", "received_date")
 
 NO_RECORD = "record_missing"
 NO_LINES = "no_lines"
+NO_ANSWER = "answer_missing"
+"""No answer to the account of each line was settled, such as where the models differ in the tax case; the reason of
+the decision says why."""
 LINES_HELD = "lines_held"
 DOCUMENT_CHARGE = "document_charge"
 RETURN_DISCOUNT = "return_discount"
@@ -629,7 +632,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		items, taken, missing = per_rate, [], False
 		tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	if not items:
-		blockers.append(NO_LINES)
+		blockers.append(NO_ANSWER if facts.get("assignment_reason") == NO_ANSWER else NO_LINES)
 	if any(not item["expense_account"] for item in items):
 		blockers.append(LINES_HELD)
 	if missing:
@@ -693,7 +696,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 def account_doubts(lines: Sequence[Mapping[str, Any]]) -> list[dict[str, object]]:
 	"""The lines of the assignment whose account needs a person: the number and name of each, the account the draft
 	takes, why it needs a person (`line_accounts.DoubtCode`), the other accounts the model weighed, and for the default
-	expense account why the answer gave none that could be used."""
+	expense account why the answer gave none that could be used, and where the models answered the line differently,
+	what each said."""
 	return [
 		{
 			"line": line.get("number"),
@@ -702,6 +706,7 @@ def account_doubts(lines: Sequence[Mapping[str, Any]]) -> list[dict[str, object]
 			"doubt": line["doubt"],
 			"candidates": list(line.get("candidates") or ()),
 			"reason": line.get("doubt_reason"),
+			"models": list(line.get("models") or ()),
 		}
 		for line in lines
 		if line.get("doubt")

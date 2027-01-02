@@ -556,7 +556,9 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	counts only those of the rule it judges, and with its comparison as `agreed` (None while it is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
 	executed, so it is no evidence for what a valid answer leads to. A check that only decides whether a person
 	confirms (`Check.confirmation_only`), such as a cap that is not set yet, does not keep a decision from counting:
-	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic."""
+	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic.
+	One whose failure says the result itself is in doubt (`Check.counts_as_evidence` false), such as an account the
+	model is not sure of, keeps it from counting like any other failed check (`Registry.evidence_checks`)."""
 	rows = frappe.get_all(
 		DECISION,
 		filters={"rule_hash": rule_hash},
@@ -574,6 +576,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 			"creation",
 			"shadow_agreement",
 			"model_answer",
+			"canonical_json",
 		],
 		order_by="creation asc",
 	)
@@ -584,7 +587,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 				"parenttype": DECISION,
 				"parent": ["in", [row.name for row in rows] or [""]],
 				"passed": 0,
-				"check_name": ["not in", sorted(site_registry.registry().confirmation_checks()) or [""]],
+				"check_name": ["not in", sorted(site_registry.registry().evidence_checks()) or [""]],
 			},
 			pluck="parent",
 		)

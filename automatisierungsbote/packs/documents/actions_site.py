@@ -312,7 +312,35 @@ def prepare(preview: Mapping[str, Any], existing: Mapping[str, str] | None) -> d
 	if differing:
 		raise Refused(differing)
 	_attach(plain, document.name)
+	_note_doubts(plain, document)
 	return {"doctype": INVOICE, "name": document.name}
+
+
+def doubts_text(preview: Mapping[str, Any]) -> list[str]:
+	"""The lines of a preview whose account is in doubt, as sentences in the language of the user (`views`); empty
+	where there are none."""
+	from automatisierungsbote.core.display import render
+	from automatisierungsbote.decisions import _formatter
+	from automatisierungsbote.packs.documents import views
+
+	sentences = views.account_doubt_sentences(preview)
+	formatter = _formatter() if sentences else None
+	return [render(sentence, formatter) for sentence in sentences]  # type: ignore[arg-type]
+
+
+def _note_doubts(preview: Mapping[str, Any], document: Any) -> None:
+	"""Tells the timeline of the draft which lines have an account in doubt, so that whoever submits it from the
+	invoice sees what to check."""
+	import frappe
+	from frappe.utils import escape_html
+
+	from automatisierungsbote.packs.documents import views
+
+	lines = doubts_text(preview)
+	if lines:
+		document.add_comment(
+			"Info", "<br>".join(escape_html(text) for text in (frappe._(views.DRAFT_DOUBTS), *lines))
+		)
 
 
 def submit(reference: Mapping[str, str]) -> dict[str, str]:

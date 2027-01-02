@@ -273,11 +273,22 @@ def preview_digest(fields: Mapping[str, object]) -> str | None:
 	return hashlib.sha256(preview.encode("utf-8")).hexdigest()
 
 
+def follow_up_version(canonical: object) -> int | None:
+	"""The version of the follow-up question a decision's canonical form records for its model call; None where the
+	call has no follow-up, the follow-up was not asked, or the form cannot be read."""
+	try:
+		call = json.loads(canonical)["model_call"]["then"]["template_version"]  # type: ignore[arg-type]
+	except TypeError, ValueError, KeyError:
+		return None
+	return call if isinstance(call, int) and not isinstance(call, bool) and call >= 1 else None
+
+
 def shadow_record(
 	row: Mapping[str, object], *, checks_passed: bool, timezone: str, agreed: bool | None = None
 ) -> ShadowRecord:
-	"""The record the hit-rate gate reads of a shadow decision: the rule key and hash and the model step it rests on, and
-	the time of its creation, which the site keeps in its own timezone."""
+	"""The record the hit-rate gate reads of a shadow decision: the rule key and hash and the model step it rests on,
+	with the version of the follow-up its canonical form records (`follow_up_version`), and the time of its creation,
+	which the site keeps in its own timezone."""
 	template = row.get("prompt_template") or None
 	subject = GateSubject(
 		rule_key=row["rule_key"],  # type: ignore[arg-type]
@@ -285,6 +296,7 @@ def shadow_record(
 		template=template,  # type: ignore[arg-type]
 		template_version=row.get("template_version") if template else None,  # type: ignore[arg-type]
 		model=row.get("model") if template else None,  # type: ignore[arg-type]
+		follow_up_version=follow_up_version(row.get("canonical_json")) if template else None,
 	)
 	created: datetime = row["creation"]  # type: ignore[assignment]
 	if agreed is None:

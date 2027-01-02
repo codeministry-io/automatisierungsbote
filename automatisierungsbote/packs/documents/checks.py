@@ -110,7 +110,8 @@ SENTENCES = {
 	"attach_target_known": "The document belongs to {detail}.",
 	"attach_target_missing": "The invoice the document belongs to is not known.",
 	"accounts_sure": "The model is sure of the account of every line.",
-	"accounts_in_doubt": "The account of these lines needs a person: {detail}. The draft takes the account named first; check it before the invoice is submitted.",
+	"accounts_in_doubt": "The account of these lines needs a person (the number and name of each line, the account of the draft and in brackets the other accounts weighed): {detail}. The decision and the draft name each line; check them before the invoice is submitted.",
+	"accounts_not_listed": "The decision does not list the lines whose account is in doubt, because it was made before they were listed. Check the account of every line before the invoice is submitted.",
 }
 """The sentences of the reasons, English source texts with the detail as `{detail}`."""
 
@@ -369,13 +370,12 @@ def vat_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 
 
 def _doubt(entry: Mapping[str, object]) -> str:
-	"""A line whose account is in doubt, as the reason names it: its number and name, the account of the draft, and
-	the other accounts the model weighed, or the code of why the answer gave none that could be used."""
+	"""A line whose account is in doubt, as the reason names it in any language: its number and name, the account of
+	the draft, and in brackets the other accounts weighed; why the line is in doubt the decision says in words."""
 	others = entry.get("candidates")
-	weighed = [str(name) for name in others] if isinstance(others, list | tuple) else []
-	why = weighed or ([str(entry["reason"])] if entry.get("reason") else [])
-	head = f"line {entry.get('line')} ({entry.get('name') or ''}): {entry.get('account')}"
-	return f"{head} [{entry.get('doubt')}{': ' if why else ''}{', '.join(why)}]"
+	weighed = ", ".join(str(name) for name in others) if isinstance(others, list | tuple) else ""
+	head = " ".join(str(part) for part in (entry.get("line"), entry.get("name")) if part)
+	return f"{head}: {entry.get('account') or '-'}" + (f" ({weighed})" if weighed else "")
 
 
 def accounts_sure(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
@@ -383,11 +383,10 @@ def accounts_sure(facts: Mapping[str, object], preview: Mapping[str, object]) ->
 	company's default expense account, needs a person, whatever the rule: neither is ever booked on its own. A
 	preview that does not list them fails too."""
 	listed = preview.get("account_doubts")
-	listed = listed if isinstance(listed, list | tuple) else None
-	detail = "; ".join(_doubt(entry) for entry in listed or () if isinstance(entry, Mapping))
-	return _result(
-		ACCOUNTS_SURE, listed is not None and not listed, "accounts_sure", "accounts_in_doubt", detail
-	)
+	if not isinstance(listed, list | tuple):
+		return _result(ACCOUNTS_SURE, False, "", "accounts_not_listed")
+	detail = "; ".join(_doubt(entry) for entry in listed if isinstance(entry, Mapping))
+	return _result(ACCOUNTS_SURE, not listed, "accounts_sure", "accounts_in_doubt", detail)
 
 
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
@@ -429,11 +428,22 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
 """Every check: its name, its function, the actions it applies to and whether it only bars automation."""
+NOT_EVIDENCE = frozenset({ACCOUNTS_SURE})
+"""The checks that only bar automation but whose failure says the draft itself is in doubt: a decision that failed one
+never counts for the hit-rate gate (`Check.counts_as_evidence`)."""
 
 
 def declarations() -> tuple[Check, ...]:
 	"""The checks as the registry declares them."""
 	return tuple(
-		Check(name, evaluate, actions, title=TITLES[name], explain=explain, confirmation_only=only)
+		Check(
+			name,
+			evaluate,
+			actions,
+			title=TITLES[name],
+			explain=explain,
+			confirmation_only=only,
+			counts_as_evidence=name not in NOT_EVIDENCE,
+		)
 		for name, evaluate, actions, only in CHECKS
 	)

@@ -349,6 +349,9 @@ def lines_json(assignment: line_accounts.Assignment) -> str:
 				"doubt": line.doubt or None,
 				"candidates": list(line.candidates),
 				"doubt_reason": line.doubt_reason or None,
+				"models": [
+					{"model": model, "account": account, "sure": sure} for model, account, sure in line.models
+				],
 			}
 			for line in assignment.lines
 		]

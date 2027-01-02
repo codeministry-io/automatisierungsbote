@@ -134,11 +134,13 @@ class LineCode(StrEnum):
 
 
 class DoubtCode(StrEnum):
-	"""Why a line that has an account still needs a person: the model is not sure of it, or it is the company's
-	default expense account because the answer gave the line no usable one. A code is part of the public contract."""
+	"""Why a line that has an account still needs a person: the model is not sure of it, the models answered it
+	differently, or it is the company's default expense account because the answer gave the line no usable one. A
+	code is part of the public contract."""
 
 	UNCERTAIN = "line_account_uncertain"
 	DEFAULT = "line_default_account"
+	MODELS_DIFFER = "line_models_differ"
 
 
 DEFAULT_FOR = frozenset(
@@ -152,8 +154,6 @@ DEFAULT_FOR = frozenset(
 )
 """Why a line may take the default expense account instead: the answer gave it no usable account. A line that does not
 add up stays held, because its amount is in doubt and not its account."""
-EXPENSE_TREATMENTS = frozenset({Treatment.EXPENSE, Treatment.UNDECIDED})
-"""How a line may be carried for an expense account to respect the asset rule."""
 CANDIDATE_SEPARATORS = re.compile(r"[,;]| or ")
 
 
@@ -566,11 +566,12 @@ GUIDANCE = "\n".join(
 		"- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge "
 		'= line net. A line marked "not_settled" does not add up: leave its account empty.',
 		"- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. "
-		"Give every other line the account you find most likely, also where the record does not let you decide "
-		'it with confidence. Answer sure "yes" only where you are sure of that account. Where you are not, answer '
-		'sure "no" and name in candidates the other offered accounts you weighed, such as "4930, 4980": a person '
-		"checks every line you are not sure of before anything is booked. Answer the tax case unknown where the "
-		"rule sheet says so or where you cannot tell.",
+		"Give each line that adds up the account you find most likely, also where the record does not let you "
+		'decide it with confidence. Answer sure "yes" only where an earlier line of this supplier for the same kind '
+		"of purchase names that account, or where exactly one offered account fits what the line says. Otherwise "
+		'answer sure "no" and name in candidates the other offered accounts you weighed, such as "4930, 4980": a '
+		"person checks every line you are not sure of before anything is booked. Answer the tax case unknown where "
+		"the rule sheet says so or where you cannot tell.",
 		"- reason: one short sentence for the tax case and for each line.",
 	)
 )
@@ -704,6 +705,7 @@ def answer_record() -> Record:
 						required=False,
 						max_length=CANDIDATES_LENGTH,
 						description="where you are not sure: the keys of the other offered accounts you weighed",
+						lenient=True,
 					),
 					Field(
 						"asset",
@@ -762,9 +764,9 @@ ASSET_SAME_TREATMENT = "asset_same_treatment"
 either way: the value of a piece is at most the limit of a low-value good (`fixed_rules.LOW_VALUE_LIMIT`, § 6 Abs. 2
 EStG), so "yes" and "no" are both an expense."""
 ASSET_WORDS = ("yes", "no")
-NOT_SURE_IN_ONE = "not_sure_in_one"
-"""The repair a reading's answer of sureness gets where the models differed in it: no model is taken to be sure of the
-line, so that the doubt of one is never settled away."""
+MODELS_DIFFER = "models_differ"
+"""The repair of a line the models answered differently: it is a line in doubt in every reading (`_models_alike`), so
+that the doubt of one model is never settled away and the draft is still made."""
 
 
 def _pieces(sent: Mapping[str, object]) -> dict[str, Mapping[str, object]]:
@@ -800,39 +802,119 @@ def _repair(answer: dict[str, object], path: str) -> None:
 	answer[f"{ANSWER_AS}.repairs"] = Decimal(answer.get(f"{ANSWER_AS}.repairs") or 0) + 1  # type: ignore[arg-type]
 
 
-def _not_sure_alike(given: Sequence[Given]) -> list[Given]:
-	"""Where the readings differ in whether they are sure of the account of a line, none of them is, and one that
-	changed records the repair `not_sure_in_one` with the path of the field."""
-	answers = [dict(item.facts) for item in given]
-	entries = [answer.get(f"{ANSWER_AS}.lines") for answer in answers]
-	if len(given) < 2 or not all(isinstance(each, list | tuple) for each in entries):
+def _offered_in(sent: Mapping[str, object]) -> Callable[[str], bool]:
+	"""Whether a key names an account the request offered (`account_chart`, each offered account as its key and
+	title), by its key or by its first word, as `_find` takes it."""
+	listed = _parsed(sent, "account_chart")
+	chart = [str(entry) for entry in listed] if isinstance(listed, list) else []
+
+	def offered(key: str) -> bool:
+		return bool(key) and any(
+			entry == word or entry.startswith(word + " ")
+			for entry in chart
+			for word in (key, key.split(" ")[0])
+		)
+
+	return offered
+
+
+def _by_line(entries: object) -> dict[int, dict[str, object]] | None:
+	"""The entries of a reading by the number of their line; None where an entry is no object, names no line or
+	names a line twice, which are left for the comparison to find."""
+	if not isinstance(entries, list | tuple):
+		return None
+	found: dict[int, dict[str, object]] = {}
+	for entry in entries:
+		number = _text(entry, "line") if isinstance(entry, Mapping) else ""
+		if not number.isdigit() or int(number) in found:
+			return None
+		found[int(number)] = dict(entry)  # type: ignore[arg-type]
+	return found
+
+
+def _weighed(row: Sequence[Mapping[str, object] | None], chosen: str) -> str:
+	"""The other accounts of a line the models named, each once: the accounts the others answered, then the
+	candidates of each, without the chosen account."""
+	keys = [_text(entry, "account") for entry in row if entry] + [
+		part.strip()
+		for entry in row
+		if entry
+		for part in CANDIDATE_SEPARATORS.split(_text(entry, "candidates"))
+	]
+	return ", ".join(key for key in dict.fromkeys(keys) if key and key != chosen)
+
+
+def _models_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
+	"""Where the models answer a line differently (another account, one sure and the other not, or no usable account
+	or no entry in one), the line is one in doubt in every reading: it takes the first model's account where the
+	request offered it, else the account of the next model that gave an offered one, else the first model's answer,
+	which then takes the default expense account. The asset answer goes with the account it came with where the
+	accounts differ. The line is not sure, its candidates are the other accounts the models named, and `models` keeps
+	what each said, so that the readings settle and the decision names it; each reading records the repair
+	`models_differ` with the line. A difference in the tax case or in the asset answer of one account is left for the
+	comparison, which does not settle on it."""
+	if len(given) < 2:
 		return list(given)
-	listed = [[dict(entry) if isinstance(entry, Mapping) else entry for entry in each] for each in entries]  # type: ignore[union-attr]
+	answers = [dict(item.facts) for item in given]
+	found = [_by_line(answer.get(f"{ANSWER_AS}.lines")) for answer in answers]
+	if any(each is None for each in found):
+		return list(given)
+	readings: list[dict[int, dict[str, object]]] = found  # type: ignore[assignment]
+	offered = _offered_in(sent)
+	aligned: list[list[dict[str, object]]] = [[] for _ in readings]
 	changed = False
-	for index in range(min(len(each) for each in listed)):
-		row = [each[index] for each in listed]
-		words = {str(entry.get("sure") or "").lower() for entry in row if isinstance(entry, dict)}
-		if len(words) < 2 or not all(isinstance(entry, dict) for entry in row):
+	for index, number in enumerate(sorted({key for each in readings for key in each})):
+		row = [each.get(number) for each in readings]
+		said = [(_text(entry, "account"), _text(entry, "sure").lower()) if entry else None for entry in row]
+		if len(set(said)) == 1:
+			for lines, entry in zip(aligned, row, strict=True):
+				lines.append(entry)  # type: ignore[arg-type]
 			continue
-		for answer, entry in zip(answers, row, strict=True):
-			if str(entry.get("sure") or "").lower() != NO:  # type: ignore[union-attr]
-				entry["sure"] = NO  # type: ignore[index]
-				_repair(answer, f"{NOT_SURE_IN_ONE}.lines.{index}.sure")
-				changed = True
+		present = [entry for entry in row if entry]
+		pick = next((entry for entry in present if offered(_text(entry, "account"))), present[0])
+		chosen = _text(pick, "account")
+		accounts_differ = len({_text(entry or {}, "account") for entry in row}) > 1
+		models = [
+			{
+				"model": str(position),
+				"account": _text(entry or {}, "account"),
+				"sure": YES if _text(entry or {}, "sure").lower() == YES else NO,
+			}
+			for position, entry in enumerate(row, 1)
+		]
+		for answer, lines, entry in zip(answers, aligned, row, strict=True):
+			own = entry or {}
+			lines.append(
+				{
+					"line": str(number),
+					"account": chosen,
+					"asset": _text(pick if accounts_differ else own, "asset"),
+					"sure": NO,
+					"candidates": _weighed(row, chosen),
+					"models": models,
+					"reason": _text(own, "reason"),
+				}
+			)
+			_repair(answer, f"{MODELS_DIFFER}.lines.{index}")
+		changed = True
 	if not changed:
 		return list(given)
-	for answer, each in zip(answers, listed, strict=True):
-		answer[f"{ANSWER_AS}.lines"] = each
+	for answer, lines in zip(answers, aligned, strict=True):
+		answer[f"{ANSWER_AS}.lines"] = lines
 	return [Given(item.label, answer) for item, answer in zip(given, answers, strict=True)]
 
 
 def comparable(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
-	"""The answers of the readings as they are compared. Where they differ in whether they are sure of the account of
-	a line, none of them is (`_not_sure_alike`). Where they differ in the asset answer of a line ("yes" against "no")
-	and the asset rule books the line the same either way, each reading takes the rule's answer, and one that changed
-	records the repair `asset_same_treatment` with the path of the field. Everything else is left as it is, so that
-	any other difference stays one."""
-	given = _not_sure_alike(given)
+	"""The answers of the readings as they are compared: the asset answers the asset rule books alike made the same
+	(`_asset_alike`), then each line the models answer differently made a line in doubt (`_models_alike`). Everything
+	else is left as it is, so that any other difference, such as in the tax case, stays one."""
+	return _models_alike(_asset_alike(given, sent), sent)
+
+
+def _asset_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
+	"""Where the readings differ in the asset answer of a line ("yes" against "no") and the asset rule books the line
+	the same either way, each reading takes the rule's answer, and one that changed records the repair
+	`asset_same_treatment` with the path of the field."""
 	lines = _pieces(sent)
 	answers = [dict(item.facts) for item in given]
 	entries = [answer.get(f"{ANSWER_AS}.lines") for answer in answers]
@@ -909,7 +991,9 @@ class BookedLine:
 	the account of the chart it is assigned to (None where it is held, with the code in `held`), how the asset rule
 	carries it, and whether it adds up. The allowance is never folded into an amount. A line whose account needs a
 	person says why (`doubt`, a `DoubtCode`): the other accounts the model weighed (`candidates`, their names on the
-	site), and for the default expense account why the answer gave none that could be used (`doubt_reason`)."""
+	site), for the default expense account why the answer gave none that could be used (`doubt_reason`), and where the
+	models answered the line differently, what each said (`models`: its position, the account, as a name of the site
+	where it was offered, and whether it was sure)."""
 
 	number: int
 	name: str
@@ -928,6 +1012,7 @@ class BookedLine:
 	doubt: str = ""
 	candidates: tuple[str, ...] = ()
 	doubt_reason: str = ""
+	models: tuple[tuple[str, str, bool], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -967,6 +1052,7 @@ class _Pick:
 	held: str = ""
 	sure: bool = False
 	candidates: tuple[ChartAccount, ...] = ()
+	models: tuple[tuple[str, str, bool], ...] = ()
 
 
 def _candidates(
@@ -998,13 +1084,31 @@ def _pick(
 	if len({(_text(entry, "account"), _text(entry, "asset").lower()) for entry in given}) > 1:
 		return _Pick(None, held=LineCode.LINE_ANSWERED_TWICE)
 	chosen, asset = _text(given[0], "account"), _text(given[0], "asset").lower()
+	models = _models(given[0], offered)
 	if not chosen:
-		return _Pick(None, asset, LineCode.NO_ACCOUNT)
+		return _Pick(None, asset, LineCode.NO_ACCOUNT, models=models)
 	found = _find(chosen, offered)
 	if found is None:
-		return _Pick(None, asset, LineCode.ACCOUNT_NOT_OFFERED)
-	sure = all(_text(entry, "sure").lower() == YES for entry in given)
-	return _Pick(found, asset, "", sure, () if sure else _candidates(given, offered, found))
+		return _Pick(None, asset, LineCode.ACCOUNT_NOT_OFFERED, models=models)
+	sure = all(_text(entry, "sure").lower() == YES for entry in given) and not models
+	return _Pick(found, asset, "", sure, () if sure else _candidates(given, offered, found), models)
+
+
+def _models(
+	entry: Mapping[str, object], offered: Mapping[str, ChartAccount]
+) -> tuple[tuple[str, str, bool], ...]:
+	"""What each model answered for a line the models answered differently (`_models_alike`): its position, the
+	account as a name of the site where it was offered and as answered otherwise, and whether it was sure."""
+	listed = entry.get("models")
+	said = [item for item in listed if isinstance(item, Mapping)] if isinstance(listed, list | tuple) else []
+	return tuple(
+		(
+			_text(item, "model"),
+			found.name if (found := _find(_text(item, "account"), offered)) else _text(item, "account"),
+			_text(item, "sure").lower() == YES,
+		)
+		for item in said
+	)
 
 
 def _default_account(context: Context, params: Parameters) -> ChartAccount | None:
@@ -1021,11 +1125,14 @@ def _reason(decision: fixed_rules.Decision) -> Reason:
 	return Reason(decision.code.value, int(line) if line is not None else None, dict(decision.detail))
 
 
-def _expense_would_do(decision: fixed_rules.Decision) -> bool:
-	"""Whether a decision holds a line only because its account is an asset account where the line is an expense."""
-	return (
-		decision.code is Code.ASSET_RULE_CONTRADICTED
-		and decision.detail.get("treatment") in EXPENSE_TREATMENTS
+def _decided_expense(line: Mapping[str, object], asset: str, hardware: bool, params: Parameters) -> bool:
+	"""Whether the asset rule has decided that a line is an expense: by the model's answer that it is none or a durable
+	good within the limit, or, where the answer leaves it open, because the line is within the limit either way. A
+	line the rule leaves undecided, such as a durable good above the limit or one without a price, is not."""
+	if fixed_rules.asset_treatment(line, asset, hardware, params) is Treatment.EXPENSE:
+		return True
+	return all(
+		fixed_rules.asset_treatment(line, word, hardware, params) is Treatment.EXPENSE for word in ASSET_WORDS
 	)
 
 
@@ -1073,6 +1180,7 @@ def _booked(
 	doubt: str = "",
 	candidates: Sequence[ChartAccount] = (),
 	doubt_reason: str = "",
+	models: tuple[tuple[str, str, bool], ...] = (),
 ) -> BookedLine:
 	return BookedLine(
 		number,
@@ -1092,6 +1200,7 @@ def _booked(
 		doubt,
 		tuple(candidate.name for candidate in candidates),
 		doubt_reason,
+		models,
 	)
 
 
@@ -1132,11 +1241,19 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 		{"tax_case": _text(answer, "tax_case"), "lines": chosen},
 		prepared.params,
 	)
-	replaced = {int(item.detail["line"]) for item in violations if default and _expense_would_do(item)}
+	expense = [
+		_decided_expense(line, pick.asset, number in prepared.rules.hardware, prepared.params)
+		for number, (line, pick) in enumerate(zip(prepared.lines, picks, strict=True), 1)
+	]
+	replaced = {
+		int(item.detail["line"])
+		for item in violations
+		if default and item.code is Code.ASSET_RULE_CONTRADICTED and expense[int(item.detail["line"]) - 1]
+	}
 	reasons = tuple(
 		_reason(item)
 		for item in violations
-		if not (_expense_would_do(item) and int(item.detail["line"]) in replaced)
+		if item.code is not Code.ASSET_RULE_CONTRADICTED or int(item.detail["line"]) not in replaced
 	)
 	by_line = {reason.line: reason.code for reason in reasons if reason.line is not None}
 	lines = []
@@ -1145,10 +1262,17 @@ def apply_answer(prepared: Prepared, answer: Mapping[str, object] | None, contex
 		treatment = fixed_rules.asset_treatment(line, pick.asset, hardware, prepared.params)
 		code = Code.ASSET_RULE_CONTRADICTED if number in replaced else pick.held
 		if pick.account and not code and not by_line.get(number):
-			doubt = "" if pick.sure else DoubtCode.UNCERTAIN
-			lines.append(_booked(number, line, pick.account, treatment, "", check, doubt, pick.candidates))
-		elif code in DEFAULT_FOR and default and treatment in EXPENSE_TREATMENTS:
-			lines.append(_booked(number, line, default, treatment, "", check, DoubtCode.DEFAULT, (), code))
+			doubt = DoubtCode.MODELS_DIFFER if pick.models else "" if pick.sure else DoubtCode.UNCERTAIN
+			lines.append(
+				_booked(
+					number, line, pick.account, treatment, "", check, doubt, pick.candidates, "", pick.models
+				)
+			)
+		elif code in DEFAULT_FOR and default and expense[number - 1]:
+			booked = _booked(
+				number, line, default, Treatment.EXPENSE, "", check, DoubtCode.DEFAULT, (), code, pick.models
+			)
+			lines.append(booked)
 		else:
 			held = code or by_line.get(number, "")
 			lines.append(_booked(number, line, None, treatment if pick.account else None, held, check))

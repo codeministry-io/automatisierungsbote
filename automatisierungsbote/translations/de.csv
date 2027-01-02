@@ -1596,6 +1596,7 @@ purchase invoice {number} of {supplier} for {gross},Eingangsrechnung {number} vo
 the document attached to the invoice {invoice},"der Beleg, angehängt an die Rechnung {invoice}"
 "the document filed away: it is a {kind}, not an invoice","der Beleg abgelegt: Er ist ein {kind}, keine Rechnung"
 the document has no lines to book,der Beleg hat keine Zeilen zu buchen
+the question of the account of each line has no settled answer; the reasons of the decision say why,"die Frage nach dem Konto jeder Zeile hat keine gesicherte Antwort; die Gründe der Entscheidung sagen, warum"
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
 the record of the document is missing,der Datensatz des Belegs fehlt
@@ -1605,7 +1606,15 @@ Follow-up Question,Folgefrage
 The items at {rate} % get the item tax template {name}.,Die Positionen zu {rate} % bekommen die Artikelsteuervorlage {name}.
 Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line.,Zeile {line} ({name}): Das Modell ist sich des Kontos nicht sicher. Der Entwurf nimmt {account}; das Modell hat auch {candidates} erwogen. Prüfen Sie das Konto dieser Zeile.
 "Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line.","Zeile {line} ({name}): Das Modell hat kein verwendbares Konto angegeben ({reason}). Der Entwurf nimmt das Standard-Aufwandskonto des Unternehmens, {account}. Prüfen Sie das Konto dieser Zeile."
+Line {line} ({name}): the models answered differently. The draft takes {account}; also weighed: {candidates}. Check the account of this line.,Zeile {line} ({name}): Die Modelle haben verschieden geantwortet. Der Entwurf nimmt {account}; auch erwogen: {candidates}. Prüfen Sie das Konto dieser Zeile.
+Line {line}: the model of the company answered {account} ({sureness}).,Zeile {line}: Das Modell des Unternehmens hat {account} geantwortet ({sureness}).
+Line {line}: the second model answered {account} ({sureness}).,Zeile {line}: Das zweite Modell hat {account} geantwortet ({sureness}).
+sure,sicher
+not sure,nicht sicher
+no account,kein Konto
 no other account,kein anderes Konto
+The rules are not sure of the account of some lines of this draft. Check them before you submit it:,"Die Regeln sind sich des Kontos einiger Zeilen dieses Entwurfs nicht sicher. Prüfen Sie sie, bevor Sie ihn buchen:"
+Open the decision,Entscheidung öffnen
 no account given,kein Konto angegeben
 an account that is not offered,"ein Konto, das nicht angeboten ist"
 no answer for the line,keine Antwort für die Zeile
@@ -1777,7 +1786,8 @@ The document names no recipient. Confirm that it belongs to the company.,"Der Be
 The document prints its number.,Der Beleg weist seine Nummer aus.
 The account of every line is sure,Das Konto jeder Zeile ist sicher
 The model is sure of the account of every line.,Das Modell ist sich des Kontos jeder Zeile sicher.
-The account of these lines needs a person: {detail}. The draft takes the account named first; check it before the invoice is submitted.,"Das Konto dieser Zeilen braucht eine Person: {detail}. Der Entwurf nimmt das zuerst genannte Konto; prüfen Sie es, bevor die Rechnung gebucht wird."
+"The account of these lines needs a person (the number and name of each line, the account of the draft and in brackets the other accounts weighed): {detail}. The decision and the draft name each line; check them before the invoice is submitted.","Das Konto dieser Zeilen braucht eine Person (Nummer und Name jeder Zeile, das Konto des Entwurfs und in Klammern die anderen erwogenen Konten): {detail}. Die Entscheidung und der Entwurf nennen jede Zeile; prüfen Sie sie, bevor die Rechnung gebucht wird."
+"The decision does not list the lines whose account is in doubt, because it was made before they were listed. Check the account of every line before the invoice is submitted.","Die Entscheidung nennt die Zeilen nicht, deren Konto im Zweifel ist, weil sie gemacht wurde, bevor sie genannt wurden. Prüfen Sie das Konto jeder Zeile, bevor die Rechnung gebucht wird."
 "The document prints no number, which an invoice of a small amount need not; the invoice has no bill number. Confirm that it is not booked already.","Der Beleg weist keine Nummer aus, was eine Kleinbetragsrechnung nicht muss; die Rechnung hat keine Rechnungsnummer des Lieferanten. Bestätigen Sie, dass er nicht schon gebucht ist."
 "No invoice, but it asks for a payment: book it by hand","Keine Rechnung, aber sie fordert eine Zahlung: Buchen Sie sie von Hand"
 Age of the bank data in days,Alter der Bankdaten in Tagen
