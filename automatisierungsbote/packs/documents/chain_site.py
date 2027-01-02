@@ -262,12 +262,20 @@ class SiteReads:
 		return documents_site.company_lines(company, COMPANY_LINES)
 
 	def tax_templates(self, company: str) -> Sequence[site_values.TaxTemplate]:
-		"""The tax templates of the company with the rows and the accounts they post to, for `site_values.identify`."""
+		"""The tax templates of the company with the rows, the accounts they post to and the Tax Category of each, for
+		`site_values.identify`."""
 		import frappe
 
-		names = frappe.get_all(
-			TAX_TEMPLATE, filters={"company": company, "disabled": 0}, pluck="name", order_by="name"
-		)
+		categories = {
+			row.name: row.tax_category or ""
+			for row in frappe.get_all(
+				TAX_TEMPLATE,
+				filters={"company": company, "disabled": 0},
+				fields=["name", "tax_category"],
+				order_by="name",
+			)
+		}
+		names = list(categories)
 		rows = {
 			name: frappe.get_all(
 				"Purchase Taxes and Charges",
@@ -313,6 +321,7 @@ class SiteReads:
 					)
 					for row in rows[name]
 				),
+				categories[name],
 			)
 			for name in names
 		]

@@ -9,6 +9,7 @@ All notable changes to Automatisierungsbote are recorded in this file. The forma
 ### Fixed
 
 - A line of a document whose quantity has a fraction, such as hours or kilowatt hours, no longer makes the draft purchase invoice fail: the unit of every item is the one unit of the rule, Nos by default, which ERPNext allows in whole numbers only, so such a line is one piece at its net amount, exact to the cent, and its description keeps the quantity, the unit and the price as printed ([Documents pack](docs/en/documents.md#actions)).
+- Among purchase tax templates that post alike, the draft no longer takes the first by name: after a Tax Rule of ERPNext, the template whose Tax Category is the supplier's Tax Category comes first (`tax_template_source` `tax_category`), then the template of the supplier's last invoice, and only then the first by name, so that a service from a third country no longer gets the template named for construction services under § 13b UStG where the company keeps its templates under Tax Categories ([Documents pack](docs/en/documents.md#the-tax-template)).
 
 ## [0.12.0] - 2026-12-30
 

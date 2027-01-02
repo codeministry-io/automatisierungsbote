@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 aee4b4e5b401b1f07b0c4af192b159242399707178be035a5a3042995135b094 -->
+<!-- translated from docs/en/documents.md sha256 01d20652f0884d311857664b2f498664bb8a4ca1b72195b52c8f2e0e9eb13c4c -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -314,9 +314,12 @@ Die Konten des Erwerbs und des § 13b UStG sind an ihrer Nummer in den deutschen
 | Herkunft | Wann |
 |---|---|
 | `tax_rule` | eine Steuerregel von ERPNext gibt dem Lieferanten am Tag des Belegs eine Vorlage (ERPNexts eigene Parteidaten, mit Gruppe, Steuerkategorie und Adressen des Lieferanten), und diese Vorlage bucht den Steuerfall |
+| `tax_category` | unter Vorlagen, die dasselbe buchen, die, deren Steuerkategorie die Steuerkategorie des Lieferanten ist |
 | `supplier` | unter Vorlagen, die dasselbe buchen, die, mit der die letzte Rechnung des Lieferanten gebucht wurde |
 | `only` | unter Vorlagen, die dasselbe buchen, die erste nach Namen |
 | `rates` | die Vorlagen des Falls buchen Verschiedenes, und eine Art zu buchen hat eine Zeile für jeden Satz, den der Beleg druckt, etwa eine Vorlage je Satz auf einem allgemeinen Kontenrahmen |
+
+Die Reihenfolge ist die der Tabelle: zuerst eine Steuerregel; dann, unter den Vorlagen, die dasselbe buchen (denen der Art zu buchen, die die Sätze wählen, wo die Vorlagen Verschiedenes buchen), die Steuerkategorie, die letzte Rechnung des Lieferanten und der Name. Vorlagen, die dasselbe buchen, buchen gleich und füllen die Umsatzsteuer-Voranmeldung gleich, aber ihr Name steht auf der Rechnung: Die deutsche Einrichtung von ERPNext hat eine für Bauleistungen nach § 13b UStG und eine für sonstige Leistungen aus dem Drittland mit denselben Konten, und die erste nach Namen gäbe einer Leistung aus dem Drittland den Namen der Bauleistungen. ERPNext bindet eine Vorlage über ihre Steuerkategorie an eine Art von Lieferant (das Feld Steuerkategorie der Vorlage und des Lieferanten); ein Unternehmen, das die Vorlage jeder Art von Lieferant unter einer Steuerkategorie führt und seinen Lieferanten diese Kategorie gibt, bekommt die passende Vorlage. Der Steuerfall nennt keine Vorlage, weder in ERPNext noch im Paket, daher kommen nach der Steuerkategorie die letzte Rechnung des Lieferanten und der Name. Eine über die Steuerkategorie gewählte Vorlage, die nicht die der letzten Rechnung des Lieferanten ist, macht `tax_case_is_latest` falsch und die Rechnung zu einem Vorschlag, bis eine Rechnung mit ihr gebucht ist.
 
 Wo nichts davon die Vorlagen eines Falls unterscheidet oder keine den Fall bucht, wird keine Rechnung gemacht, und die Prüfung `documents.tax_template_known` schlägt fehl mit dem Grund `tax_template_unknown` (der Steuerfall), `tax_rate_unknown` (der Satz) oder `item_tax_template_unknown` (der Satz, wo das Unternehmen seine Sätze in Artikelsteuervorlagen führt): Der Beleg wird gehalten mit dem Grund, der nennt, was fehlt, und nie mit einer Steuer von null gebucht; eine Person legt die Vorlage an und lässt den Beleg neu bewerten. Eine falsche Vorlage wird nie gewählt. Die Prüfung schützt die Bücher: Auch die Bestätigung einer Person macht den Entwurf nicht. Auf der deutschen Einrichtung von ERPNext sind die Fälle inländisch, innergemeinschaftlicher Erwerb und § 13b UStG auf SKR03, SKR04 und „Standard with numbers“ erkannt, die beiden Leistungen und der inländische Reverse Charge durch dieselbe Vorlage, weil die Standardvorlagen sie gleich buchen.
 

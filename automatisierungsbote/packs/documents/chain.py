@@ -85,6 +85,7 @@ _MATCHES = tuple(
 _ASSIGNMENTS = ((line_accounts.State.ASSIGNED.value, "Assigned"), (line_accounts.State.HELD.value, "Held"))
 TEMPLATE_SOURCES = (
 	(site_values.TAX_RULE, "The Tax Rule of ERPNext for the supplier"),
+	(site_values.TAX_CATEGORY, "The template of the supplier's Tax Category"),
 	(site_values.SUPPLIER, "The template the supplier's last invoice was booked with"),
 	(site_values.ONLY, "The one way the company posts the tax case"),
 	(site_values.RATES, "The template with a row for every rate the document prints"),
@@ -412,8 +413,10 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	prepared = line_accounts.prepare(result, kind)
 	match = SupplierMatch(None, supplier.MatchReason.NOT_FOUND)
 	seen = None
+	records: Sequence[SupplierRecord] = ()
 	if structure is not None:
-		match = supplier.match_supplier(schema.supplier_reading(structure), reads.suppliers())
+		records = reads.suppliers()
+		match = supplier.match_supplier(schema.supplier_reading(structure), records)
 		seen = duplicates.find_duplicate(structure, reads.seen(company), match.supplier or "")
 	routed = route_of(result, prepared, seen)
 	target, ambiguous = addressee_company(structure, company, kind, reads.candidates() if structure else {})
@@ -446,6 +449,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 			_last_templates(lines, structure),
 			_rule(reads, company, match.supplier, structure),
 			_printed_rates(structure),
+			next((item.tax_category for item in records if item.name == match.supplier), None),
 		)
 		context = line_accounts.Context(
 			chart=reads.chart(company),

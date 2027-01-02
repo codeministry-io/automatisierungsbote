@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 5b4d2240bb9aa5d0669541244d5ba92a9d50b98fc4727f7b80f41565594634c8 -->
+<!-- translated from CHANGELOG.md sha256 4fb07e8414d1a657acc3e193196ad11f6524af935dc0ce17d2d20990ec34ba5d -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 ### Behoben
 
 - Eine Zeile eines Belegs, deren Menge einen Bruchteil hat, etwa Stunden oder Kilowattstunden, lässt den Entwurf der Eingangsrechnung nicht mehr scheitern: Die Einheit jeder Position ist die eine Einheit der Regel, standardmäßig Nos, die ERPNext nur in ganzen Zahlen zulässt, daher ist eine solche Zeile ein Stück zu ihrem Nettobetrag, auf den Cent genau, und ihre Beschreibung behält Menge, Einheit und Preis, wie sie gedruckt sind ([Paket Belege](docs/de/documents.md#aktionen)).
+- Unter Einkaufssteuervorlagen, die gleich buchen, nimmt der Entwurf nicht mehr die erste nach Namen: Nach einer Steuerregel von ERPNext kommt die Vorlage zuerst, deren Steuerkategorie die Steuerkategorie des Lieferanten ist (`tax_template_source` `tax_category`), dann die Vorlage der letzten Rechnung des Lieferanten und erst dann die erste nach Namen, sodass eine Leistung aus dem Drittland nicht mehr die Vorlage bekommt, die nach Bauleistungen nach § 13b UStG benannt ist, wo das Unternehmen seine Vorlagen unter Steuerkategorien führt ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
 
 ## [0.12.0] - 2026-12-30
 
