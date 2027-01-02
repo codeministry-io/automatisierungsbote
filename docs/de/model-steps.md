@@ -1,4 +1,4 @@
-<!-- translated from docs/en/model-steps.md sha256 8a07fb58c0da8785d85b27b91d9c9755962169e8c52823729cf79645913fa46e -->
+<!-- translated from docs/en/model-steps.md sha256 7bf26e4f4218add24685af0c609af2464f18a1025c5c3c73f24760776a30b9fe -->
 # Modellschritte
 
 [English](../en/model-steps.md)
@@ -134,7 +134,7 @@ Die Folgefrage wird gestellt wie jede Frage: jede Lesung von ihr an jedes Modell
 
 **Schatten.** Eine Regel im Modus Schatten, deren Vorlage eine Folgefrage hat, wird mit beiden Fragen gemessen: Ihr Ergebnis wird mit beiden Aufrufen neben der sichtbaren Entscheidung festgehalten (`StoredCall.of` trägt die Folgefrage), und die Lesungen beider verwendet die nächste Auswertung des Falls oder die nächste Regel, die die Frage teilt, wieder ([Was Schatten bedeutet](engine.md#was-schatten-bedeutet)).
 
-**Das Tor.** Das Trefferquoten-Tor zählt je Regelversion, Vorlagenversion, Version der Folgefrage und Modellsatz: `Then.version` ist die Version, für die die Frage gebaut wurde, das Register lehnt das Paar ab, wenn sie sich unterscheiden, und der Gegenstand des Tors nennt sie (`GateSubject.follow_up_version`, gelesen aus dem Aufruf der Folgefrage, den jede Entscheidung festhält), sodass eine neue Version der Folgefrage das Tor von vorn beginnen lässt, ohne neue Version der ersten Vorlage, und die freigegebenen Regeln, die sie nennen, gültig bleiben. Eine Entscheidung, deren Folgefrage nicht gestellt wurde, etwa ein abgelegter Beleg, zählt für jede Version der Folgefrage.
+**Das Tor.** Das Trefferquoten-Tor zählt je Regelversion, Vorlagenversion, Version der Folgefrage und Modellsatz: `Then.version` ist die Version, für die die Frage gebaut wurde, das Register lehnt das Paar ab, wenn sie sich unterscheiden, und der Gegenstand des Tors nennt sie (`GateSubject.follow_up_version`, gelesen aus dem Aufruf der Folgefrage, den jede Entscheidung festhält), sodass eine neue Version der Folgefrage das Tor von vorn beginnen lässt, ohne neue Version der ersten Vorlage, und die freigegebenen Regeln, die sie nennen, gültig bleiben. Eine Entscheidung, deren Folgefrage nicht gestellt wurde, etwa ein abgelegter Beleg, zählt für jede Version der Folgefrage; eine, deren kanonische Form sich nicht lesen lässt, ist kein Beleg. Auf MariaDB liest die Datenbank die Version aus der kanonischen Form (`decisions.shadow_query`), sodass das Tor nie die ganze Form lädt; auf einer anderen Datenbank wird die Form als Ganzes gelesen.
 
 **Zeit.** Der Auswertungsjob darf so lange dauern wie die Aufrufe beider Fragen: für jede die Grenze ihres Aufrufs für jede ihrer Lesungen und jedes Modell (`jobs.question_seconds`). Eine Gegenprobe an einer Vorlage mit Folgefrage stellt beide Fragen, mit dem Vorschlag unter den Fakten der ersten.
 

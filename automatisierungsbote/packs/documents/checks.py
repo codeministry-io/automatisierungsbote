@@ -112,6 +112,7 @@ SENTENCES = {
 	"attach_target_missing": "The invoice the document belongs to is not known.",
 	"accounts_sure": "The model is sure of the account of every line.",
 	"accounts_in_doubt": "The account of these lines needs a person (the number and name of each line, the account of the draft and in brackets the other accounts weighed): {detail}. The decision and the draft name each line; check them before the invoice is submitted.",
+	"accounts_not_checked": "No invoice is made for this document, so the account of its lines is not checked.",
 	"accounts_not_listed": "The decision does not list the lines whose account is in doubt, because it was made before they were listed. Check the account of every line before the invoice is submitted.",
 }
 """The sentences of the reasons, English source texts with the detail as `{detail}`."""
@@ -385,7 +386,11 @@ def _doubt(entry: Mapping[str, object]) -> str:
 def accounts_sure(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	"""Passes where the model is sure of the account of every line. A line it is not sure of, and one that takes the
 	company's default expense account, needs a person, whatever the rule: neither is ever booked on its own. A
-	preview that does not list them fails too."""
+	preview that does not list them fails too. A reverse charge that shows VAT makes no invoice, so its lines are not
+	named here; its hold is the reason."""
+	problem = preview.get("tax_problem")
+	if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED:
+		return _result(ACCOUNTS_SURE, True, "accounts_not_checked", "")
 	listed = preview.get("account_doubts")
 	if not isinstance(listed, list | tuple):
 		return _result(ACCOUNTS_SURE, False, "", "accounts_not_listed")

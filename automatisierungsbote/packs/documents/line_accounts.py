@@ -863,7 +863,8 @@ def _models_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Gi
 	offered = _offered_in(sent)
 	aligned: list[list[dict[str, object]]] = [[] for _ in readings]
 	changed = False
-	for index, number in enumerate(sorted({key for each in readings for key in each})):
+	numbers = sorted({key for each in readings for key in each})
+	for index, number in enumerate(numbers):
 		row = [each.get(number) for each in readings]
 		said = [(_text(entry, "account"), _text(entry, "sure").lower()) if entry else None for entry in row]
 		if len(set(said)) == 1:
@@ -897,7 +898,7 @@ def _models_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Gi
 			)
 			_repair(answer, f"{MODELS_DIFFER}.lines.{index}")
 		changed = True
-	if not changed:
+	if not changed and all(list(each) == numbers for each in readings):
 		return list(given)
 	for answer, lines in zip(answers, aligned, strict=True):
 		answer[f"{ANSWER_AS}.lines"] = lines
@@ -914,31 +915,26 @@ def comparable(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given
 def _asset_alike(given: Sequence[Given], sent: Mapping[str, object]) -> list[Given]:
 	"""Where the readings differ in the asset answer of a line ("yes" against "no") and the asset rule books the line
 	the same either way, each reading takes the rule's answer, and one that changed records the repair
-	`asset_same_treatment` with the path of the field."""
+	`asset_same_treatment` with the path of the field. The lines are matched by their number, whatever their order."""
 	lines = _pieces(sent)
 	answers = [dict(item.facts) for item in given]
-	entries = [answer.get(f"{ANSWER_AS}.lines") for answer in answers]
-	if not lines or not all(isinstance(each, list | tuple) for each in entries):
+	readings = [_by_line(answer.get(f"{ANSWER_AS}.lines")) for answer in answers]
+	if not lines or any(each is None for each in readings):
 		return list(given)
-	listed = [[dict(entry) if isinstance(entry, Mapping) else entry for entry in each] for each in entries]  # type: ignore[union-attr]
-	for index in range(max(len(each) for each in listed)):
-		row = [each[index] if index < len(each) else None for each in listed]
-		if not all(isinstance(entry, dict) for entry in row):
-			continue
-		words = {str(entry.get("asset") or "").lower() for entry in row}  # type: ignore[union-attr]
-		number = {str(entry.get("line")) for entry in row}  # type: ignore[union-attr]
-		line = lines.get(next(iter(number))) if len(number) == 1 else None
-		if len(words) < 2 or not words <= set(ASSET_WORDS) or line is None:
-			continue
-		word = _rule_word(line)
+	found: list[dict[int, dict[str, object]]] = readings  # type: ignore[assignment]
+	for number in sorted(set.intersection(*(set(each) for each in found))):
+		row = [each[number] for each in found]
+		words = {_text(entry, "asset").lower() for entry in row}
+		line = lines.get(str(number))
+		word = _rule_word(line) if line is not None and len(words) > 1 and words <= set(ASSET_WORDS) else None
 		if word is None:
 			continue
-		for answer, entry in zip(answers, row, strict=True):
-			if entry["asset"].lower() != word:  # type: ignore[index]
-				entry["asset"] = word  # type: ignore[index]
-				_repair(answer, f"{ASSET_SAME_TREATMENT}.lines.{index}.asset")
-	for answer, each in zip(answers, listed, strict=True):
-		answer[f"{ANSWER_AS}.lines"] = each
+		for answer, each, entry in zip(answers, found, row, strict=True):
+			if _text(entry, "asset").lower() != word:
+				entry["asset"] = word
+				_repair(answer, f"{ASSET_SAME_TREATMENT}.lines.{list(each).index(number)}.asset")
+	for answer, each in zip(answers, found, strict=True):
+		answer[f"{ANSWER_AS}.lines"] = list(each.values())
 	return [Given(item.label, answer) for item, answer in zip(given, answers, strict=True)]
 
 
@@ -1126,14 +1122,17 @@ def _reason(decision: fixed_rules.Decision) -> Reason:
 
 
 def _decided_expense(line: Mapping[str, object], asset: str, hardware: bool, params: Parameters) -> bool:
-	"""Whether the asset rule has decided that a line is an expense: by the model's answer that it is none or a durable
-	good within the limit, or, where the answer leaves it open, because the line is within the limit either way. A
-	line the rule leaves undecided, such as a durable good above the limit or one without a price, is not."""
-	if fixed_rules.asset_treatment(line, asset, hardware, params) is Treatment.EXPENSE:
+	"""Whether a line may take the company's default expense account: the model says it is no durable good, or it
+	is a durable good, or may be one, whose net price per piece needs no record of its own
+	(`fixed_rules.RECORD_FREE_LIMIT`, § 6 Abs. 2 Satz 4 EStG). A low-value good above that is kept on a record or
+	account of its own, and a device, a good above the limit of a low-value good and one without a price are assets
+	or undecided, so none of them takes a general expense account."""
+	if hardware:
+		return False
+	if asset == NO:
 		return True
-	return all(
-		fixed_rules.asset_treatment(line, word, hardware, params) is Treatment.EXPENSE for word in ASSET_WORDS
-	)
+	price = fixed_rules.net_per_piece(line)
+	return price is not None and price <= params.record_free_limit
 
 
 def _gate(
