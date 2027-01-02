@@ -400,6 +400,7 @@ class EInvoiceCrossCheckTest(TestCase):
 			{"einvoice_only": True},
 			{"document_file": None},
 			{"page_count": None},
+			{"einvoice_text_differs": "number"},
 		):
 			with self.subTest(changes=changes):
 				facts = self.CARRIED | changes
