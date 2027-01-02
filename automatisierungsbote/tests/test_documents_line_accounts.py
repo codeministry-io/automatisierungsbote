@@ -1207,8 +1207,8 @@ class DefaultAccountTest(TestCase):
 				self.assertFalse(result.gate["account_is_majority"])
 				self.assertTrue(result.gate["fixed_rules_respected"])
 
-	def test_an_asset_account_on_an_expense_line_takes_the_default_and_no_longer_holds_the_document(self):
-		cheap = line("Shelf unit", net="800.00", quantity="1", price="800.00")
+	def test_an_asset_account_on_an_expense_line_takes_the_default_and_does_not_hold_the_document(self):
+		cheap = line("Shelf unit", net="250.00", quantity="1", price="250.00")
 		result = assign(settled([cheap]), answer(n1=("0420", "yes")), with_default())
 		(booked,) = result.lines
 		self.assertEqual((result.state, result.reasons), (accounts.State.ASSIGNED, ()))
@@ -1240,6 +1240,22 @@ class DefaultAccountTest(TestCase):
 				self.assertTrue(within.gate["fixed_rules_respected"])
 		unanswered = assign(settled([dear]), answer(n1=("", "unknown")), with_default())
 		self.assertEqual((unanswered.lines[0].account, unanswered.lines[0].held), (None, "line_no_account"))
+
+	def test_a_durable_good_or_an_open_answer_takes_the_default_only_up_to_the_limit_of_a_record(self):
+		self.assertEqual(fixed_rules.RECORD_FREE_LIMIT, Decimal(250))
+		for price, taken in (("250.00", True), ("250.01", False), ("800.00", False), ("800.01", False)):
+			for asset in ("unknown", "yes"):
+				with self.subTest(price=price, asset=asset):
+					good = line("Shelf unit", net=price, quantity="1", price=price)
+					(booked,) = assign(settled([good]), answer(n1=("", asset)), with_default()).lines
+					self.assertEqual(booked.account, OTHER.name if taken else None)
+					self.assertEqual(booked.held, "" if taken else "line_no_account")
+		service = line("Maintenance", net="700.00", quantity="1", price="700.00")
+		(booked,) = assign(settled([service]), answer(n1=("", "no")), with_default()).lines
+		self.assertEqual(booked.account, OTHER.name)
+		pieces = line("Chair", net="900.00", quantity="4", price="225.00")
+		(booked,) = assign(settled([pieces]), answer(n1=("", "unknown")), with_default()).lines
+		self.assertEqual(booked.account, OTHER.name)
 
 	def test_a_line_per_tax_rate_takes_the_default_only_where_the_model_says_it_is_no_durable_good(self):
 		result = assign(without_lines(), answer(n1=("", "no"), n2=("", "unknown")), with_default())

@@ -528,6 +528,10 @@ class PrintedTaxOfAReverseChargeTest(TestCase):
 		self.assertIn(checks.SENTENCES["reverse_charge_vat_printed"], said)
 		self.assertNotIn(views.LINE_UNCERTAIN, said)
 		self.assertEqual(views.account_doubt_sentences(preview), [])
+		verdict = checks.accounts_sure(found, preview)
+		self.assertEqual(
+			(verdict.passed, verdict.reason.code, verdict.reason.detail), (True, "accounts_not_checked", "")
+		)
 
 	def test_a_reverse_charge_that_prints_no_vat_is_not_held(self):
 		_found, preview = ruled("third_country_rc")

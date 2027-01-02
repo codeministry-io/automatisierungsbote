@@ -4,6 +4,7 @@ exists; one decision per document and evaluation, also when two connections writ
 with a proposal: confirm it, change it, reject it, and undo what was executed, with the test pack on a real site."""
 
 import json
+import re
 import threading
 from dataclasses import replace
 
@@ -203,6 +204,70 @@ class WriterTest(DecisionTestCase):
 		with site_registry.using(registry):
 			records = own_shadow_records(shadow)
 		self.assertEqual([record.checks_passed for record in records], [True, False, False])
+
+	def test_the_gate_reads_the_version_of_the_follow_up_without_loading_the_canonical_form(self):
+		sql = decisions.shadow_query("a" * 64).get_sql()
+		if frappe.db.db_type == "postgres":
+			self.skipTest("the database reads the form only on MariaDB")
+		wrapped = re.findall(r"JSON_(?:VALID|EXISTS|VALUE)\(`canonical_json`", sql)
+		self.assertEqual((len(wrapped), sql.count("canonical_json")), (3, 3))
+
+	def test_the_version_of_the_follow_up_is_read_by_the_database_and_an_unreadable_form_is_no_evidence(self):
+		frappe.db.savepoint("follow_up")
+		self.addCleanup(frappe.db.rollback, save_point="follow_up")
+		shadow = released_rule("Shadow")
+		decisions.record(proposal(make_note(), shadow), company=COMPANY)
+		(name,) = frappe.get_all(
+			"Automation Decision",
+			{"rule_hash": shadow.content_hash, "rule_key": shadow.rule_key},
+			pluck="name",
+		)
+		frappe.db.set_value(
+			"Automation Decision",
+			name,
+			{"prompt_template": "documents.structure", "template_version": 1, "model": "example-model"},
+			update_modified=False,
+		)
+		for form, expected in (
+			(json.dumps({"model_call": {"then": {"template_version": 2}}}), (2, True)),
+			(json.dumps({"model_call": {"template": "documents.structure"}}), (None, True)),
+			('{"model_call": {"then": ', (None, False)),
+		):
+			with self.subTest(form=form):
+				frappe.db.set_value(
+					"Automation Decision", name, "canonical_json", form, update_modified=False
+				)
+				(record,) = own_shadow_records(shadow)
+				self.assertEqual((record.subject.follow_up_version, record.checks_passed), expected)
+
+	def test_a_kept_answer_of_the_gate_does_not_outlive_a_new_version_of_the_follow_up(self):
+		from types import SimpleNamespace
+		from unittest import mock
+
+		from automatisierungsbote import engine
+		from automatisierungsbote.core.gate import GateSubject
+
+		doc = SimpleNamespace(name=f"RULE-{frappe.generate_hash(length=8)}", content_hash="b" * 64)
+		asked = []
+
+		def subject(version):
+			return GateSubject("b" * 64, "t.x", 1, "m", rule_key="t.x", follow_up_version=version)
+
+		for version in (1, 2, 2):
+			with (
+				mock.patch.object(rules, "gate_subject", return_value=subject(version)),
+				mock.patch.object(
+					rules,
+					"gate_verdict",
+					side_effect=lambda _doc: asked.append(1) or SimpleNamespace(passed=True),
+				),
+			):
+				self.assertTrue(engine._proven(doc))
+			self.addCleanup(
+				frappe.cache.delete_value,
+				engine.GATE_KEY.format(rule=doc.name, hash=doc.content_hash, models="m", follow_up=version),
+			)
+		self.assertEqual(len(asked), 2)
 
 	def test_the_subject_of_the_gate_names_the_version_of_the_follow_up_the_registry_holds(self):
 		from automatisierungsbote.packs import documents

@@ -1151,6 +1151,31 @@ class TwoModelsDifferTest(TestCase):
 				self.assertEqual((found["assignment_state"], found["booked_lines"]), ("held", None))
 				self.assertEqual(plans.invoice({**stage.facts, **found, **facts()}, {})["items"], [])
 
+	def test_lines_the_models_give_in_another_order_are_matched_by_their_number(self):
+		def two(first, second):
+			return {
+				"assignment.tax_case": "domestic",
+				"assignment.tax_reason": "r",
+				"assignment.lines": [
+					{"line": number, "account": "4930", "asset": asset, "sure": "yes", "reason": "r"}
+					for number, asset in (first, second)
+				],
+			}
+
+		value = document(("60.00", "40.00"))
+		stage, result = self.settled(
+			two(("1", "yes"), ("2", "no")), two(("2", "no"), ("1", "no")), value=value
+		)
+		self.assertTrue(result.settled, result.detail())
+		self.assertEqual([entry["line"] for entry in result.facts["assignment.lines"]], ["1", "2"])
+		self.assertEqual(
+			result.facts["assignment.repaired"],
+			[f"text#1:{line_accounts.ASSET_SAME_TREATMENT}.lines.0.asset"],
+		)
+		found = chain.conclude(stage.state, result.facts, "assignment")
+		self.assertEqual(found["lines_held"], Decimal(0))
+		self.assertEqual(plans.invoice({**stage.facts, **found, **facts()}, {})["blockers"], [])
+
 	def test_answers_the_comparison_cannot_line_up_are_left_as_they_are(self):
 		template = line_accounts.TEMPLATE
 		twice = self.answer()

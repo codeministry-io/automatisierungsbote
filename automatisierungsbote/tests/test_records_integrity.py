@@ -166,6 +166,9 @@ class SetOfModelsTest(TestCase):
 			"template_version": 1,
 			"model": self.IDENTITY,
 			"shadow_agreement": "Agreed",
+			"follow_up_valid": 1,
+			"follow_up_then": 0,
+			"follow_up_version": None,
 		}
 		return [
 			shadow_record(
