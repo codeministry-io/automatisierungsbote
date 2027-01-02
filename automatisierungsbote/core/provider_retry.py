@@ -16,6 +16,12 @@ from automatisierungsbote.core.results import Reason
 
 TRANSIENT = frozenset({"model_provider_unavailable", "model_timeout"})
 """The reasons of a model step that may pass by themselves."""
+PROVIDER_FAILURES = frozenset({*TRANSIENT, "model_provider_error"})
+"""The reasons of a model step that name a failure of the provider, which the health of the engine shows."""
+OPTIONAL_FAILED = "model_optional_failed"
+"""The reason of a decision whose optional question gave no answer (`PromptTemplate.optional`): the case went on
+without it, and the detail is the reason the question would have had, `<code>: <detail>`. It never waits for the
+provider, because the case did not need the answer."""
 WAITING = "model_provider_waiting"
 EXHAUSTED = "model_provider_exhausted"
 BACKOFF_MINUTES = (15, 30, 60, 120, 240)
@@ -27,6 +33,19 @@ MOMENT = "%Y-%m-%d %H:%M"
 def transient(reasons: Iterable[Reason]) -> Reason | None:
 	"""The first reason of a decision that may pass by itself, or None."""
 	return next((reason for reason in reasons if reason.code in TRANSIENT), None)
+
+
+def provider_failure(reasons: Iterable[Reason]) -> Reason | None:
+	"""The first failure of a provider a decision names: that of its model step, or that of an optional question inside
+	`OPTIONAL_FAILED`; None where it names none."""
+	for reason in reasons:
+		if reason.code in PROVIDER_FAILURES:
+			return reason
+		if reason.code == OPTIONAL_FAILED:
+			code, _, detail = reason.detail.partition(": ")
+			if code in PROVIDER_FAILURES:
+				return Reason(code, detail)
+	return None
 
 
 def attempt_of(earlier: Sequence[Sequence[str]]) -> int:

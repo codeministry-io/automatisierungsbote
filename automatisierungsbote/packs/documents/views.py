@@ -71,6 +71,7 @@ QUEUE_ROW = "Entry of the upload queue"
 READ_ROW = "How the document was read"
 IMAGES_ALONE = "From its page images alone, read twice: the file has no text layer"
 CROSS_CHECK_GAP = "From its e-invoice; its page could not be compared with it: {reason}"
+CROSS_CHECK_GAP_MODEL = "From its e-invoice; its page could not be compared with it: {reason} ({model})"
 COMPANY_ROW = "Company of the document"
 CANDIDATES_ROW = "Companies the document may be addressed to"
 ROUTED = "Uploaded for {start}, addressed to {company}."
@@ -144,6 +145,7 @@ TEXTS = (
 	READ_ROW,
 	IMAGES_ALONE,
 	CROSS_CHECK_GAP,
+	CROSS_CHECK_GAP_MODEL,
 	COMPANY_ROW,
 	CANDIDATES_ROW,
 	ROUTED,
@@ -455,8 +457,10 @@ def _cross_check_gap(stored: Mapping[str, object]) -> Sentence | None:
 	)
 	if gap is None:
 		return None
-	code = str(gap.get("detail") or "")
+	code, _, engine = str(gap.get("detail") or "").partition("; ")
 	reason = Term(READING_REASONS[code]) if code in READING_REASONS else code
+	if engine:
+		return Sentence(CROSS_CHECK_GAP_MODEL, {"reason": reason, "model": engine})
 	return Sentence(CROSS_CHECK_GAP, {"reason": reason})
 
 

@@ -1626,6 +1626,7 @@ Try the Model Provider Again,Modellanbieter erneut versuchen
 The provider of the model could not be reached or was busy.,Der Anbieter des Modells war nicht erreichbar oder ausgelastet.
 Waiting for the provider of the model: the case is tried again by itself ({detail}).,Warten auf den Anbieter des Modells: Der Fall wird von selbst erneut versucht ({detail}).
 "The provider of the model could not be reached in every attempt ({detail}), so a person decides; Try the Model Provider Again in the settings of the company tries every such case again.","Der Anbieter des Modells war bei keinem Versuch erreichbar ({detail}), daher entscheidet eine Person; Modellanbieter erneut versuchen in den Einstellungen des Unternehmens versucht jeden solchen Fall erneut."
+"A question whose answer the case did not need gave none ({detail}); the case went on without it.","Eine Frage, deren Antwort der Fall nicht brauchte, gab keine ({detail}); der Fall ging ohne sie weiter."
 payable account of the supplier,Verbindlichkeitenkonto des Lieferanten
 Acting User,Handelnder Benutzer,Automation Company Settings
 Allow Automatic Execution,Automatische Ausführung erlauben,Automation Company Settings
@@ -1762,6 +1763,7 @@ The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er ke
 How the document was read,Wie der Beleg gelesen wurde
 "From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"
 "From its e-invoice; its page could not be compared with it: {reason}","Aus seiner E-Rechnung; seine Seite konnte nicht mit ihr verglichen werden: {reason}"
+"From its e-invoice; its page could not be compared with it: {reason} ({model})","Aus seiner E-Rechnung; seine Seite konnte nicht mit ihr verglichen werden: {reason} ({model})"
 Cross-check E-Invoices,E-Rechnungen gegenlesen
 "Whether the page of a PDF that carries its e-invoice is read as well and compared with the e-invoice, which stays the data: a page whose readings agree and contradict it in the number, the date or a total holds the document, a reading that fails does not.","Ob die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen und mit der E-Rechnung verglichen wird, die die Datengrundlage bleibt: Stimmen die Lesungen der Seite überein und widersprechen ihr in Nummer, Datum oder einer Summe, wird der Beleg gehalten, scheitert eine Lesung, nicht."
 "The page of a document whose e-invoice is the data is read and compared with it","Die Seite eines Belegs, dessen E-Rechnung die Datengrundlage ist, wird gelesen und mit ihr verglichen"

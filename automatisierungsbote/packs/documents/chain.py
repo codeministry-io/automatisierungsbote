@@ -31,6 +31,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from automatisierungsbote.core.canonical import plain
+from automatisierungsbote.core.evaluation import UNANSWERED_KEY
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import Fact, Stage, Then
@@ -385,6 +386,12 @@ def _day(value: object) -> date:
 	return value
 
 
+def _unanswered(facts: Mapping[str, object]) -> str | None:
+	"""The reason the engine gave for a structure question whose answer was not needed and that gave none."""
+	said = facts.get(f"{consensus.ANSWER_AS}.{UNANSWERED_KEY}")
+	return str(said) if said else None
+
+
 def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
 	"""The stage between the two questions (see the module). What the engine hands over is frozen (tuples, read-only
 	mappings), and the consensus reads plain lists and dictionaries, so each reading is made plain first."""
@@ -401,6 +408,7 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		embedded=_embedded(_bundle_files(facts)),
 		text_differs=str(differs) if differs else None,
 		cross_check=structure_templates.einvoice_cross_checked(facts),
+		unanswered=_unanswered(facts),
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure
