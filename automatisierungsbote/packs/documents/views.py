@@ -442,7 +442,11 @@ def _doubt(entry: Mapping[str, Any]) -> Sentence:
 def account_doubt_sentences(preview: Mapping[str, Any]) -> list[Sentence]:
 	"""Each line of a preview whose account is in doubt, in sentences: which line, the account the draft takes, the
 	other accounts weighed or why the answer gave none, and what each model said where they answered differently. The
-	decision, the timeline of the draft and its form show the same."""
+	decision, the timeline of the draft and its form show the same. A reverse charge that shows VAT makes no draft
+	whatever its lines, so its hold is named alone."""
+	problem = preview.get("tax_problem")
+	if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED:
+		return []
 	return [
 		sentence
 		for entry in preview.get("account_doubts") or ()
