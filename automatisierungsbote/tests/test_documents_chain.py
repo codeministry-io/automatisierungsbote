@@ -753,6 +753,23 @@ class TemplateSourceTest(TestCase):
 		made = chain.conclude(stage.state, answered(), "assignment")
 		self.assertEqual((made["tax_template"], made["tax_template_source"]), ("VAT 19", "rates"))
 
+	def test_the_tax_category_of_the_supplier_chooses_among_templates_that_post_the_same(self):
+		from dataclasses import replace
+
+		construction = replace(taxes.REVERSE, name="A Construction Services 13b")
+		services = replace(taxes.REVERSE, name="Services from Third Countries", tax_category="Third Country")
+		templates = (taxes.DOMESTIC, construction, services)
+		categorised = replace(SUPPLIER, tax_category="Third Country")
+		stage, _ = run(Reads(templates=templates, suppliers=(categorised,)))
+		self.assertEqual(
+			stage.state.identified.templates["third_country_rc"].name, "Services from Third Countries"
+		)
+		self.assertEqual(stage.state.identified.sources["third_country_rc"], "tax_category")
+		stage, _ = run(Reads(templates=templates))
+		self.assertEqual(
+			stage.state.identified.templates["third_country_rc"].name, "A Construction Services 13b"
+		)
+
 	def test_a_case_without_a_template_has_no_source_and_an_unknown_supplier_asks_no_rule(self):
 		stage, reads = run(Reads(templates=(), suppliers=()))
 		self.assertFalse([item for item in reads.asked if isinstance(item, tuple)])
