@@ -8,9 +8,10 @@ import json
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from automatisierungsbote.core.lifecycle import ENGINE
 from automatisierungsbote.packs.documents import actions_site, chain_site, intake, intake_site, plans, record
 from automatisierungsbote.tests import documents_files as invented
-from automatisierungsbote.tests.helpers import site_guard
+from automatisierungsbote.tests.helpers import make_user, site_guard
 from automatisierungsbote.tests.test_accounting_site import (
 	COMPANY,
 	DAY,
@@ -31,6 +32,8 @@ setUpModule, tearDownModule = site_guard()
 
 FILE = "File"
 INVOICE = "Purchase Invoice"
+GUIDE_USER = "automatisierungsbote-acting-accounts-user@example.com"
+"""An acting user with exactly the roles the guide names: the role of the engine and Accounts User."""
 RECORD = json.dumps({"format": 1})
 SUPPLIES = "Example Actions Supplies GmbH"
 FOLDER = f"{intake.INTAKE}/{COMPANY}"
@@ -507,6 +510,30 @@ class DocumentsActions:
 		self.assertFalse(
 			frappe.db.exists(FILE, {"file_name": record.FILE_NAME, "attached_to_name": reference["name"]})
 		)
+
+	def test_the_acting_user_with_the_roles_the_guide_names_discards_the_draft_it_made(self):
+		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])
+		file = make_file()
+		frappe.set_user(acting)
+		try:
+			self.assertFalse(frappe.has_permission(INVOICE, "delete"))
+			reference = actions_site.prepare(self.preview(file), None)
+			actions_site.discard(reference, "The proposal was rejected.")
+		finally:
+			frappe.set_user("Administrator")
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertFalse(frappe.db.get_value("File", file, "attached_to_name"))
+
+	def test_a_draft_another_user_saved_is_discarded_only_with_the_rights_of_the_acting_user(self):
+		acting = make_user(GUIDE_USER, [ENGINE, "Accounts User"])
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		frappe.set_user(acting)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				actions_site.discard(reference, "The proposal was rejected.")
+		finally:
+			frappe.set_user("Administrator")
+		self.assertTrue(frappe.db.exists(INVOICE, reference["name"]))
 
 	def test_the_submitted_draft_agrees_with_its_proposal_and_a_corrected_one_names_the_difference(self):
 		file = make_file()

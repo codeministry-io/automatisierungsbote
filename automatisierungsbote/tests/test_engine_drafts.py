@@ -461,3 +461,30 @@ class HousekeepingTest(DraftActionTestCase):
 		with as_user(user("manager")):
 			decisions.reject(first, "Not needed")
 		self.assertEqual(draft_of(first), ("ToDo", todo))
+
+	def test_the_person_who_rejects_is_told_that_the_draft_stays_and_why(self):
+		def refuse(reference, reason):
+			raise frappe.PermissionError("No permission to delete the draft")
+
+		draft_rule("Proposal")
+		first = self.evaluate(transaction())
+		(todo,) = todos()
+		self.use_registry(pack.drafts_registry(discard=refuse))
+		frappe.local.message_log = []
+		with as_user(user("manager")):
+			decisions.reject(first, "Not needed")
+		shown = " ".join(str(message) for message in frappe.local.message_log)
+		self.assertIn(todo, shown)
+		self.assertIn("No permission to delete the draft", shown)
+		self.assertIn("Delete the draft by hand", shown)
+		self.assertEqual(draft_of(first), ("ToDo", todo))
+
+	def test_a_draft_a_person_changed_stays_without_a_message_when_the_proposal_is_rejected(self):
+		draft_rule("Proposal")
+		first = self.evaluate(transaction())
+		(todo,) = todos()
+		person_edits(todo, "Corrected by a person")
+		frappe.local.message_log = []
+		with as_user(user("manager")):
+			decisions.reject(first, "Not needed")
+		self.assertEqual(frappe.local.message_log, [])
