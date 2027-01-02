@@ -7,12 +7,12 @@ How to decide:
 - The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.
 - For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.
 - A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked "not_settled" does not add up: leave its account empty.
-- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account "" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.
+- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. Give every other line the account you find most likely, also where the record does not let you decide it with confidence. Answer sure "yes" only where you are sure of that account. Where you are not, answer sure "no" and name in candidates the other offered accounts you weighed, such as "4930, 4980": a person checks every line you are not sure of before anything is booked. Answer the tax case unknown where the rule sheet says so or where you cannot tell.
 - reason: one short sentence for the tax case and for each line.
 
 DECISION SHEET (read with the record; a rule of law names its statute or guidance, a rule of practice is marked as such)
 FIXED = the program has already decided it and shows it in the record as "fixed" or restricts your choices; do not contradict it.
-MODEL = you decide, using the rule. If a rule below says "answer unknown", give tax_case "unknown" (or account "" for a line): a person decides.
+MODEL = you decide, using the rule. If a rule below says "answer unknown", give tax_case "unknown" (or, for a line, your most likely account with sure "no"): a person decides.
 
 Tax case
 1. FIXED. The addressee must be the company. A document addressed to another entity or a private person is not booked here
@@ -56,8 +56,8 @@ Assets and accounts
     800 EUR is expense, above it an asset (§ 6 Abs. 2 EStG). An asset account without that decision contradicts the rule.
 14. MODEL (practice of the company's books). Choosing between expense accounts has no tax effect. If the supplier has earlier bookings for the same kind of
     cost, use the account most of them used, even if another account name would describe the cost better. With no earlier bookings,
-    choose by the nature of the cost and hold a line only if two accounts fit equally well. Accounts with their own function (assets
-    0xxx, wages, taxes) are never a free choice.
+    choose by the nature of the cost; if two accounts fit equally well, give the one you find more likely, say you are not sure and
+    name the other. Accounts with their own function (assets 0xxx, wages, taxes) are never a free choice.
 15. MODEL (practice of the company's books). A conversion difference of a foreign-currency payment is not a line of the document; do not invent a line for it.
 16. MODEL. Shipping, packing, a levy that belongs to an item (for example a copyright levy) and a discount or promotion that offsets them are
     ancillary costs of the purchase and follow the account of the item they belong to, an asset account included (§ 255 Abs. 1 HGB:

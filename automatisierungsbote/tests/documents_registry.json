@@ -322,6 +322,23 @@
 		},
 		{
 			"kind": "check",
+			"name": "documents.accounts_sure",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.accounts_sure",
+				"evaluate": "accounts_sure",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The account of every line is sure",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null
+			}
+		},
+		{
+			"kind": "check",
 			"name": "documents.addressee_is_company",
 			"pack": "documents",
 			"declaration": {
@@ -618,7 +635,7 @@
 			"declaration": {
 				"type": "PromptTemplate",
 				"name": "documents.line_accounts",
-				"version": 1,
+				"version": 2,
 				"facts": [
 					"document_summary",
 					"seller_party",
@@ -696,7 +713,36 @@
 									"places": null,
 									"earliest": null,
 									"latest": null,
-									"description": "the key of one offered account, or empty to hold the line",
+									"description": "the key of the offered account you find most likely",
+									"values": null
+								},
+								{
+									"type": "code",
+									"name": "sure",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "yes where you are sure of the account, no where you are not",
+									"values": [
+										"yes",
+										"no"
+									]
+								},
+								{
+									"type": "text",
+									"name": "candidates",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "where you are not sure: the keys of the other offered accounts you weighed",
 									"values": null
 								},
 								{
@@ -751,7 +797,8 @@
 				"core_fields": null,
 				"ignored_fields": [
 					"tax_reason",
-					"lines.*.reason"
+					"lines.*.reason",
+					"lines.*.candidates"
 				],
 				"comparable": "comparable",
 				"blocks": [
@@ -764,7 +811,7 @@
 					"tax_decision",
 					"account_chart"
 				],
-				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account \"\" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
+				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. Give every other line the account you find most likely, also where the record does not let you decide it with confidence. Answer sure \"yes\" only where you are sure of that account. Where you are not, answer sure \"no\" and name in candidates the other offered accounts you weighed, such as \"4930, 4980\": a person checks every line you are not sure of before anything is booked. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
 				"compose": "compose",
 				"derives": [],
 				"derive": null,
@@ -2325,7 +2372,7 @@
 					"type": "Then",
 					"template": "documents.line_accounts",
 					"answer_as": "assignment",
-					"version": 1,
+					"version": 2,
 					"facts": [
 						{
 							"type": "boolean",

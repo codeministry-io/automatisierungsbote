@@ -15,7 +15,7 @@ from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests.test_documents_chain import Reads, answered, run
 from automatisierungsbote.tests.test_documents_chain import facts as chain_facts
 from automatisierungsbote.tests.test_documents_consensus import document, receipt, small_receipt
-from automatisierungsbote.tests.test_documents_line_accounts import earlier
+from automatisierungsbote.tests.test_documents_line_accounts import GOODS, earlier
 from automatisierungsbote.tests.test_documents_plans import localised, made
 
 DRAFT_FACTS, PREVIEW = made()
@@ -199,6 +199,83 @@ class FailTest(TestCase):
 			)
 
 
+class AccountDoubtCheckTest(TestCase):
+	"""A line whose account is in doubt makes a draft a proposal that names the line, and never refuses the draft."""
+
+	def test_a_draft_whose_accounts_are_all_sure_passes(self):
+		self.assertEqual(code(checks.ACCOUNTS_SURE), (True, "accounts_sure"))
+
+	def test_a_line_the_model_is_not_sure_of_is_named_with_the_accounts_weighed_and_the_draft_is_not_refused(
+		self,
+	):
+		found, preview = made(answer=answered(sure="no", candidates="4980"))
+		verdict = checks.accounts_sure(found, preview)
+		name = preview["account_doubts"][0]["name"]
+		self.assertEqual((verdict.passed, verdict.reason.code), (False, "accounts_in_doubt"))
+		self.assertEqual(
+			verdict.reason.detail,
+			f"line 1 ({name}): 4930 - Office supplies - MH [line_account_uncertain: 4980 - Hosting and services - MH]",
+		)
+		refused = [
+			item[0]
+			for item in checks.CHECKS
+			if not item[3] and plans.DRAFT_INVOICE in item[2]
+			if not item[1](found, preview).passed
+		]
+		self.assertEqual(refused, [])
+
+	def test_a_line_on_the_default_expense_account_is_named_with_why_the_answer_gave_none(self):
+		found, preview = made(reads=Reads(default_account=GOODS.name), answer=answered(account=""))
+		verdict = checks.accounts_sure(found, preview)
+		self.assertFalse(verdict.passed)
+		self.assertTrue(
+			verdict.reason.detail.endswith(
+				": 3300 - Goods purchased - MH [line_default_account: line_no_account]"
+			)
+		)
+		self.assertTrue(checks.totals_reproduce(found, preview).passed)
+		self.assertTrue(checks.lines_assigned(found, preview).passed)
+
+	def test_a_line_without_the_accounts_weighed_or_a_reason_is_named_alone_and_a_preview_without_the_list_fails(
+		self,
+	):
+		entry = {"line": 2, "name": None, "account": "4930", "doubt": "line_account_uncertain"}
+		found = result(checks.ACCOUNTS_SURE, preview={"account_doubts": [entry, "x"]})
+		self.assertEqual(
+			(found.passed, found.reason.detail), (False, "line 2 (): 4930 [line_account_uncertain]")
+		)
+		for listed in (None, "x", ["x"]):
+			with self.subTest(listed=listed):
+				self.assertEqual(
+					code(checks.ACCOUNTS_SURE, preview={"account_doubts": listed}),
+					(False, "accounts_in_doubt"),
+				)
+
+
+class TotalsNotWorkedOutTest(TestCase):
+	"""Where the draft cannot be made, the totals check names why, never "no totals"."""
+
+	def test_a_line_without_an_account_names_the_blocker(self):
+		found, preview = made(answer=answered(account=""))
+		verdict = checks.totals_reproduce(found, preview)
+		self.assertEqual(
+			(verdict.passed, verdict.reason.code, verdict.reason.detail),
+			(False, "totals_not_worked_out", plans.LINES_HELD),
+		)
+
+	def test_a_tax_that_cannot_be_told_names_its_code_and_nothing_else_keeps_the_old_words(self):
+		problem = {"code": "tax_template_unknown", "detail": "eu_goods"}
+		found = result(
+			checks.TOTALS, preview={"expected": None, "blockers": ["no_lines"], "tax_problem": problem}
+		)
+		self.assertEqual(
+			(found.reason.code, found.reason.detail),
+			("totals_not_worked_out", "no_lines, tax_template_unknown"),
+		)
+		bare = result(checks.TOTALS, preview={"expected": None, "blockers": None, "tax_problem": None})
+		self.assertEqual((bare.reason.code, bare.reason.detail), ("totals_differ", "no totals"))
+
+
 class DeclarationTest(TestCase):
 	def test_each_check_is_declared_with_its_title_its_actions_and_its_class(self):
 		declared = {item.name: item for item in checks.declarations()}
@@ -207,6 +284,7 @@ class DeclarationTest(TestCase):
 		self.assertEqual(
 			sorted(name for name, item in declared.items() if item.confirmation_only),
 			[
+				checks.ACCOUNTS_SURE,
 				checks.AUTOMATIC,
 				checks.NUMBER_PRINTED,
 				checks.RECIPIENT_PRINTED,

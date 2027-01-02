@@ -19,6 +19,7 @@ from automatisierungsbote.packs import documents
 from automatisierungsbote.packs.documents import (
 	actions,
 	chain,
+	checks,
 	document_facts,
 	duplicates,
 	intake,
@@ -32,7 +33,7 @@ from automatisierungsbote.records.rules import rule_from_fields
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
 from automatisierungsbote.tests.test_documents_consensus import document
-from automatisierungsbote.tests.test_documents_line_accounts import earlier
+from automatisierungsbote.tests.test_documents_line_accounts import GOODS, earlier
 from automatisierungsbote.tests.test_evaluation import SUBJECT
 from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
 
@@ -46,7 +47,7 @@ ANSWER = json.dumps(
 	{
 		"tax_case": "domestic",
 		"reason": "usual",
-		"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "usual"}],
+		"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "usual"}],
 	}
 )
 
@@ -105,6 +106,11 @@ def registry(reads: Reads, xml_only: bool = False) -> Registry:
 def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	"""A starter rule as a released rule of the mode, read as the site reads a rule document."""
 	item = next(rule for rule in starter.starter_rules() if rule.case == case_)
+	return released_item(registry_, item, mode, suffix)
+
+
+def released_item(registry_: Registry, item: starter.StarterRule, mode: Mode, suffix: str = "ext"):
+	"""A rule of the shape of a starter rule as a released rule of the mode, read as the site reads a rule document."""
 	fields = {
 		"rule_key": item.key(suffix),
 		"version": 1,
@@ -122,8 +128,11 @@ def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	return ReleasedRule(RuleRef(made.key, made.version, rule_hash(made)), mode, made)
 
 
-def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=(), xml_only=False):
-	"""The decision of a file for the starter rules, asked of one model that gives the answers in order."""
+def evaluate(
+	reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=(), xml_only=False, own=()
+):
+	"""The decision of a file for the starter rules, and for rules of a company's own (`own`, each a `StarterRule`
+	with its mode), asked of one model that gives the answers in order."""
 	reads = reads or Reads(lines=NINETEEN)
 	built = registry(reads, xml_only)
 	text = json.dumps(schema.complete(document() if value is None else value))
@@ -143,6 +152,7 @@ def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=Non
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
 	]
 	rules += [released(built, name, shadow, "shd") for name, shadow in extra]
+	rules += [released_item(built, item, own_mode, "own") for item, own_mode in own]
 	return evaluate_case(case, built, rules), script
 
 
@@ -189,7 +199,7 @@ class EndToEndTest(TestCase):
 			{
 				"tax_case": "domestic",
 				"reason": "r",
-				"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "r"}],
+				"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"}],
 			}
 		)
 		text = json.dumps(schema.complete(value))
@@ -245,6 +255,106 @@ class EndToEndTest(TestCase):
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
 
 
+UNSURE = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [
+			{
+				"line": "1",
+				"account": "4930",
+				"asset": "no",
+				"sure": "no",
+				"candidates": "4980",
+				"reason": "either",
+			}
+		],
+	}
+)
+NO_ACCOUNT = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "", "asset": "no", "reason": "r"}],
+	}
+)
+BOOK_EVERYTHING = starter.StarterRule(
+	"own_book",
+	"Book every invoice",
+	"documents.draft_invoice",
+	{"post_on_receipt": False, "proposal_only": False},
+	(starter.BOOK,),
+)
+"""A company's own rule that may book every document the route books, whatever the gate."""
+
+
+def text_of(value=None):
+	return json.dumps(schema.complete(document() if value is None else value))
+
+
+def failed(decision):
+	return {check.check: check.reason.code for check in decision.checks if not check.passed}
+
+
+class AccountInDoubtEndToEndTest(TestCase):
+	"""A settled document always gets a draft in the mode Proposal, and a line whose account is in doubt never
+	reaches automatic execution."""
+
+	def test_a_cold_start_with_a_line_the_model_is_not_sure_of_gets_a_complete_draft_a_person_can_confirm(
+		self,
+	):
+		evaluated, _script = evaluate(
+			Reads(lines=()), mode=Mode.PROPOSAL, answers=[text_of(), text_of(), UNSURE]
+		)
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
+		(item,) = decision.preview["items"]
+		self.assertEqual(item["expense_account"], "4930 - Office supplies - MH")
+		self.assertEqual(
+			failed(decision),
+			{
+				"documents.automatic_allowed": "proposal_only_rule",
+				"documents.accounts_sure": "accounts_in_doubt",
+			},
+		)
+		only_automation = {name for name, _function, _actions, only in checks.CHECKS if only}
+		self.assertTrue(set(failed(decision)) <= only_automation)
+
+	def test_a_line_without_a_usable_account_takes_the_default_expense_account_in_the_draft(self):
+		reads = Reads(lines=(), default_account=GOODS.name)
+		evaluated, _script = evaluate(reads, mode=Mode.PROPOSAL, answers=[text_of(), text_of(), NO_ACCOUNT])
+		decision = evaluated.decision
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["items"][0]["expense_account"], GOODS.name)
+		self.assertEqual(failed(decision)["documents.accounts_sure"], "accounts_in_doubt")
+		self.assertNotIn("documents.totals_reproduce", failed(decision))
+
+	def test_a_line_the_model_is_not_sure_of_never_meets_the_rule_that_may_book_even_where_the_history_does(
+		self,
+	):
+		evaluated, _script = evaluate(answers=[text_of(), text_of(), UNSURE])
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual((decision.facts["lines_held"], decision.facts["account_is_majority"]), (1, False))
+		self.assertTrue(decision.facts["tax_case_is_latest"] and not decision.facts["supplier_new"])
+		alone, _script = evaluate(answers=[text_of(), text_of(), UNSURE], only=["invoice"])
+		self.assertEqual((alone.decision.rules, alone.decision.execute, alone.action), ((), False, None))
+
+	def test_a_rule_of_its_own_that_books_every_invoice_still_leaves_a_line_in_doubt_to_a_person(self):
+		own = [(BOOK_EVERYTHING, Mode.AUTOMATIC)]
+		evaluated, _script = evaluate(answers=[text_of(), text_of(), UNSURE], only=["file_away"], own=own)
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.own_book.own")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(failed(decision), {"documents.accounts_sure": "accounts_in_doubt"})
+		sure, _script = evaluate(only=["file_away"], own=own)
+		self.assertEqual((sure.decision.outcome, sure.decision.execute), (Outcome.CERTAIN, True))
+
+
 class EInvoiceAloneTest(TestCase):
 	def test_a_bundle_of_an_xml_alone_is_read_as_the_data_asks_no_structure_and_ends_as_a_draft_with_the_xml(
 		self,
@@ -276,8 +386,8 @@ class TaxesEndToEndTest(TestCase):
 				"tax_case": "domestic",
 				"reason": "r",
 				"lines": [
-					{"line": "1", "account": "4930", "asset": "no", "reason": "r"},
-					{"line": "2", "account": "4930", "asset": "no", "reason": "r"},
+					{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"},
+					{"line": "2", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"},
 				],
 			}
 		)

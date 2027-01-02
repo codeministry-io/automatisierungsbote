@@ -8,9 +8,11 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.display import Formatter, Link, Money, Reference, Sentence, Term, render, text
-from automatisierungsbote.packs.documents import chain, consensus, plans, site_values, views
+from automatisierungsbote.packs.documents import chain, consensus, line_accounts, plans, site_values, views
 from automatisierungsbote.tests import documents_taxes as taxes
+from automatisierungsbote.tests.test_documents_chain import Reads, answered
 from automatisierungsbote.tests.test_documents_consensus import document
+from automatisierungsbote.tests.test_documents_line_accounts import GOODS
 from automatisierungsbote.tests.test_documents_plans import (
 	TWO_RATES,
 	chain_template,
@@ -242,6 +244,56 @@ class InvoiceViewTest(TestCase):
 		self.assertTrue(any("tax case eu_goods" in line for line in said))
 		self.assertIn("This rule only proposes: a person confirms what it makes.", said)
 		self.assertIn(plans.NOT_TAKEN_OVER, said)
+
+	def test_each_line_whose_account_needs_a_person_is_named_with_the_account_of_the_draft_and_why(self):
+		_found, preview = made(answer=answered(sure="no", candidates="4980"))
+		view = views.describe_invoice(preview)
+		said = [render(item, F) for item in view.why]
+		name = preview["account_doubts"][0]["name"]
+		self.assertIn(
+			f"Line 1 ({name}): the model is not sure of the account. The draft takes 4930 - Office supplies - MH; "
+			"the model also weighed 4980 - Hosting and services - MH. Check the account of this line.",
+			said,
+		)
+		self.assertEqual(
+			view.why_states[said.index(next(line for line in said if line.startswith("Line 1")))], "failed"
+		)
+		(item, *_rest) = view.voucher.lines
+		self.assertEqual(read(item.account), "4930 - Office supplies - MH")
+
+	def test_a_line_on_the_default_expense_account_says_why_the_answer_gave_none(self):
+		_found, preview = made(reads=Reads(default_account=GOODS.name), answer=answered(account="9999"))
+		said = [render(item, F) for item in views.describe_invoice(preview).why]
+		name = preview["account_doubts"][0]["name"]
+		self.assertIn(
+			f"Line 1 ({name}): the model gave no usable account (an account that is not offered). The draft takes "
+			"the default expense account of the company, 3300 - Goods purchased - MH. Check the account of this line.",
+			said,
+		)
+
+	def test_a_line_in_doubt_without_the_accounts_weighed_or_a_known_reason_says_what_there_is(self):
+		doubts = [
+			{"line": 2, "name": None, "account": None, "doubt": "line_account_uncertain", "candidates": []},
+			{
+				"line": 3,
+				"name": "Fee",
+				"account": "4900",
+				"doubt": "line_default_account",
+				"reason": "odd_code",
+			},
+		]
+		said = [render(item, F) for item in views.describe_invoice({"account_doubts": doubts}).why]
+		self.assertIn(
+			"Line 2 (not stated): the model is not sure of the account. The draft takes not stated; the model also "
+			"weighed no other account. Check the account of this line.",
+			said,
+		)
+		self.assertIn(
+			"Line 3 (Fee): the model gave no usable account (odd_code). The draft takes the default expense account "
+			"of the company, 4900. Check the account of this line.",
+			said,
+		)
+		self.assertEqual(set(views.UNUSABLE), set(line_accounts.DEFAULT_FOR))
 
 	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
 		view = views.describe_invoice(
