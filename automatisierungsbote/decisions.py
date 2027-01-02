@@ -558,33 +558,59 @@ def decisions_of(subject_type: str, subject: str, *, lock: bool = False) -> list
 	return frappe.get_all(DECISION, filters=filters, fields=fields, order_by="generation asc")
 
 
+FOLLOW_UP = "$.model_call.then"
+"""Where the canonical form of a decision holds the call of its follow-up question, whose version the gate counts."""
+
+
+def shadow_query(rule_hash: str):
+	"""The query of the decisions `shadow_records` reads. On MariaDB the database reads the version of the follow-up
+	out of the canonical form (`follow_up_valid`, `follow_up_then`, `follow_up_version`), so that the whole form, with
+	the facts sent and the readings, is never loaded for the gate; another database hands the form over instead."""
+	from frappe.query_builder import CustomFunction
+
+	decision = frappe.qb.DocType(DECISION)
+	query = (
+		frappe.qb.from_(decision)
+		.select(
+			decision.name,
+			decision.rule_key,
+			decision.rule_hash,
+			decision.prompt_template,
+			decision.template_version,
+			decision.model,
+			decision.creation,
+			decision.shadow_agreement,
+			decision.model_answer,
+		)
+		.where(decision.rule_hash == rule_hash)
+		.where(
+			(decision.mode == MODES[Mode.SHADOW])
+			| decision.shadow_agreement.isin([AGREEMENTS[True], AGREEMENTS[False]])
+		)
+		.orderby(decision.creation)
+	)
+	if frappe.db.db_type == "postgres":
+		return query.select(decision.canonical_json)
+	valid = CustomFunction("JSON_VALID", ["document"])
+	exists = CustomFunction("JSON_EXISTS", ["document", "path"])
+	value = CustomFunction("JSON_VALUE", ["document", "path"])
+	return query.select(
+		valid(decision.canonical_json).as_("follow_up_valid"),
+		exists(decision.canonical_json, FOLLOW_UP).as_("follow_up_then"),
+		value(decision.canonical_json, f"{FOLLOW_UP}.template_version").as_("follow_up_version"),
+	)
+
+
 def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 	"""The shadow decisions with this rule hash as the hit-rate gate reads them, and the decisions of a draft action
 	whose draft a person submitted and which were compared with it, each with the key of its rule, so that the gate
 	counts only those of the rule it judges, and with its comparison as `agreed` (None while it is unknown). A model step without a valid answer counts as checks that did not pass: such a case is never
 	executed, so it is no evidence for what a valid answer leads to. A check that only decides whether a person
 	confirms (`Check.confirmation_only`), such as a cap that is not set yet, does not keep a decision from counting:
-	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic."""
-	rows = frappe.get_all(
-		DECISION,
-		filters={"rule_hash": rule_hash},
-		or_filters=[
-			["mode", "=", MODES[Mode.SHADOW]],
-			["shadow_agreement", "in", [AGREEMENTS[True], AGREEMENTS[False]]],
-		],
-		fields=[
-			"name",
-			"rule_key",
-			"rule_hash",
-			"prompt_template",
-			"template_version",
-			"model",
-			"creation",
-			"shadow_agreement",
-			"model_answer",
-		],
-		order_by="creation asc",
-	)
+	the gate measures whether the rule proposes the right result, and the check applies again in the mode Automatic.
+	One whose failure says the result itself is in doubt (`Check.counts_as_evidence` false), such as an account the
+	model is not sure of, keeps it from counting like any other failed check (`Registry.evidence_checks`)."""
+	rows = shadow_query(rule_hash).run(as_dict=True)
 	failed = set(
 		frappe.get_all(
 			"Automation Decision Check",
@@ -592,7 +618,7 @@ def shadow_records(rule_hash: str) -> list[ShadowRecord]:
 				"parenttype": DECISION,
 				"parent": ["in", [row.name for row in rows] or [""]],
 				"passed": 0,
-				"check_name": ["not in", sorted(site_registry.registry().confirmation_checks()) or [""]],
+				"check_name": ["not in", sorted(site_registry.registry().evidence_checks()) or [""]],
 			},
 			pluck="parent",
 		)

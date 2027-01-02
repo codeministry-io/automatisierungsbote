@@ -330,6 +330,24 @@
 		},
 		{
 			"kind": "check",
+			"name": "documents.accounts_sure",
+			"pack": "documents",
+			"declaration": {
+				"type": "Check",
+				"name": "documents.accounts_sure",
+				"evaluate": "accounts_sure",
+				"actions": [
+					"documents.draft_invoice"
+				],
+				"title": "The account of every line is sure",
+				"explain": "explain",
+				"confirmation_only": true,
+				"remedy": null,
+				"counts_as_evidence": false
+			}
+		},
+		{
+			"kind": "check",
 			"name": "documents.addressee_is_company",
 			"pack": "documents",
 			"declaration": {
@@ -342,7 +360,8 @@
 				"title": "The document is addressed to the company",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -359,7 +378,8 @@
 				"title": "The invoice the document belongs to is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -376,7 +396,8 @@
 				"title": "The rule may act without a person",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -395,7 +416,8 @@
 				"title": "The bundle is not held",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -412,7 +434,8 @@
 				"title": "The document is in the currency of the company",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -429,7 +452,8 @@
 				"title": "The fixed rules are respected",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -446,7 +470,8 @@
 				"title": "Every line has an account",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -463,7 +488,8 @@
 				"title": "The document has not been seen before",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -480,7 +506,8 @@
 				"title": "The document prints its number",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -497,7 +524,8 @@
 				"title": "The period is not closed",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -514,7 +542,8 @@
 				"title": "The document names the company as its recipient",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -531,7 +560,8 @@
 				"title": "The reverse charge adds and deducts the tax",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -548,7 +578,8 @@
 				"title": "The supplier is found and enabled",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -565,7 +596,8 @@
 				"title": "The German tax rate of every line is known",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -582,7 +614,8 @@
 				"title": "The tax template of the tax case is known",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -599,7 +632,8 @@
 				"title": "ERPNext works out the totals of the document",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -616,7 +650,8 @@
 				"title": "The document prints its VAT or why it charges none",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -626,7 +661,7 @@
 			"declaration": {
 				"type": "PromptTemplate",
 				"name": "documents.line_accounts",
-				"version": 1,
+				"version": 2,
 				"facts": [
 					"document_summary",
 					"seller_party",
@@ -662,7 +697,8 @@
 								"third_country_goods",
 								"domestic_rc",
 								"unknown"
-							]
+							],
+							"lenient": false
 						},
 						{
 							"type": "text",
@@ -675,7 +711,8 @@
 							"earliest": null,
 							"latest": null,
 							"description": "one short sentence",
-							"values": null
+							"values": null,
+							"lenient": false
 						},
 						{
 							"type": "Many",
@@ -692,7 +729,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the number of the line in the record",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -704,8 +742,40 @@
 									"places": null,
 									"earliest": null,
 									"latest": null,
-									"description": "the key of one offered account, or empty to hold the line",
-									"values": null
+									"description": "the key of the offered account you find most likely",
+									"values": null,
+									"lenient": false
+								},
+								{
+									"type": "code",
+									"name": "sure",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "yes where you are sure of the account, no where you are not",
+									"values": [
+										"yes",
+										"no"
+									],
+									"lenient": false
+								},
+								{
+									"type": "text",
+									"name": "candidates",
+									"required": false,
+									"max_length": 200,
+									"minimum": null,
+									"maximum": null,
+									"places": null,
+									"earliest": null,
+									"latest": null,
+									"description": "where you are not sure: the keys of the other offered accounts you weighed",
+									"values": null,
+									"lenient": true
 								},
 								{
 									"type": "code",
@@ -722,7 +792,8 @@
 										"yes",
 										"no",
 										"unknown"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -735,7 +806,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "one short sentence",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"max_items": 500,
@@ -759,7 +831,8 @@
 				"core_fields": null,
 				"ignored_fields": [
 					"tax_reason",
-					"lines.*.reason"
+					"lines.*.reason",
+					"lines.*.candidates"
 				],
 				"comparable": "comparable",
 				"blocks": [
@@ -772,7 +845,7 @@
 					"tax_decision",
 					"account_chart"
 				],
-				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. If the record does not let you decide a line with confidence, answer account \"\" for that line: a wrong account is worse than none. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
+				"guidance": "How to decide:\n- The company's earlier bookings are the strongest guide: the same supplier and the same kind of purchase go to the same account. supplier_history lists the latest earlier lines of this supplier, company_history how the company booked before.\n- Some things are decided already and shown in the record as \"fixed\". Never contradict them. A tax case marked fixed is final; where the record says choose among, those are the only tax cases you may answer. A line marked \"hardware\" is a fixed asset with a one-year useful life whatever its amount: you only choose its asset account from the offered list.\n- The tax cases are domestic, domestic_rc, eu_goods, eu_service_rc, third_country_rc, third_country_goods and no_tax, and unknown; the record explains every case it offers. Where a seller outside the EU prints German VAT you only tell goods (third_country_goods) from a service (third_country_rc): the program holds goods for a person.\n- For every other line, `asset` says only whether the line is a durable movable good (yes) or a service, consumable or licence (no), or unknown. The limit of the amount is applied afterwards by a rule, not by you.\n- A line that prints a list price and a discount shows both: quantity x unit price - allowance + charge = line net. A line marked \"not_settled\" does not add up: leave its account empty.\n- Answer with the key of an offered account, such as 4930, and with no account that is not in the list. Give each line that adds up the account you find most likely, also where the record does not let you decide it with confidence. Answer sure \"yes\" only where an earlier line of this supplier for the same kind of purchase names that account, or where exactly one offered account fits what the line says. Otherwise answer sure \"no\" and name in candidates the other offered accounts you weighed, such as \"4930, 4980\": a person checks every line you are not sure of before anything is booked. Answer the tax case unknown where the rule sheet says so or where you cannot tell.\n- reason: one short sentence for the tax case and for each line.",
 				"compose": "compose",
 				"derives": [],
 				"derive": null,
@@ -816,7 +889,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the document's own number (invoice or credit note number), never a customer, order or reference number (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -829,7 +903,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the date the document was issued (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -851,7 +926,8 @@
 										"receipt",
 										"reminder",
 										"other"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -864,7 +940,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the currency of the document (the ISO 4217 code)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -877,7 +954,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the buyer's reference, routing identifier or cost centre as printed (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -890,7 +968,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the buyer's order number (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -903,7 +982,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the contract or agreement number (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -916,7 +996,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "for a credit note or correction: the number of the invoice it refers to (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -929,7 +1010,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the date of that invoice (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -942,7 +1024,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "a single date of delivery or service (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -955,7 +1038,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the first day of the invoiced period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -968,7 +1052,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the last day of the invoiced period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "Many",
@@ -985,7 +1070,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "one free-text remark",
-											"values": null
+											"values": null,
+											"lenient": false
 										}
 									],
 									"max_items": 50,
@@ -1010,7 +1096,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the legal name of the party that issued the document (on a marketplace invoice, the seller of record)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1023,7 +1110,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the trading name or brand where it differs from the legal name",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1036,7 +1124,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "street and house number",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1049,7 +1138,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1062,7 +1152,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "postal code (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1075,7 +1166,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "city",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1088,7 +1180,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1101,7 +1194,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the VAT identification number, with its country prefix (as printed, with its country prefix)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1114,7 +1208,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the national tax number, not the VAT ID (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1127,7 +1222,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the commercial register and number and the legal form details as printed",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1140,7 +1236,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the contact person",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1153,7 +1250,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the seller's e-mail address",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1166,7 +1264,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the seller's telephone number",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1186,7 +1285,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the name of the invoice recipient as printed",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1199,7 +1299,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "street and house number",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1212,7 +1313,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1225,7 +1327,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "postal code (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1238,7 +1341,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "city",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1251,7 +1355,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1264,7 +1369,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the buyer's VAT identification number (as printed, with its country prefix)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1277,7 +1383,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the customer number the seller gave the buyer (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1303,7 +1410,8 @@
 										"person",
 										"other_business",
 										"not_printed"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1316,7 +1424,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the addressee's name exactly as printed",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1329,7 +1438,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the printed line, a name or an address line, the decision rests on",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1349,7 +1459,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "only if payment goes to a party other than the seller: its name",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1362,7 +1473,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "that party's identifier as printed (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1382,7 +1494,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "only if a delivery address different from the buyer's is printed: its name",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1395,7 +1508,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "street and house number",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1408,7 +1522,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "further address lines (c/o, building, floor, P.O. box), joined by a space",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1421,7 +1536,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "postal code (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1434,7 +1550,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "city",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1447,7 +1564,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the country, only if the address prints one (as a code or as a name) (the ISO 3166-1 alpha-2 code)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1474,7 +1592,8 @@
 										"cash",
 										"paypal",
 										"other"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1491,7 +1610,8 @@
 										"paid",
 										"debit_announced",
 										"payable"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1504,7 +1624,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the printed statement that the amount is paid or will be debited",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "Many",
@@ -1521,7 +1642,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the IBAN exactly as printed, in full (as printed, in full)",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1534,7 +1656,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the BIC or SWIFT code (as printed)",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1547,7 +1670,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the account holder",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1560,7 +1684,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the bank's name",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1577,7 +1702,8 @@
 												"payee",
 												"debited_own_account",
 												"other"
-											]
+											],
+											"lenient": false
 										}
 									],
 									"max_items": 20,
@@ -1595,7 +1721,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the SEPA direct debit mandate reference (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1608,7 +1735,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the SEPA creditor identifier (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1621,7 +1749,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "for a direct debit: the IBAN of the customer's account that will be debited, as printed; never the seller's own account (as printed, in full)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1634,7 +1763,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the payment reference to quote",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1647,7 +1777,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the payment terms as printed (net days, wording of a discount)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1660,7 +1791,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the due date (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1673,7 +1805,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the early-payment discount in percent (a number in percent without the percent sign, such as 19 or 7.5)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1686,7 +1819,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the days within which the discount applies (digits with a dot as decimal separator and no thousands separator)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1699,7 +1833,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the discount amount, if printed (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1712,7 +1847,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the last day for the discount, if printed (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1732,7 +1868,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the sum of the net amounts of the lines (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1745,7 +1882,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the total of the document-level allowances and discounts (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1758,7 +1896,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the total of the document-level charges, such as shipping or fees (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1771,7 +1910,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the total without VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1784,7 +1924,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the total VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1797,7 +1938,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the total including VAT (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1810,7 +1952,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the amount already paid (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1823,7 +1966,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the rounding amount (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1836,7 +1980,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the amount to be paid (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"description": ""
@@ -1856,7 +2001,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "how many further documents the file holds besides the one described in the other sections; 0 for a file of one document (digits with a dot as decimal separator and no thousands separator)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "Many",
@@ -1882,7 +2028,8 @@
 												"receipt",
 												"reminder",
 												"other"
-											]
+											],
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1895,7 +2042,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the first page of the further document (digits with a dot as decimal separator and no thousands separator)",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1908,7 +2056,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the last page of the further document (digits with a dot as decimal separator and no thousands separator)",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1921,7 +2070,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the number of the further document (as printed)",
-											"values": null
+											"values": null,
+											"lenient": false
 										},
 										{
 											"type": "text",
@@ -1934,7 +2084,8 @@
 											"earliest": null,
 											"latest": null,
 											"description": "the total including VAT of the further document (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-											"values": null
+											"values": null,
+											"lenient": false
 										}
 									],
 									"max_items": 50,
@@ -1968,7 +2119,8 @@
 										"intra_community",
 										"export",
 										"not_subject"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1981,7 +2133,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the VAT rate of the row in percent, such as 19 (a number in percent without the percent sign, such as 19 or 7.5)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -1994,7 +2147,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the net amount the row taxes (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2007,7 +2161,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the VAT of the row (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2020,7 +2175,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the printed wording of an exemption, reverse charge or intra-community supply",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"max_items": 50,
@@ -2042,7 +2198,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the line number as printed, the running number where none is printed (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2055,7 +2212,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the name of the item or service",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2068,7 +2226,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "further description text of the line",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2081,7 +2240,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the seller's article number (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2094,7 +2254,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the quantity (digits with a dot as decimal separator and no thousands separator)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2107,7 +2268,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the unit of the quantity as printed (piece, h, kg ...)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2120,7 +2282,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the net price per unit (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2133,7 +2296,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the discount on the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2146,7 +2310,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the surcharge on the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2159,7 +2324,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the net amount of the line (digits with a dot as decimal separator, no thousands separator and no currency sign, with a minus sign if printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2172,7 +2338,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the VAT rate of the line in percent (a number in percent without the percent sign, such as 19 or 7.5)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2194,7 +2361,8 @@
 										"intra_community",
 										"export",
 										"not_subject"
-									]
+									],
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2207,7 +2375,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the first day of the line's service period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2220,7 +2389,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the last day of the line's service period (an ISO date YYYY-MM-DD; a month or a year alone is no date)",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2233,7 +2403,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the line of the order this line refers to (as printed)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"max_items": 500,
@@ -2255,7 +2426,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "the path of the field, such as seller.vat_id or lines[3].quantity",
-									"values": null
+									"values": null,
+									"lenient": false
 								},
 								{
 									"type": "text",
@@ -2268,7 +2440,8 @@
 									"earliest": null,
 									"latest": null,
 									"description": "why it is uncertain (illegible, ambiguous ...)",
-									"values": null
+									"values": null,
+									"lenient": false
 								}
 							],
 							"max_items": 100,
@@ -2334,7 +2507,7 @@
 					"type": "Then",
 					"template": "documents.line_accounts",
 					"answer_as": "assignment",
-					"version": 1,
+					"version": 2,
 					"facts": [
 						{
 							"type": "boolean",

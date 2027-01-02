@@ -273,24 +273,62 @@ def preview_digest(fields: Mapping[str, object]) -> str | None:
 	return hashlib.sha256(preview.encode("utf-8")).hexdigest()
 
 
+def _version(value: object) -> int | None:
+	if isinstance(value, str) and value.strip().isdigit():
+		value = int(value)
+	return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
+
+
+def follow_up_of(row: Mapping[str, object]) -> tuple[bool, int | None]:
+	"""Whether the canonical form of a decision can be read, and the version of the follow-up question its model call
+	records; None for a readable form whose call has no follow-up, because it was not asked. The database may have read
+	it already (`follow_up_valid`, `follow_up_then`, `follow_up_version`, as MariaDB's JSON functions give them);
+	otherwise it is read from the form the same way. A form that is no JSON, or a follow-up without a version, is
+	unreadable."""
+	if "follow_up_valid" in row:
+		if not row.get("follow_up_valid"):
+			return False, None
+		if not row.get("follow_up_then"):
+			return True, None
+		version = _version(row.get("follow_up_version"))
+		return version is not None, version
+	try:
+		form = json.loads(row.get("canonical_json"))  # type: ignore[arg-type]
+	except TypeError, ValueError:
+		return False, None
+	call = form.get("model_call") if isinstance(form, dict) else None
+	if not isinstance(call, dict) or "then" not in call:
+		return True, None
+	then = call["then"]
+	version = _version(then.get("template_version")) if isinstance(then, dict) else None
+	return version is not None, version
+
+
 def shadow_record(
 	row: Mapping[str, object], *, checks_passed: bool, timezone: str, agreed: bool | None = None
 ) -> ShadowRecord:
-	"""The record the hit-rate gate reads of a shadow decision: the rule key and hash and the model step it rests on, and
-	the time of its creation, which the site keeps in its own timezone."""
+	"""The record the hit-rate gate reads of a shadow decision: the rule key and hash and the model step it rests on,
+	with the version of the follow-up its canonical form records (`follow_up_of`), and the time of its creation,
+	which the site keeps in its own timezone. A model step whose form cannot be read is no evidence: it counts as
+	checks that did not pass, not as a decision whose follow-up was not asked."""
 	template = row.get("prompt_template") or None
+	readable, follow_up = follow_up_of(row) if template else (True, None)
 	subject = GateSubject(
 		rule_key=row["rule_key"],  # type: ignore[arg-type]
 		rule_hash=row["rule_hash"],  # type: ignore[arg-type]
 		template=template,  # type: ignore[arg-type]
 		template_version=row.get("template_version") if template else None,  # type: ignore[arg-type]
 		model=row.get("model") if template else None,  # type: ignore[arg-type]
+		follow_up_version=follow_up if template else None,
 	)
 	created: datetime = row["creation"]  # type: ignore[assignment]
 	if agreed is None:
 		agreed = {stored: value for value, stored in AGREEMENTS.items()}.get(row.get("shadow_agreement"))  # type: ignore[arg-type]
 	return ShadowRecord(
-		subject, created.replace(tzinfo=ZoneInfo(timezone)), checks_passed=checks_passed, agreed=agreed
+		subject,
+		created.replace(tzinfo=ZoneInfo(timezone)),
+		checks_passed=checks_passed and readable,
+		agreed=agreed,
 	)
 
 

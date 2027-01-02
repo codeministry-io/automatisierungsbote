@@ -211,6 +211,29 @@ class LookupTest(TestCase):
 				Check("amount_capped", evaluate, confirmation_only=value)
 
 
+class EvidenceTest(TestCase):
+	"""A check that only bars automation may say that its failure also keeps a decision out of the evidence of the
+	hit-rate gate, because the result itself is in doubt."""
+
+	def test_only_the_checks_of_confirmation_that_count_as_evidence_leave_a_failed_decision_evidence(self):
+		registry = declared()
+		capped = Check("amount_capped", evaluate, confirmation_only=True)
+		doubtful = Check("account_doubtful", evaluate, confirmation_only=True, counts_as_evidence=False)
+		registry.declare(capped, pack="accounting")
+		registry.declare(doubtful, pack="accounting")
+		self.assertTrue(CHECK.counts_as_evidence)
+		self.assertEqual(registry.confirmation_checks(), frozenset({"amount_capped", "account_doubtful"}))
+		self.assertEqual(registry.evidence_checks(), frozenset({"amount_capped"}))
+		self.assertEqual(declared().evidence_checks(), frozenset())
+
+	def test_the_property_is_a_yes_or_no_of_a_check_that_only_decides_a_confirmation(self):
+		for value in ("no", 0, None):
+			with self.subTest(value=value), self.assertRaises(InvalidEntry):
+				Check("account_doubtful", evaluate, confirmation_only=True, counts_as_evidence=value)
+		with self.assertRaises(InvalidEntry):
+			Check("account_doubtful", evaluate, counts_as_evidence=False)
+
+
 class RemedyTest(TestCase):
 	"""A check that bars only automation may offer a person a remedy while confirming despite it, so that the next such
 	case passes the check; a check that protects the books has nothing a person could remedy by confirming."""

@@ -155,10 +155,10 @@ ATTEMPTS_SECONDS = 86400
 count is kept: after a day the sweep takes the document up again."""
 SUBMITTED = {"on_submit": 1}
 """The docstatus a document has after the event of a trigger, where the event decides it."""
-GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}"
+GATE_KEY = "automatisierungsbote:gate:{rule}:{hash}:{models}:{follow_up}"
 GATE_SECONDS = 300
-"""The cache key of whether the hit-rate gate is met for a rule version and the set of models of its company, and
-for how long the answer is kept."""
+"""The cache key of whether the hit-rate gate is met for a rule version, the set of models of its company and the
+version of the follow-up question of its template, and for how long the answer is kept."""
 SETTINGS_FIELDS = (
 	"evaluation_enabled",
 	"evaluate_from",
@@ -685,11 +685,14 @@ def _models_of(doc) -> str:
 def _proven(doc) -> bool:
 	"""Whether the hit-rate gate is met for the rule version, the template version and the set of models of the
 	company as they are now, so that a rule with a model step in the mode Automatic may execute. The answer is kept
-	in the cache for `GATE_SECONDS` under a key that names the rule version, its hash and the set of models, so that
-	a change of any of them is asked at once and the decisions of the rule are read once in a while, not for each
-	evaluation. A gate that cannot be read is not met, and that answer is not kept."""
+	in the cache for `GATE_SECONDS` under a key that names the rule version, its hash, the set of models and the
+	version of the follow-up, so that a change of any of them is asked at once and the decisions of the rule are read
+	once in a while, not for each evaluation. A gate that cannot be read is not met, and that answer is not kept."""
 	try:
-		key = GATE_KEY.format(rule=doc.name, hash=doc.content_hash, models=rules.gate_subject(doc).model)
+		subject = rules.gate_subject(doc)
+		key = GATE_KEY.format(
+			rule=doc.name, hash=doc.content_hash, models=subject.model, follow_up=subject.follow_up_version
+		)
 		with suppress(Exception):
 			kept = frappe.cache.get_value(key, use_local_cache=False)
 			if kept is not None:

@@ -356,7 +356,8 @@ def gate_subject(doc) -> GateSubject:
 	"""What the gate counts for a version: its key and hash, and for a model step the template and its version and the
 	set of the models of the company as its calls are recorded: the first and the second, if there is one, each by
 	title and model id. Another model behind the same title, a second model, or one less starts from zero; a company
-	with one model is counted exactly as it was before it could name a second."""
+	with one model is counted exactly as it was before it could name a second. Where the template has a follow-up,
+	its version as the registry holds it counts too, so that a new version of the follow-up starts from zero."""
 	if doc.prompt_template:
 		models = model_set_identity(
 			flow_adapter.identity(name) for name in (model_of(doc.company), second_model_of(doc.company))
@@ -367,8 +368,19 @@ def gate_subject(doc) -> GateSubject:
 			doc.template_version,
 			models or "-",
 			rule_key=doc.rule_key,
+			follow_up_version=_follow_up_version(doc.prompt_template),
 		)
 	return GateSubject(doc.content_hash, rule_key=doc.rule_key)
+
+
+def _follow_up_version(template: str) -> int | None:
+	"""The version of the follow-up of a template as the registry holds it; None without a follow-up, or for a template
+	the registry does not know, whose rule the release refuses anyway."""
+	try:
+		then = site_registry.registry().prompt_template(template).then
+	except RegistryError:
+		return None
+	return then.version if then is not None else None
 
 
 def gate_verdict(doc) -> GateVerdict:

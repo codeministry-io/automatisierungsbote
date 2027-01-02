@@ -41,7 +41,11 @@ so that no rounding line is ever made to close a gap.
 
 **What stops a draft.** A preview names, in `blockers`, what keeps the invoice from being made at all: no record, no
 lines, a line held without an account, a charge or a discount of the document where the amounts cannot be worked out.
-They are codes, never values."""
+They are codes, never values.
+
+**Accounts in doubt.** A line whose account the model is not sure of, or that takes the company's default expense
+account, is an item with that account like any other, so that the draft is complete; the preview names each such line
+in `account_doubts` with its account, the other accounts the model weighed and why, for the person who checks it."""
 
 import json
 from collections.abc import Mapping, Sequence
@@ -87,6 +91,9 @@ POSTING_DAYS = ("document_date", "received_date")
 
 NO_RECORD = "record_missing"
 NO_LINES = "no_lines"
+NO_ANSWER = "answer_missing"
+"""No answer to the account of each line was settled, such as where the models differ in the tax case; the reason of
+the decision says why."""
 LINES_HELD = "lines_held"
 DOCUMENT_CHARGE = "document_charge"
 RETURN_DISCOUNT = "return_discount"
@@ -672,7 +679,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		items, taken, missing = per_rate, [], False
 		tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
 	if not items:
-		blockers.append(NO_LINES)
+		blockers.append(NO_ANSWER if facts.get("assignment_reason") == NO_ANSWER else NO_LINES)
 	if any(not item["expense_account"] for item in items):
 		blockers.append(LINES_HELD)
 	if missing:
@@ -723,6 +730,7 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"note": NOT_TAKEN_OVER if taken_per_rate else None,
 		"record": record.dump(found),
 		"blockers": blockers,
+		"account_doubts": account_doubts(lines),
 	}
 	computed = _json(facts, "tax_computed")
 	if isinstance(computed, dict) and computed.get("error"):
@@ -730,6 +738,26 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	if isinstance(computed, dict):
 		return made | worked_out(made, computed)
 	return made
+
+
+def account_doubts(lines: Sequence[Mapping[str, Any]]) -> list[dict[str, object]]:
+	"""The lines of the assignment whose account needs a person: the number and name of each, the account the draft
+	takes, why it needs a person (`line_accounts.DoubtCode`), the other accounts the model weighed, and for the default
+	expense account why the answer gave none that could be used, and where the models answered the line differently,
+	what each said."""
+	return [
+		{
+			"line": line.get("number"),
+			"name": line.get("name"),
+			"account": line.get("account"),
+			"doubt": line["doubt"],
+			"candidates": list(line.get("candidates") or ()),
+			"reason": line.get("doubt_reason"),
+			"models": list(line.get("models") or ()),
+		}
+		for line in lines
+		if line.get("doubt")
+	]
 
 
 def attachment(facts: Mapping[str, object], parameters: Mapping[str, object]) -> dict[str, object]:

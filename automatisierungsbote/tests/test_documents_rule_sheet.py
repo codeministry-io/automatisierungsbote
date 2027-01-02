@@ -7,8 +7,8 @@ from unittest import TestCase
 from automatisierungsbote.core import context
 from automatisierungsbote.packs.documents import line_accounts, rule_sheet
 
-PINNED_VERSION = "sheet-2026-12-02-d"
-PINNED_SHA256 = "09376003964cd2fdd0ff4e2cdf0429aa7f79c3fbb7865224649e4815527f5b6e"
+PINNED_VERSION = "sheet-2027-01-02-a"
+PINNED_SHA256 = "2631933485aeb6b511f90f2038b476e495d6cd2d944bf53d2a3a5fad44f697da"
 """The text of the sheet is pinned with its version: a change of a word changes the hash, and the hash changes only
 together with the version."""
 
@@ -79,6 +79,15 @@ class SheetTest(TestCase):
 		self.assertIn("MODEL = you decide", sheet)
 		self.assertIn("Tax case", sheet)
 		self.assertIn("Assets and accounts", sheet)
+
+	def test_two_accounts_that_fit_equally_well_give_the_likelier_one_with_the_doubt_and_never_hold_the_line(
+		self,
+	):
+		self.assertIn(
+			"give the one you find more likely, say you are not sure and name the other", self.rule(14)
+		)
+		self.assertNotIn("hold a line", rule_sheet.RULE_SHEET)
+		self.assertNotIn('account ""', rule_sheet.RULE_SHEET)
 
 	def test_the_sheet_names_no_private_origin(self):
 		for word in ("research", "benchmark", "measure"):

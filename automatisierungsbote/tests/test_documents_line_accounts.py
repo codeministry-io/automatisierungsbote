@@ -106,12 +106,20 @@ def prepared(result=None, kind=fixed_rules.COMPANY):
 
 
 def answer(tax_case="domestic", **lines):
-	"""An answer: a line by its number as `n<number>=(account, asset)`."""
+	"""An answer: a line by its number as `n<number>=(account, asset)` for a line the model is sure of, or as
+	`n<number>=(account, asset, candidates)` for one it is not sure of, with the other accounts it weighed."""
 	return {
 		"tax_case": tax_case,
 		"lines": [
-			{"line": key[1:], "account": account, "asset": asset, "reason": "r"}
-			for key, (account, asset) in lines.items()
+			{
+				"line": key[1:],
+				"account": given[0],
+				"asset": given[1],
+				"sure": "no" if len(given) > 2 else "yes",
+				"candidates": given[2] if len(given) > 2 else "",
+				"reason": "r",
+			}
+			for key, given in lines.items()
 		],
 	}
 
@@ -479,8 +487,12 @@ class RenderTest(TestCase):
 			"choose among",
 			"hardware",
 			"asset",
-			"a wrong account is worse than none",
-			'account ""',
+			"most likely",
+			'sure "yes" only where an earlier line of this supplier',
+			"exactly one offered account fits what the line says",
+			"Give each line that adds up the account you find most likely",
+			'sure "no"',
+			"candidates",
 			"earlier bookings",
 		):
 			self.assertIn(phrase, text)
@@ -567,8 +579,8 @@ def question():
 
 
 GOLDEN = Path(__file__).with_name("line_accounts_request.golden.txt")
-PINNED_INSTRUCTION = "212cedd422f3a77b3ae4bbdf18f1948b8ad1c80bfe1fb3091f820af679744561"
-PINNED_QUESTION = "78a9044d817f205279b055035cdf9d0a267c13e67330efb50a298a6b02957126"
+PINNED_INSTRUCTION = "f438270e6f2092d52835370f79c486efb29429c272962ca3613145c8842b44f7"
+PINNED_QUESTION = "09f23f989fdb4d8a624aeda2676b08b43ebb8ce97c0a302d1c962dafd5599c8a"
 
 
 class TemplateTest(TestCase):
@@ -627,7 +639,7 @@ class TemplateTest(TestCase):
 
 	def test_name_version_title_and_limits(self):
 		template = accounts.TEMPLATE
-		self.assertEqual((template.name, template.version), ("documents.line_accounts", 1))
+		self.assertEqual((template.name, template.version), ("documents.line_accounts", 2))
 		self.assertEqual(template.title, "Document: account per line")
 		self.assertGreaterEqual(template.max_tokens, 32000)
 		self.assertGreaterEqual(template.timeout_seconds, 600)
@@ -656,7 +668,16 @@ class TemplateTest(TestCase):
 			{
 				"tax_case": "Domestic",
 				"tax_reason": "German VAT is printed",
-				"lines": [{"line": 1, "account": 4930, "asset": "No", "reason": "paper"}],
+				"lines": [
+					{
+						"line": 1,
+						"account": 4930,
+						"sure": "No",
+						"candidates": "4980, 3300",
+						"asset": "No",
+						"reason": "paper",
+					}
+				],
 				"extra": "dropped",
 			}
 		)
@@ -664,7 +685,36 @@ class TemplateTest(TestCase):
 		self.assertTrue(reading.valid)
 		given = accounts.answer_of(reading.facts)
 		self.assertEqual(given["tax_case"], "domestic")
-		self.assertEqual(given["lines"], [{"line": "1", "account": "4930", "asset": "no", "reason": "paper"}])
+		self.assertEqual(
+			given["lines"],
+			[
+				{
+					"line": "1",
+					"account": "4930",
+					"sure": "no",
+					"candidates": "4980, 3300",
+					"asset": "no",
+					"reason": "paper",
+				}
+			],
+		)
+
+	def test_the_other_accounts_may_come_as_a_list_or_too_long_and_the_reading_stays_valid(self):
+		for candidates, expected, repair in (
+			(["4980", 3300], "4980, 3300", "list_as_text.lines.0.candidates"),
+			("4980, " * 60, ("4980, " * 60)[: accounts.CANDIDATES_LENGTH].strip(), "cut.lines.0.candidates"),
+		):
+			with self.subTest(repair=repair):
+				raw = json.dumps(
+					{
+						"tax_case": "domestic",
+						"lines": [{"line": 1, "account": "4930", "candidates": candidates}],
+					}
+				)
+				reading = read_answer(question(), raw, accounts.ANSWER_AS)
+				self.assertTrue(reading.valid)
+				self.assertEqual(accounts.answer_of(reading.facts)["lines"][0]["candidates"], expected)
+				self.assertIn(repair, reading.facts["assignment.repaired"])
 
 	def test_a_tax_case_outside_the_closed_list_is_read_as_not_given(self):
 		raw = json.dumps({"tax_case": "free", "lines": [{"line": 1, "account": "4930"}]})
@@ -1063,6 +1113,269 @@ class GateFactsTest(TestCase):
 			(True, True, False, Decimal(0)),
 		)
 		self.assertFalse(gate["account_is_majority"])
+
+
+OTHER = accounts.ChartAccount("4900 - Other expenses - MH", "4900", "Other expenses", "Expense")
+
+
+def with_default(**changes):
+	"""The context of a company whose default expense account is `OTHER`."""
+	return context(**({"chart": (*CHART, OTHER), "default_account": OTHER.name} | changes))
+
+
+def two_lines():
+	return settled([line("Paper"), line("Rent", net="30.00", quantity="1", price="30.00")])
+
+
+class UncertainLineTest(TestCase):
+	"""A line whose account the model is not sure of keeps the account it finds most likely, with its doubt and the
+	other accounts it weighed, so that the draft is complete and a person knows which field to check."""
+
+	def test_a_line_the_model_is_not_sure_of_keeps_its_most_likely_account_and_names_the_others(self):
+		result = assign(two_lines(), answer(n1=("4930", "no"), n2=("4980", "no", "4930, 3300")))
+		sure, unsure = result.lines
+		self.assertEqual((result.state, result.reasons), (accounts.State.ASSIGNED, ()))
+		self.assertEqual(
+			(unsure.account, unsure.held, unsure.doubt, unsure.candidates),
+			(HOSTING.name, "", accounts.DoubtCode.UNCERTAIN, (OFFICE.name, GOODS.name)),
+		)
+		self.assertEqual(unsure.treatment, fixed_rules.Treatment.EXPENSE)
+		self.assertEqual((sure.account, sure.doubt, sure.candidates), (OFFICE.name, "", ()))
+
+	def test_a_line_the_model_is_not_sure_of_counts_as_held_for_the_gate_even_on_the_majority_account(self):
+		gate = assign(settled(), answer(n1=("4930", "no", "4980"))).gate
+		self.assertEqual(gate["lines_held"], Decimal(1))
+		self.assertFalse(gate["account_is_majority"])
+		self.assertTrue(gate["fixed_rules_respected"])
+		self.assertTrue(gate["tax_case_is_latest"])
+
+	def test_an_answer_that_does_not_say_it_is_sure_is_not_sure(self):
+		for sure in (None, "", "maybe"):
+			with self.subTest(sure=sure):
+				given = answer(n1=("4930", "no"))
+				if sure is None:
+					del given["lines"][0]["sure"]
+				else:
+					given["lines"][0]["sure"] = sure
+				(booked,) = assign(settled(), given).lines
+				self.assertEqual((booked.account, booked.doubt), (OFFICE.name, accounts.DoubtCode.UNCERTAIN))
+				self.assertEqual(booked.candidates, ())
+
+	def test_the_other_accounts_are_offered_ones_each_once_and_never_the_chosen_one(self):
+		given = answer(n1=("4930", "no", "4930; 4980 or 4980, 9999, , 0420 Office equipment, 1200"))
+		(booked,) = assign(settled(), given).lines
+		self.assertEqual(booked.candidates, (HOSTING.name, EQUIPMENT.name))
+
+	def test_a_line_answered_twice_alike_is_sure_only_where_both_entries_say_so(self):
+		given = answer(n1=("4930", "no"))
+		given["lines"].append(
+			{"line": "1", "account": "4930", "asset": "no", "sure": "no", "candidates": "4980"}
+		)
+		(booked,) = assign(settled(), given).lines
+		self.assertEqual((booked.doubt, booked.candidates), (accounts.DoubtCode.UNCERTAIN, (HOSTING.name,)))
+
+	def test_a_document_settled_without_lines_keeps_a_rate_line_the_model_is_not_sure_of(self):
+		result = assign(without_lines(), answer(n1=("4930", "no", "4980"), n2=("4930", "no")))
+		self.assertEqual([each.account for each in result.lines], [OFFICE.name, OFFICE.name])
+		self.assertEqual([each.doubt for each in result.lines], [accounts.DoubtCode.UNCERTAIN, ""])
+		self.assertEqual(result.gate["lines_held"], Decimal(1))
+
+
+class DefaultAccountTest(TestCase):
+	"""A line the answer gives no usable account takes the company's default expense account, and says why."""
+
+	def test_a_line_without_a_usable_account_takes_the_default_expense_account_and_says_why(self):
+		missing = answer(n1=("4930", "no"))
+		twice = answer(n1=("4930", "no"), n2=("4980", "no"))
+		twice["lines"].append({"line": "2", "account": "4930", "asset": "no", "sure": "yes"})
+		for code, given in (
+			(accounts.LineCode.NO_ACCOUNT, answer(n1=("4930", "no"), n2=("", "no"))),
+			(accounts.LineCode.ACCOUNT_NOT_OFFERED, answer(n1=("4930", "no"), n2=("1200", "no"))),
+			(accounts.LineCode.LINE_NOT_ANSWERED, missing),
+			(accounts.LineCode.LINE_ANSWERED_TWICE, twice),
+		):
+			with self.subTest(code=code):
+				result = assign(two_lines(), given, with_default())
+				booked = result.lines[1]
+				self.assertEqual((result.state, result.reasons), (accounts.State.ASSIGNED, ()))
+				self.assertEqual(
+					(booked.account, booked.held, booked.doubt, booked.doubt_reason, booked.candidates),
+					(OTHER.name, "", accounts.DoubtCode.DEFAULT, code, ()),
+				)
+				self.assertEqual(booked.treatment, fixed_rules.Treatment.EXPENSE)
+				self.assertEqual(result.gate["lines_held"], Decimal(1))
+				self.assertFalse(result.gate["account_is_majority"])
+				self.assertTrue(result.gate["fixed_rules_respected"])
+
+	def test_an_asset_account_on_an_expense_line_takes_the_default_and_does_not_hold_the_document(self):
+		cheap = line("Shelf unit", net="250.00", quantity="1", price="250.00")
+		result = assign(settled([cheap]), answer(n1=("0420", "yes")), with_default())
+		(booked,) = result.lines
+		self.assertEqual((result.state, result.reasons), (accounts.State.ASSIGNED, ()))
+		self.assertEqual(
+			(booked.account, booked.doubt, booked.doubt_reason, booked.treatment),
+			(
+				OTHER.name,
+				accounts.DoubtCode.DEFAULT,
+				"asset_rule_contradicted",
+				fixed_rules.Treatment.EXPENSE,
+			),
+		)
+		self.assertTrue(result.gate["fixed_rules_respected"])
+		self.assertEqual(result.gate["lines_held"], Decimal(1))
+
+	def test_only_a_line_the_asset_rule_decides_is_an_expense_takes_the_default(self):
+		dear = line("Conference table", net="1500.00", quantity="1", price="1500.00")
+		cheap = line("Shelf unit", net="100.00", quantity="1", price="100.00")
+		held = assign(settled([dear]), answer(n1=("0420", "unknown")), with_default())
+		self.assertEqual((held.state, codes(held)), (accounts.State.HELD, ["asset_rule_contradicted"]))
+		self.assertFalse(held.gate["fixed_rules_respected"])
+		self.assertEqual(held.lines[0].account, None)
+		for asset in ("unknown", ""):
+			with self.subTest(asset=asset):
+				within = assign(settled([cheap]), answer(n1=("0420", asset)), with_default())
+				self.assertEqual(
+					(within.state, within.lines[0].account), (accounts.State.ASSIGNED, OTHER.name)
+				)
+				self.assertTrue(within.gate["fixed_rules_respected"])
+		unanswered = assign(settled([dear]), answer(n1=("", "unknown")), with_default())
+		self.assertEqual((unanswered.lines[0].account, unanswered.lines[0].held), (None, "line_no_account"))
+
+	def test_a_durable_good_or_an_open_answer_takes_the_default_only_up_to_the_limit_of_a_record(self):
+		self.assertEqual(fixed_rules.RECORD_FREE_LIMIT, Decimal(250))
+		for price, taken in (("250.00", True), ("250.01", False), ("800.00", False), ("800.01", False)):
+			for asset in ("unknown", "yes"):
+				with self.subTest(price=price, asset=asset):
+					good = line("Shelf unit", net=price, quantity="1", price=price)
+					(booked,) = assign(settled([good]), answer(n1=("", asset)), with_default()).lines
+					self.assertEqual(booked.account, OTHER.name if taken else None)
+					self.assertEqual(booked.held, "" if taken else "line_no_account")
+		service = line("Maintenance", net="700.00", quantity="1", price="700.00")
+		(booked,) = assign(settled([service]), answer(n1=("", "no")), with_default()).lines
+		self.assertEqual(booked.account, OTHER.name)
+		pieces = line("Chair", net="900.00", quantity="4", price="225.00")
+		(booked,) = assign(settled([pieces]), answer(n1=("", "unknown")), with_default()).lines
+		self.assertEqual(booked.account, OTHER.name)
+
+	def test_a_line_per_tax_rate_takes_the_default_only_where_the_model_says_it_is_no_durable_good(self):
+		result = assign(without_lines(), answer(n1=("", "no"), n2=("", "unknown")), with_default())
+		first, second = result.lines
+		self.assertEqual((first.account, first.doubt), (OTHER.name, accounts.DoubtCode.DEFAULT))
+		self.assertEqual((second.account, second.held), (None, "line_no_account"))
+
+	def test_without_a_default_an_asset_account_on_an_expense_line_holds_the_document_as_before(self):
+		cheap = line("Shelf unit", net="800.00", quantity="1", price="800.00")
+		result = assign(settled([cheap]), answer(n1=("0420", "yes")))
+		self.assertEqual((result.state, codes(result)), (accounts.State.HELD, ["asset_rule_contradicted"]))
+		self.assertEqual((result.lines[0].account, result.lines[0].held), (None, "asset_rule_contradicted"))
+		self.assertFalse(result.gate["fixed_rules_respected"])
+
+	def test_a_line_the_asset_rule_makes_an_asset_never_takes_the_default_expense_account(self):
+		device = line("Notebook 15 inch", net="400.00", quantity="1", price="400.00")
+		dear = line("Shelf unit", net="800.01", quantity="1", price="800.01")
+		unpriced = line("Chair", net="", quantity="1", price="")
+		for name, value, given, held, state in (
+			("device, expense account", device, ("4930", "no"), "asset_rule_contradicted", "held"),
+			("device, no account", device, ("", "no"), "line_no_account", "assigned"),
+			("asset, no account", dear, ("", "yes"), "line_no_account", "assigned"),
+			("asset without a price", unpriced, ("", "yes"), "line_no_account", "assigned"),
+		):
+			with self.subTest(name):
+				result = assign(settled([value]), answer(n1=given), with_default())
+				(booked,) = result.lines
+				self.assertEqual((booked.account, booked.held, booked.doubt), (None, held, ""))
+				self.assertEqual(result.state, state)
+
+	def test_a_line_that_does_not_add_up_stays_held_whatever_the_default(self):
+		result = assign(settled([line(net="55.00")]), answer(n1=("4930", "no")), with_default())
+		(booked,) = result.lines
+		self.assertEqual((booked.account, booked.held, booked.doubt), (None, "line_not_settled", ""))
+
+	def test_without_a_default_a_line_without_a_usable_account_stays_held_as_before(self):
+		result = assign(two_lines(), answer(n1=("4930", "no"), n2=("", "unknown")))
+		self.assertEqual((result.lines[1].account, result.lines[1].held), (None, "line_no_account"))
+		self.assertEqual(result.lines[1].doubt, "")
+
+	def test_only_an_enabled_expense_account_of_the_chart_that_is_no_asset_account_is_the_default(self):
+		group = accounts.ChartAccount("4000 - Costs - MH", "4000", "Costs", "Expense", is_group=True)
+		disabled = accounts.ChartAccount("4901 - Old - MH", "4901", "Old", "Expense", disabled=True)
+		numbered = accounts.ChartAccount("0999 - Odd expense - MH", "0999", "Odd expense", "Expense")
+		for name, ctx in (
+			("not in the chart", context(default_account=OTHER.name)),
+			("a group", with_default(chart=(*CHART, group), default_account=group.name)),
+			("disabled", with_default(chart=(*CHART, disabled), default_account=disabled.name)),
+			("an asset account", with_default(default_account=EQUIPMENT.name)),
+			("numbered as an asset", with_default(chart=(*CHART, numbered), default_account=numbered.name)),
+		):
+			with self.subTest(name):
+				result = assign(two_lines(), answer(n1=("4930", "no"), n2=("", "no")), ctx)
+				self.assertEqual((result.lines[1].account, result.lines[1].held), (None, "line_no_account"))
+
+
+class ModelsDifferLineTest(TestCase):
+	"""A line the models answered differently, as the comparison hands it on (`models`), is a line in doubt."""
+
+	@staticmethod
+	def entry(account="4930", sure="no", candidates="4980", models=None):
+		said = models or [
+			{"model": "1", "account": "4930", "sure": "yes"},
+			{"model": "2", "account": "4980", "sure": "no"},
+		]
+		return {
+			"tax_case": "domestic",
+			"lines": [
+				{
+					"line": "1",
+					"account": account,
+					"asset": "no",
+					"sure": sure,
+					"candidates": candidates,
+					"models": said,
+				}
+			],
+		}
+
+	def test_the_line_keeps_the_account_taken_names_what_each_model_said_and_counts_as_held(self):
+		result = assign(settled(), self.entry(sure="yes"))
+		(booked,) = result.lines
+		self.assertEqual(
+			(booked.account, booked.doubt, booked.candidates),
+			(OFFICE.name, accounts.DoubtCode.MODELS_DIFFER, (HOSTING.name,)),
+		)
+		self.assertEqual(booked.models, (("1", OFFICE.name, True), ("2", HOSTING.name, False)))
+		self.assertEqual((result.gate["lines_held"], result.gate["account_is_majority"]), (Decimal(1), False))
+
+	def test_without_a_usable_account_the_line_takes_the_default_and_keeps_what_each_model_said(self):
+		said = [
+			{"model": "1", "account": "9999", "sure": "yes"},
+			{"model": "2", "account": "", "sure": "no"},
+			"x",
+		]
+		(booked,) = assign(settled(), self.entry(account="9999", models=said), with_default()).lines
+		self.assertEqual((booked.account, booked.doubt), (OTHER.name, accounts.DoubtCode.DEFAULT))
+		self.assertEqual(booked.models, (("1", "9999", True), ("2", "", False)))
+
+	def test_a_list_of_the_models_that_is_no_list_is_no_difference(self):
+		given = self.entry(sure="yes")
+		given["lines"][0]["models"] = "odd"
+		(booked,) = assign(settled(), given).lines
+		self.assertEqual((booked.doubt, booked.models), ("", ()))
+
+
+class FixedRuleHoldTest(TestCase):
+	def test_a_document_the_fixed_rules_hold_for_another_reason_than_the_account_stays_held(self):
+		imported = settled(country="CH", vat_id="")
+		imported.structure["vat_breakdown"][0].update(category="export", rate="0", tax_amount="0")
+		ready = prepared(imported)
+		self.assertTrue(ready.rules.held)
+		with self.assertRaises(ValueError):
+			accounts.request_facts(ready, with_default())
+		result = accounts.apply_answer(ready, answer(n1=("4930", "no", "4980")), with_default())
+		self.assertEqual(
+			(result.state, codes(result), result.lines),
+			(accounts.State.HELD, ["third_country_goods_import_vat"], ()),
+		)
+		self.assertFalse(result.gate["fixed_rules_respected"])
 
 
 TAX_WORDS = re.compile(r"\b(domestic_rc|domestic|eu_\w+|third_country_\w+|no_tax|unknown)\b")

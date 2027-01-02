@@ -1,4 +1,4 @@
-<!-- translated from docs/en/rules.md sha256 9f5907914c561e2b0114cdf068014e4a22fa5903ee7368982df590ceb6c5ccfd -->
+<!-- translated from docs/en/rules.md sha256 c016cee70270610145aaede5057616a674e74d0297e76640ee95a4b16a62505d -->
 # Regelmodell
 
 [English](../en/rules.md)
@@ -157,7 +157,7 @@ Eine Entscheidung ist der unveränderliche Wert einer Auswertung eines Falls. Si
 
 ## Trefferquoten-Schwelle
 
-Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und die Menge der Modelle, jedes nach Titel und Modellkennung), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
+Die Schwelle entscheidet, ob eine Regelversion vom Schatten- in den automatischen Modus wechseln darf. Sie liest einfache Datensätze von Schattenentscheidungen: den Gegenstand, zu dem sie gehören (Schlüssel und Hash der Regel und für einen Modellschritt die Vorlage, deren Version und die Menge der Modelle, jedes nach Titel und Modellkennung), die Zeit der Entscheidung, ob die Prüfungen bestanden sind und ob das, was die Regel getan hätte, mit dem übereinstimmt, was ein Mensch am Ende getan hat. Für eine Vorlage mit Folgefrage nennt der Gegenstand auch die Version der Folgefrage, wie der Aufruf der Entscheidung sie festhält; eine Entscheidung, deren Folgefrage nicht gestellt wurde, zählt für jede ihrer Versionen, und eine, deren kanonische Form sich nicht lesen lässt, zählt wie eine Entscheidung, deren Prüfungen nicht bestanden sind. Sie zählt nur Datensätze genau dieses Gegenstands, deren Prüfungen bestanden sind, abgesehen von den Prüfungen, die nur entscheiden, ob ein Mensch bestätigt, und deren Fehlschlag das Ergebnis selbst nicht in Zweifel stellt (`Check.counts_as_evidence`), und die ein Mensch bearbeitet hat; eine Änderung der Regel, der Vorlage, ihrer Folgefrage oder des Modells ist ein anderer Gegenstand und beginnt bei null. Zwei Regeln mit demselben Inhalt, etwa dieselbe Regel unter zwei Schlüsseln oder in zwei Unternehmen, teilen den Hash, nicht aber den Schlüssel, so dass jede ihre eigenen Belege braucht.
 
 | Parameter | Deterministische Regel | Regel mit Modellschritt |
 |---|---|---|

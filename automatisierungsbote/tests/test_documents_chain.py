@@ -28,7 +28,14 @@ from automatisierungsbote.packs.documents.supplier import SupplierRecord
 from automatisierungsbote.tests import documents_data as data
 from automatisierungsbote.tests import documents_taxes as taxes
 from automatisierungsbote.tests.test_documents_consensus import REFERENCE, document, receipt
-from automatisierungsbote.tests.test_documents_line_accounts import CHART, OFFICE, earlier
+from automatisierungsbote.tests.test_documents_line_accounts import (
+	CHART,
+	EQUIPMENT,
+	GOODS,
+	HOSTING,
+	OFFICE,
+	earlier,
+)
 
 THREE = tuple(earlier(day, tax_case="Domestic Input Tax") for day in (1, 2, 3))
 
@@ -59,6 +66,7 @@ class Reads:
 		lines=THREE,
 		rule=None,
 		computed=None,
+		default_account=None,
 	):
 		self.values = {
 			"einvoice": einvoice,
@@ -71,6 +79,7 @@ class Reads:
 			"lines": lines,
 			"rule": rule,
 			"computed": computed,
+			"default_account": default_account,
 		}
 		self.asked = []
 		self.planned = []
@@ -86,6 +95,10 @@ class Reads:
 	def chart(self, company):
 		self.asked.append("chart")
 		return CHART
+
+	def default_expense_account(self, company):
+		self.asked.append("default_expense_account")
+		return self.values["default_account"]
 
 	def suppliers(self):
 		return self.values["suppliers"]
@@ -150,10 +163,19 @@ def run(reads=None, value=None, given=None, **changes):
 	return chain.stage(reads, facts(**changes), readings(value) if given is None else given), reads
 
 
-def answered(tax_case="domestic", account="4930", **more):
+def answered(tax_case="domestic", account="4930", sure="yes", candidates="", **more):
 	return {
 		"assignment.tax_case": tax_case,
-		"assignment.lines": [{"line": "1", "account": account, "asset": "no", "reason": "r"}],
+		"assignment.lines": [
+			{
+				"line": "1",
+				"account": account,
+				"asset": "no",
+				"sure": sure,
+				"candidates": candidates,
+				"reason": "r",
+			}
+		],
 	} | more
 
 
@@ -658,6 +680,69 @@ class NoVatPrintedTest(TestCase):
 				self.assertEqual(preview["totals"], {"net": "120.00", "vat": "0.00", "gross": "120.00"})
 
 
+class AccountDoubtTest(TestCase):
+	"""A line whose account is in doubt still gives a complete draft, whose totals ERPNext works out."""
+
+	def conclude(self, reads, answer):
+		stage, _ = run(reads)
+		found = chain.conclude(stage.state, answer, "assignment")
+		return found, plans.invoice({**stage.facts, **found, **facts()}, {})
+
+	def test_the_default_expense_account_of_the_company_is_read_for_the_question(self):
+		stage, reads = run(Reads(default_account=GOODS.name))
+		self.assertEqual(stage.state.context.default_account, GOODS.name)
+		self.assertIn("default_expense_account", reads.asked)
+
+	def test_a_line_the_model_is_not_sure_of_is_a_complete_draft_whose_totals_erpnext_works_out(self):
+		reads = Reads()
+		found, preview = self.conclude(reads, answered(sure="no", candidates="4980"))
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual(
+			(line["account"], line["held"], line["doubt"], line["candidates"], line["doubt_reason"]),
+			(OFFICE.name, None, "line_account_uncertain", [HOSTING.name], None),
+		)
+		self.assertEqual((found["assignment_state"], found["lines_held"]), ("assigned", Decimal(1)))
+		self.assertFalse(found["account_is_majority"])
+		self.assertIsNotNone(found["tax_computed"])
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual(preview["expected"], preview["totals"])
+		self.assertEqual([item["expense_account"] for item in preview["items"]], [OFFICE.name])
+		self.assertEqual(
+			preview["account_doubts"],
+			[
+				{
+					"line": 1,
+					"name": line["name"],
+					"account": OFFICE.name,
+					"doubt": "line_account_uncertain",
+					"candidates": [HOSTING.name],
+					"reason": None,
+					"models": [],
+				}
+			],
+		)
+
+	def test_a_line_without_a_usable_account_takes_the_default_and_the_draft_is_complete(self):
+		found, preview = self.conclude(Reads(default_account=GOODS.name), answered(account="9999"))
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual(
+			(line["account"], line["held"], line["doubt"], line["doubt_reason"]),
+			(GOODS.name, None, "line_default_account", "line_account_not_offered"),
+		)
+		self.assertIsNotNone(found["tax_computed"])
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual(preview["items"][0]["expense_account"], GOODS.name)
+		self.assertEqual(preview["account_doubts"][0]["reason"], "line_account_not_offered")
+
+	def test_without_a_default_a_line_without_a_usable_account_keeps_the_document_without_a_draft(self):
+		found, preview = self.conclude(Reads(), answered(account=""))
+		(line,) = json.loads(found["booked_lines"])
+		self.assertEqual((line["account"], line["held"], line["doubt"]), (None, "line_no_account", None))
+		self.assertIsNone(found["tax_computed"])
+		self.assertEqual(preview["blockers"], [plans.LINES_HELD])
+		self.assertEqual(preview["account_doubts"], [])
+
+
 class HelpersTest(TestCase):
 	def test_a_line_that_is_held_names_its_code_and_what_it_prints_apart(self):
 		value = document()
@@ -693,7 +778,7 @@ class HelpersTest(TestCase):
 		reads = Reads()
 		then = chain.then(reads)
 		self.assertEqual(
-			(then.template, then.answer_as, then.version), ("documents.line_accounts", "assignment", 1)
+			(then.template, then.answer_as, then.version), ("documents.line_accounts", "assignment", 2)
 		)
 		stage = then.prepare(facts(), readings())
 		self.assertEqual(stage.facts["document_route"], "book")
@@ -820,11 +905,14 @@ class TwoModelsAccountTest(TestCase):
 	"""Two models answer the account question; what is booked must agree, the explanations need not."""
 
 	@staticmethod
-	def answer(tax_case="domestic", account="4930", asset="no", tax_reason="r", reason="r"):
+	def answer(
+		tax_case="domestic", account="4930", asset="no", tax_reason="r", reason="r", sure="yes", candidates=""
+	):
+		line = {"line": "1", "account": account, "asset": asset, "reason": reason}
 		return {
 			"assignment.tax_case": tax_case,
 			"assignment.tax_reason": tax_reason,
-			"assignment.lines": [{"line": "1", "account": account, "asset": asset, "reason": reason}],
+			"assignment.lines": [line | {"sure": sure, "candidates": candidates}],
 		}
 
 	@staticmethod
@@ -935,6 +1023,170 @@ class TwoModelsAssetTest(TestCase):
 		self.assertEqual(
 			template.comparable(mixed, {"line_items": '[{"line": 1, "line_net": "5.00"}]'}), mixed
 		)
+
+
+class TwoModelsDifferTest(TestCase):
+	"""Two models that answer a line differently: the line is a line in doubt, the draft is still made, and what each
+	model said is kept. A difference in the tax case or in the asset answer of one account still does not settle."""
+
+	@staticmethod
+	def answer(**changes):
+		return TwoModelsAccountTest.answer(**changes)
+
+	def settled(self, *answers, value=None, reads=None):
+		stage, _ = run(reads, value=document() if value is None else value)
+		template = line_accounts.TEMPLATE
+		given = [Given(f"text#{number}", answer) for number, answer in enumerate(answers, 1)]
+		sent = {key: stage.facts[key] for key in template.facts if key in stage.facts}
+		brought = template.comparable(given, sent)
+		result = settle(
+			QuestionKind.RECORD, "assignment", brought, template.core_fields, template.ignored_fields
+		)
+		return stage, result
+
+	def concluded(self, *answers, **options):
+		stage, result = self.settled(*answers, **options)
+		self.assertTrue(result.settled, result.detail())
+		found = chain.conclude(stage.state, result.facts, "assignment")
+		(line,) = json.loads(found["booked_lines"])
+		return result, found, line, plans.invoice({**stage.facts, **found, **facts()}, {})
+
+	def test_models_that_name_different_accounts_give_a_draft_with_the_line_in_doubt_and_what_each_said(self):
+		result, found, line, preview = self.concluded(
+			self.answer(), self.answer(account="4980", sure="no", candidates="3300")
+		)
+		self.assertEqual(
+			(line["account"], line["doubt"], line["candidates"]),
+			(OFFICE.name, "line_models_differ", [HOSTING.name, GOODS.name]),
+		)
+		self.assertEqual(
+			line["models"],
+			[
+				{"model": "1", "account": OFFICE.name, "sure": True},
+				{"model": "2", "account": HOSTING.name, "sure": False},
+			],
+		)
+		self.assertEqual(
+			result.facts["assignment.repaired"],
+			[
+				f"text#1:{line_accounts.MODELS_DIFFER}.lines.0",
+				f"text#2:{line_accounts.MODELS_DIFFER}.lines.0",
+			],
+		)
+		self.assertEqual((found["lines_held"], found["account_is_majority"]), (Decimal(1), False))
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual(preview["expected"], preview["totals"])
+		self.assertEqual(preview["account_doubts"][0]["models"], line["models"])
+
+	def test_the_first_model_that_gives_an_offered_account_is_taken(self):
+		for first, second in (("9999", "4980"), ("", "4980")):
+			with self.subTest(first=first):
+				_result, _found, line, _preview = self.concluded(
+					self.answer(account=first), self.answer(account=second)
+				)
+				self.assertEqual((line["account"], line["doubt"]), (HOSTING.name, "line_models_differ"))
+				self.assertEqual(line["models"][0], {"model": "1", "account": first, "sure": True})
+
+	def test_where_no_model_gives_a_usable_account_the_line_takes_the_default_expense_account(self):
+		_result, _found, line, preview = self.concluded(
+			self.answer(account="9999"), self.answer(account=""), reads=Reads(default_account=GOODS.name)
+		)
+		self.assertEqual(
+			(line["account"], line["doubt"], line["doubt_reason"]),
+			(GOODS.name, "line_default_account", "line_account_not_offered"),
+		)
+		self.assertEqual([said["account"] for said in line["models"]], ["9999", ""])
+		self.assertEqual(preview["blockers"], [])
+
+	def test_one_model_sure_and_the_other_not_is_a_line_in_doubt_with_the_candidates_of_both(self):
+		_result, _found, line, _preview = self.concluded(
+			self.answer(candidates="3300"), self.answer(sure="no", candidates="4980; 3300")
+		)
+		self.assertEqual((line["account"], line["doubt"]), (OFFICE.name, "line_models_differ"))
+		self.assertEqual(line["candidates"], [GOODS.name, HOSTING.name])
+
+	def test_an_answer_of_one_model_without_its_sureness_or_without_the_line_is_in_doubt(self):
+		first = self.answer()
+		del first["assignment.lines"][0]["sure"]
+		_result, _found, line, _preview = self.concluded(first, self.answer())
+		self.assertEqual(line["doubt"], "line_models_differ")
+		missing = self.answer(account="4980")
+		missing["assignment.lines"] = []
+		_result, _found, line, _preview = self.concluded(missing, self.answer(account="4980"))
+		self.assertEqual((line["account"], line["doubt"]), (HOSTING.name, "line_models_differ"))
+		self.assertEqual(line["models"][0], {"model": "1", "account": "", "sure": False})
+
+	def test_a_line_both_models_answer_alike_and_are_sure_of_is_sure_and_left_as_it_is(self):
+		result, found, line, _preview = self.concluded(self.answer(), self.answer(reason="other"))
+		self.assertEqual((line["doubt"], line["models"], found["lines_held"]), (None, [], Decimal(0)))
+		self.assertNotIn("assignment.repaired", result.facts)
+		_result, _found, unsure, _preview = self.concluded(
+			self.answer(sure="no", candidates="4980"), self.answer(sure="no", candidates="3300")
+		)
+		self.assertEqual((unsure["doubt"], unsure["candidates"]), ("line_account_uncertain", [HOSTING.name]))
+
+	def test_where_the_accounts_differ_the_asset_answer_goes_with_the_account_taken(self):
+		dear = document(("800.01",))
+		_result, found, line, _preview = self.concluded(
+			self.answer(account="0420", asset="yes"), self.answer(account="4930", asset="no"), value=dear
+		)
+		self.assertEqual(
+			(line["account"], line["treatment"], line["doubt"]),
+			(EQUIPMENT.name, "asset", "line_models_differ"),
+		)
+		self.assertEqual(found["assignment_state"], "assigned")
+
+	def test_a_difference_in_the_tax_case_or_in_the_asset_answer_of_one_account_keeps_the_answer_unsettled(
+		self,
+	):
+		for changes, value, field in (
+			({"tax_case": "no_tax"}, document(), "tax_case"),
+			({"tax_case": "no_tax", "account": "4980"}, document(), "tax_case"),
+			({"asset": "yes"}, document(("800.01",)), "lines.0.asset"),
+		):
+			with self.subTest(field=field, changes=changes):
+				stage, result = self.settled(self.answer(), self.answer(**changes), value=value)
+				self.assertEqual(result.detail(), f"text#1 vs text#2: {field}")
+				found = chain.conclude(stage.state, None, "assignment")
+				self.assertEqual((found["assignment_state"], found["booked_lines"]), ("held", None))
+				self.assertEqual(plans.invoice({**stage.facts, **found, **facts()}, {})["items"], [])
+
+	def test_lines_the_models_give_in_another_order_are_matched_by_their_number(self):
+		def two(first, second):
+			return {
+				"assignment.tax_case": "domestic",
+				"assignment.tax_reason": "r",
+				"assignment.lines": [
+					{"line": number, "account": "4930", "asset": asset, "sure": "yes", "reason": "r"}
+					for number, asset in (first, second)
+				],
+			}
+
+		value = document(("60.00", "40.00"))
+		stage, result = self.settled(
+			two(("1", "yes"), ("2", "no")), two(("2", "no"), ("1", "no")), value=value
+		)
+		self.assertTrue(result.settled, result.detail())
+		self.assertEqual([entry["line"] for entry in result.facts["assignment.lines"]], ["1", "2"])
+		self.assertEqual(
+			result.facts["assignment.repaired"],
+			[f"text#1:{line_accounts.ASSET_SAME_TREATMENT}.lines.0.asset"],
+		)
+		found = chain.conclude(stage.state, result.facts, "assignment")
+		self.assertEqual(found["lines_held"], Decimal(0))
+		self.assertEqual(plans.invoice({**stage.facts, **found, **facts()}, {})["blockers"], [])
+
+	def test_answers_the_comparison_cannot_line_up_are_left_as_they_are(self):
+		template = line_accounts.TEMPLATE
+		twice = self.answer()
+		twice["assignment.lines"] = twice["assignment.lines"] * 2
+		for odd in (
+			[Given("text#1", self.answer())],
+			[Given("text#1", twice), Given("text#2", self.answer(account="4980"))],
+			[Given("text#1", {"assignment.lines": [{"line": "x"}]}), Given("text#2", self.answer())],
+		):
+			with self.subTest(odd=odd):
+				self.assertEqual(template.comparable(odd, {}), odd)
 
 
 def pieces():

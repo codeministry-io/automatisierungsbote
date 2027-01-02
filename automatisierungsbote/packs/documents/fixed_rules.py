@@ -55,6 +55,9 @@ NO_COUNTRY_PREFIXES = frozenset({"EU"})
 
 LOW_VALUE_LIMIT = Decimal("800")
 """The net price per piece up to which a durable movable good is an expense (§ 6 Abs. 2 EStG)."""
+RECORD_FREE_LIMIT = Decimal(250)
+"""The net price per piece up to which a low-value good needs no record of its own (§ 6 Abs. 2 Satz 4 EStG); above it,
+up to `LOW_VALUE_LIMIT`, it is written off at once but kept on a record or account of its own."""
 SMALL_AMOUNT_LIMIT = Decimal(250)
 SMALL_AMOUNT_CURRENCY = "EUR"
 SMALL_AMOUNT_TYPES = ("invoice", "receipt")
@@ -257,6 +260,7 @@ class Parameters:
 	home_country: str = HOME_COUNTRY
 	eu_countries: frozenset[str] = EU_MEMBER_STATES
 	low_value_limit: Decimal = LOW_VALUE_LIMIT
+	record_free_limit: Decimal = RECORD_FREE_LIMIT
 	hardware_useful_life_years: int = HARDWARE_USEFUL_LIFE_YEARS
 	device_terms: tuple[str, ...] = DEVICE_TERMS
 	accessory_terms: tuple[str, ...] = (*ACCESSORY_TERMS, *CONSUMABLE_TERMS, COMPATIBILITY_PATTERN)

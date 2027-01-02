@@ -7,7 +7,7 @@ confirmation, because nothing sound can be made of it: the addressee is not the 
 the document has been seen, a fixed rule is not respected, a line has no account, the totals do not reproduce, the
 period is closed, the currency is not the company's, the bundle is held. A check that **only bars automation**
 (`confirmation_only`) turns a certain result into a proposal and says why, and a person who confirms the proposal
-confirms despite it: the rule is one that only proposes.
+confirms despite it: the rule is one that only proposes, or the account of a line is in doubt.
 
 The codes of the reasons are part of the public contract."""
 
@@ -38,6 +38,7 @@ TARGET = "documents.attach_target_known"
 VAT_PRINTED = "documents.vat_printed"
 RECIPIENT_PRINTED = "documents.recipient_printed"
 NUMBER_PRINTED = "documents.number_printed"
+ACCOUNTS_SURE = "documents.accounts_sure"
 
 TITLES = {
 	ADDRESSEE: "The document is addressed to the company",
@@ -57,6 +58,7 @@ TITLES = {
 	VAT_PRINTED: "The document prints its VAT or why it charges none",
 	RECIPIENT_PRINTED: "The document names the company as its recipient",
 	NUMBER_PRINTED: "The document prints its number",
+	ACCOUNTS_SURE: "The account of every line is sure",
 }
 """The English titles of the checks, which the user interface translates."""
 
@@ -80,6 +82,7 @@ SENTENCES = {
 	"lines_not_assigned": "The invoice cannot be made: {detail}.",
 	"totals_reproduce": "ERPNext works out the totals the document prints.",
 	"totals_differ": "ERPNext would work out other totals than the document prints: {detail}. Check the lines, the discount and the tax template.",
+	"totals_not_worked_out": "ERPNext has not worked out the totals, because the invoice cannot be made: {detail}.",
 	"period_open": "The posting date lies in an open period.",
 	"period_closed": "The posting date lies in a closed period (closed through {detail}). Choose a later posting date.",
 	"currency_is_company_currency": "The document is in the currency of the company.",
@@ -107,6 +110,10 @@ SENTENCES = {
 	"no_vat_printed": "The document prints no VAT and does not say why; the tax case is {detail}. Confirm that the seller charges no VAT, or enter the VAT the document shows.",
 	"attach_target_known": "The document belongs to {detail}.",
 	"attach_target_missing": "The invoice the document belongs to is not known.",
+	"accounts_sure": "The model is sure of the account of every line.",
+	"accounts_in_doubt": "The account of these lines needs a person (the number and name of each line, the account of the draft and in brackets the other accounts weighed): {detail}. The decision and the draft name each line; check them before the invoice is submitted.",
+	"accounts_not_checked": "No invoice is made for this document, so the account of its lines is not checked.",
+	"accounts_not_listed": "The decision does not list the lines whose account is in doubt, because it was made before they were listed. Check the account of every line before the invoice is submitted.",
 }
 """The sentences of the reasons, English source texts with the detail as `{detail}`."""
 
@@ -203,6 +210,13 @@ def totals_reproduce(facts: Mapping[str, object], preview: Mapping[str, object])
 			"totals_differ",
 			f"ERPNext could not work them out: {preview['computed_error']}",
 		)
+	if not isinstance(worked, Mapping):
+		blockers = preview.get("blockers")
+		problem = preview.get("tax_problem")
+		why = [str(code) for code in blockers] if isinstance(blockers, list | tuple) else []
+		why += [str(problem.get("code"))] if isinstance(problem, Mapping) else []
+		if why:
+			return _result(TOTALS, False, "", "totals_not_worked_out", ", ".join(why))
 	if not isinstance(printed, Mapping) or not isinstance(worked, Mapping):
 		return _result(TOTALS, False, "", "totals_differ", "no totals")
 	differing = [
@@ -360,6 +374,30 @@ def vat_printed(facts: Mapping[str, object], preview: Mapping[str, object]) -> C
 	return _result(VAT_PRINTED, False, "", "no_vat_printed", case or "none")
 
 
+def _doubt(entry: Mapping[str, object]) -> str:
+	"""A line whose account is in doubt, as the reason names it in any language: its number and name, the account of
+	the draft, and in brackets the other accounts weighed; why the line is in doubt the decision says in words."""
+	others = entry.get("candidates")
+	weighed = ", ".join(str(name) for name in others) if isinstance(others, list | tuple) else ""
+	head = " ".join(str(part) for part in (entry.get("line"), entry.get("name")) if part)
+	return f"{head}: {entry.get('account') or '-'}" + (f" ({weighed})" if weighed else "")
+
+
+def accounts_sure(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
+	"""Passes where the model is sure of the account of every line. A line it is not sure of, and one that takes the
+	company's default expense account, needs a person, whatever the rule: neither is ever booked on its own. A
+	preview that does not list them fails too. A reverse charge that shows VAT makes no invoice, so its lines are not
+	named here; its hold is the reason."""
+	problem = preview.get("tax_problem")
+	if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED:
+		return _result(ACCOUNTS_SURE, True, "accounts_not_checked", "")
+	listed = preview.get("account_doubts")
+	if not isinstance(listed, list | tuple):
+		return _result(ACCOUNTS_SURE, False, "", "accounts_not_listed")
+	detail = "; ".join(_doubt(entry) for entry in listed if isinstance(entry, Mapping))
+	return _result(ACCOUNTS_SURE, not listed, "accounts_sure", "accounts_in_doubt", detail)
+
+
 def automatic_allowed(facts: Mapping[str, object], preview: Mapping[str, object]) -> CheckResult:
 	return _result(
 		AUTOMATIC, preview.get("proposal_only") is not True, "automatic_allowed", "proposal_only_rule"
@@ -395,14 +433,26 @@ CHECKS: tuple[tuple[str, Evaluate, tuple[str, ...], bool], ...] = (
 	(VAT_PRINTED, vat_printed, (plans.DRAFT_INVOICE,), True),
 	(RECIPIENT_PRINTED, recipient_printed, (plans.DRAFT_INVOICE,), True),
 	(NUMBER_PRINTED, number_printed, (plans.DRAFT_INVOICE,), True),
+	(ACCOUNTS_SURE, accounts_sure, (plans.DRAFT_INVOICE,), True),
 	(TARGET, attach_target_known, (plans.ATTACH_TO_INVOICE,), False),
 )
 """Every check: its name, its function, the actions it applies to and whether it only bars automation."""
+NOT_EVIDENCE = frozenset({ACCOUNTS_SURE})
+"""The checks that only bar automation but whose failure says the draft itself is in doubt: a decision that failed one
+never counts for the hit-rate gate (`Check.counts_as_evidence`)."""
 
 
 def declarations() -> tuple[Check, ...]:
 	"""The checks as the registry declares them."""
 	return tuple(
-		Check(name, evaluate, actions, title=TITLES[name], explain=explain, confirmation_only=only)
+		Check(
+			name,
+			evaluate,
+			actions,
+			title=TITLES[name],
+			explain=explain,
+			confirmation_only=only,
+			counts_as_evidence=name not in NOT_EVIDENCE,
+		)
 		for name, evaluate, actions, only in CHECKS
 	)

@@ -44,6 +44,7 @@ INFORMATIONAL = {
 	("automation_decision.js", "decisions.later_decision"),
 	("automation_rule.js", "engine.evaluated_again"),
 	("purchase_invoice.js", "documents_upload.queue_prefill"),
+	("purchase_invoice.js", "documents_upload.draft_doubts"),
 }
 """The calls that only inform: a note, a count, a poll. When one fails the person sees nothing (`silent`), and a read
 is sent as GET where the call sets it."""
@@ -54,6 +55,7 @@ READ_AS_GET = {
 	("automation_decision.js", "decisions.later_decision"),
 	("automation_rule.js", "engine.evaluated_again"),
 	("purchase_invoice.js", "documents_upload.queue_prefill"),
+	("purchase_invoice.js", "documents_upload.draft_doubts"),
 }
 DYNAMIC = {"automation_decision.js": 1, "bank_posting_settings.js": 1}
 """The scripts that call a method whose name they build at run time, and how many such calls each has."""

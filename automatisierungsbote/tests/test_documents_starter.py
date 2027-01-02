@@ -11,6 +11,7 @@ from unittest import TestCase
 
 from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.display import Formatter, render
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import ModelAnswer, Outcome
@@ -21,6 +22,7 @@ from automatisierungsbote.packs import documents
 from automatisierungsbote.packs.documents import (
 	actions,
 	chain,
+	checks,
 	document_facts,
 	duplicates,
 	intake,
@@ -28,13 +30,14 @@ from automatisierungsbote.packs.documents import (
 	schema,
 	starter,
 	structure_templates,
+	views,
 )
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.rules import rule_from_fields
 from automatisierungsbote.tests import documents_files as invented
 from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
 from automatisierungsbote.tests.test_documents_consensus import document
-from automatisierungsbote.tests.test_documents_line_accounts import earlier
+from automatisierungsbote.tests.test_documents_line_accounts import GOODS, earlier
 from automatisierungsbote.tests.test_evaluation import SUBJECT
 from automatisierungsbote.tests.test_evaluation_readings import FIRST, SECOND, Script
 
@@ -48,7 +51,7 @@ ANSWER = json.dumps(
 	{
 		"tax_case": "domestic",
 		"reason": "usual",
-		"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "usual"}],
+		"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "usual"}],
 	}
 )
 
@@ -114,6 +117,11 @@ def registry(
 def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	"""A starter rule as a released rule of the mode, read as the site reads a rule document."""
 	item = next(rule for rule in starter.starter_rules() if rule.case == case_)
+	return released_item(registry_, item, mode, suffix)
+
+
+def released_item(registry_: Registry, item: starter.StarterRule, mode: Mode, suffix: str = "ext"):
+	"""A rule of the shape of a starter rule as a released rule of the mode, read as the site reads a rule document."""
 	fields = {
 		"rule_key": item.key(suffix),
 		"version": 1,
@@ -139,11 +147,13 @@ def evaluate(
 	only=None,
 	extra=(),
 	xml_only=False,
+	own=(),
 	second=None,
 	**file,
 ):
-	"""The decision of a file for the starter rules, asked of one model that gives the answers in order, and of a
-	second model with the answers `second` where given; `file` passes on what `registry` takes of the file."""
+	"""The decision of a file for the starter rules, and for rules of a company's own (`own`, each a `StarterRule`
+	with its mode), asked of one model that gives the answers in order, and of a second model with the answers
+	`second` where given; `file` passes on what `registry` takes of the file."""
 	reads = reads or Reads(lines=NINETEEN)
 	built = registry(reads, xml_only, **file)
 	text = json.dumps(schema.complete(document() if value is None else value))
@@ -165,6 +175,7 @@ def evaluate(
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
 	]
 	rules += [released(built, name, shadow, "shd") for name, shadow in extra]
+	rules += [released_item(built, item, own_mode, "own") for item, own_mode in own]
 	return evaluate_case(case, built, rules), script
 
 
@@ -211,7 +222,7 @@ class EndToEndTest(TestCase):
 			{
 				"tax_case": "domestic",
 				"reason": "r",
-				"lines": [{"line": "1", "account": "4930", "asset": "no", "reason": "r"}],
+				"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"}],
 			}
 		)
 		text = json.dumps(schema.complete(value))
@@ -265,6 +276,181 @@ class EndToEndTest(TestCase):
 		decision = evaluated.decision
 		self.assertEqual((decision.mode, decision.execute, evaluated.action), (Mode.SHADOW, False, None))
 		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+
+UNSURE = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [
+			{
+				"line": "1",
+				"account": "4930",
+				"asset": "no",
+				"sure": "no",
+				"candidates": "4980",
+				"reason": "either",
+			}
+		],
+	}
+)
+NO_ACCOUNT = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "", "asset": "no", "reason": "r"}],
+	}
+)
+BOOK_EVERYTHING = starter.StarterRule(
+	"own_book",
+	"Book every invoice",
+	"documents.draft_invoice",
+	{"post_on_receipt": False, "proposal_only": False},
+	(starter.BOOK,),
+)
+"""A company's own rule that may book every document the route books, whatever the gate."""
+
+
+def text_of(value=None):
+	return json.dumps(schema.complete(document() if value is None else value))
+
+
+def failed(decision):
+	return {check.check: check.reason.code for check in decision.checks if not check.passed}
+
+
+class AccountInDoubtEndToEndTest(TestCase):
+	"""A settled document always gets a draft in the mode Proposal, and a line whose account is in doubt never
+	reaches automatic execution."""
+
+	def test_a_cold_start_with_a_line_the_model_is_not_sure_of_gets_a_complete_draft_a_person_can_confirm(
+		self,
+	):
+		evaluated, _script = evaluate(
+			Reads(lines=()), mode=Mode.PROPOSAL, answers=[text_of(), text_of(), UNSURE]
+		)
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
+		(item,) = decision.preview["items"]
+		self.assertEqual(item["expense_account"], "4930 - Office supplies - MH")
+		self.assertEqual(
+			failed(decision),
+			{
+				"documents.automatic_allowed": "proposal_only_rule",
+				"documents.accounts_sure": "accounts_in_doubt",
+			},
+		)
+		only_automation = {name for name, _function, _actions, only in checks.CHECKS if only}
+		self.assertTrue(set(failed(decision)) <= only_automation)
+
+	def test_a_line_without_a_usable_account_takes_the_default_expense_account_in_the_draft(self):
+		reads = Reads(lines=(), default_account=GOODS.name)
+		evaluated, _script = evaluate(reads, mode=Mode.PROPOSAL, answers=[text_of(), text_of(), NO_ACCOUNT])
+		decision = evaluated.decision
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["items"][0]["expense_account"], GOODS.name)
+		self.assertEqual(failed(decision)["documents.accounts_sure"], "accounts_in_doubt")
+		self.assertNotIn("documents.totals_reproduce", failed(decision))
+
+	def test_a_line_the_model_is_not_sure_of_never_meets_the_rule_that_may_book_even_where_the_history_does(
+		self,
+	):
+		evaluated, _script = evaluate(answers=[text_of(), text_of(), UNSURE])
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual((decision.facts["lines_held"], decision.facts["account_is_majority"]), (1, False))
+		self.assertTrue(decision.facts["tax_case_is_latest"] and not decision.facts["supplier_new"])
+		alone, _script = evaluate(answers=[text_of(), text_of(), UNSURE], only=["invoice"])
+		self.assertEqual((alone.decision.rules, alone.decision.execute, alone.action), ((), False, None))
+
+	def test_a_rule_of_its_own_that_books_every_invoice_still_leaves_a_line_in_doubt_to_a_person(self):
+		own = [(BOOK_EVERYTHING, Mode.AUTOMATIC)]
+		evaluated, _script = evaluate(answers=[text_of(), text_of(), UNSURE], only=["file_away"], own=own)
+		decision = evaluated.decision
+		self.assertEqual(decision.rules[0].key, "documents.own_book.own")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(failed(decision), {"documents.accounts_sure": "accounts_in_doubt"})
+		sure, _script = evaluate(only=["file_away"], own=own)
+		self.assertEqual((sure.decision.outcome, sure.decision.execute), (Outcome.CERTAIN, True))
+
+
+OTHER_ACCOUNT = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "4980", "asset": "no", "sure": "yes", "reason": "hosting"}],
+	}
+)
+NO_TAX = json.dumps(
+	{
+		"tax_case": "no_tax",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "usual"}],
+	}
+)
+
+
+class TwoModelsEndToEndTest(TestCase):
+	"""A company that names a second model: a line the models answer differently is a line in doubt of a complete
+	draft, never a missing one, and never booked without a person; a tax case they answer differently makes no draft."""
+
+	def two(self, first, second, reads=None, **options):
+		text = text_of()
+		return evaluate(reads, answers=[text, text, first], second=[text, text, second], **options)[
+			0
+		].decision
+
+	def test_a_company_without_history_gets_a_complete_draft_that_names_the_line_and_both_accounts(self):
+		decision = self.two(ANSWER, OTHER_ACCOUNT, Reads(lines=()), mode=Mode.PROPOSAL)
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
+		self.assertEqual(decision.preview["items"][0]["expense_account"], "4930 - Office supplies - MH")
+		said = [render(item, Formatter()) for item in views.describe_invoice(decision.preview).why]
+		self.assertIn("Line 1: the model of the company answered 4930 - Office supplies - MH (sure).", said)
+		self.assertIn("Line 1: the second model answered 4980 - Hosting and services - MH (sure).", said)
+		self.assertEqual(
+			failed(decision),
+			{
+				"documents.automatic_allowed": "proposal_only_rule",
+				"documents.accounts_sure": "accounts_in_doubt",
+			},
+		)
+
+	def test_models_that_agree_and_are_sure_book_as_one_model_does(self):
+		decision = self.two(ANSWER, ANSWER)
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual(decision.facts["lines_held"], 0)
+
+	def test_a_line_the_models_answer_differently_is_never_booked_on_its_own(self):
+		decision = self.two(ANSWER, OTHER_ACCOUNT)
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual((decision.facts["lines_held"], decision.facts["account_is_majority"]), (1, False))
+		own = self.two(ANSWER, OTHER_ACCOUNT, only=["file_away"], own=[(BOOK_EVERYTHING, Mode.AUTOMATIC)])
+		self.assertEqual(own.rules[0].key, "documents.own_book.own")
+		self.assertEqual((own.outcome, own.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(failed(own), {"documents.accounts_sure": "accounts_in_doubt"})
+
+	def test_a_tax_case_the_models_answer_differently_makes_no_draft_and_says_why(self):
+		decision = self.two(ANSWER, NO_TAX, Reads(lines=()), mode=Mode.PROPOSAL)
+		self.assertFalse(decision.execute)
+		self.assertIn(
+			("readings_disagree", "assignment: text#1 vs text#2: tax_case"),
+			[(reason.code, reason.detail) for reason in decision.reasons],
+		)
+		self.assertIsNone(decision.facts.get("booked_lines"))
+		self.assertEqual((decision.preview["items"], decision.preview["blockers"]), ((), ("answer_missing",)))
+		self.assertEqual(failed(decision)["documents.lines_assigned"], "lines_not_assigned")
+		checked = {check.check: check.reason.detail for check in decision.checks}
+		self.assertEqual(checked["documents.lines_assigned"], "answer_missing")
+		self.assertEqual(checked["documents.totals_reproduce"], "answer_missing")
 
 
 class EInvoiceAloneTest(TestCase):
@@ -447,8 +633,8 @@ class TaxesEndToEndTest(TestCase):
 				"tax_case": "domestic",
 				"reason": "r",
 				"lines": [
-					{"line": "1", "account": "4930", "asset": "no", "reason": "r"},
-					{"line": "2", "account": "4930", "asset": "no", "reason": "r"},
+					{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"},
+					{"line": "2", "account": "4930", "asset": "no", "sure": "yes", "reason": "r"},
 				],
 			}
 		)

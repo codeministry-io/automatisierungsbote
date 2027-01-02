@@ -1,7 +1,7 @@
 """The hit-rate gate: whether a rule version may go from `shadow` to `automatic`.
 
 The gate reads plain records of shadow decisions: for whom they were made (the rule key and hash, and for a model
-step the template, its version and the model), when, whether the checks passed, and whether what the rule would have done
+step the template, its version, the version of its follow-up and the model), when, whether the checks passed, and whether what the rule would have done
 agreed with what a person finally did (`None` while nobody has handled the case). It counts only the records of
 exactly the subject asked about, whose checks passed and which a person has handled; any change of the rule, the
 template or the model is another subject, so it starts from zero. Two rules with the same content, such as the same
@@ -20,7 +20,7 @@ explains itself with a reason for each condition that is not met."""
 
 import calendar
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -34,14 +34,17 @@ class GateInputError(ValueError):
 
 @dataclass(frozen=True)
 class GateSubject:
-	"""What a count belongs to: the rule key and hash, and for a model step the template, its version and the model.
-	The key is given by name, `rule_key=...`."""
+	"""What a count belongs to: the rule key and hash, and for a model step the template, its version and the model,
+	and the version of the follow-up of the template where it has one (`follow_up_version`). The key is given by name,
+	`rule_key=...`. A record of a decision whose follow-up was not asked, such as a document filed away, names no
+	version of the follow-up and counts for any (`same_subject`)."""
 
 	rule_hash: str
 	template: str | None = None
 	template_version: int | None = None
 	model: str | None = None
 	rule_key: str = field(kw_only=True)
+	follow_up_version: int | None = field(default=None, kw_only=True)
 
 	def __post_init__(self) -> None:
 		if not isinstance(self.rule_hash, str) or len(self.rule_hash) != 64:
@@ -60,6 +63,11 @@ class GateSubject:
 			raise GateInputError(
 				"a model step names its template, the template's version and the model, all three"
 			)
+		follow = self.follow_up_version
+		if follow is not None and (
+			self.template is None or isinstance(follow, bool) or not isinstance(follow, int) or follow < 1
+		):
+			raise GateInputError("the version of a follow-up is a number from 1, and only of a model step")
 
 	@property
 	def has_model_step(self) -> bool:
@@ -115,6 +123,14 @@ class GateVerdict:
 	reasons: tuple[Reason, ...]
 
 
+def same_subject(recorded: GateSubject, judged: GateSubject) -> bool:
+	"""Whether a record counts for the subject judged: the same subject, where a record without a version of the
+	follow-up, because its follow-up was not asked, stands for every version of it."""
+	if recorded.follow_up_version is None:
+		recorded = replace(recorded, follow_up_version=judged.follow_up_version)
+	return recorded == judged
+
+
 def add_months(moment: datetime, months: int) -> datetime:
 	"""The same time a number of calendar months later; a day the month lacks becomes its last day."""
 	index = moment.month - 1 + months
@@ -152,11 +168,11 @@ def hit_rate_gate(
 		(
 			record
 			for record in records
-			if record.subject == subject and record.checks_passed and record.agreed is not None
+			if same_subject(record.subject, subject) and record.checks_passed and record.agreed is not None
 		),
 		key=lambda record: record.decided_at,
 	)
-	ignored = sum(1 for record in records if record.subject != subject)
+	ignored = sum(1 for record in records if not same_subject(record.subject, subject))
 	agreed = sum(1 for record in counted if record.agreed)
 	first = counted[0].decided_at if counted else None
 	last = counted[-1].decided_at if counted else None

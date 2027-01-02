@@ -26,7 +26,15 @@ from automatisierungsbote.core.display import (
 	Term,
 	VoucherView,
 )
-from automatisierungsbote.packs.documents import chain, checks, consensus, plans, record, site_values
+from automatisierungsbote.packs.documents import (
+	chain,
+	checks,
+	consensus,
+	line_accounts,
+	plans,
+	record,
+	site_values,
+)
 from automatisierungsbote.packs.documents import facts as consensus_facts
 
 INVOICE = "Purchase Invoice"
@@ -50,6 +58,31 @@ FILES_MOVED = "The files {files} are moved out of the intake; nothing is booked.
 PROPOSED_AT = "The tax case is reverse charge by the seat of the issuer; the invoice {number} of the supplier gets a comment that proposes it."
 TAX_AT_RATE = "Tax at {rate} %: the document prints {printed}, ERPNext works out {worked}."
 ITEM_TEMPLATE_AT_RATE = "The items at {rate} % get the item tax template {name}."
+LINE_UNCERTAIN = "Line {line} ({name}): the model is not sure of the account. The draft takes {account}; the model also weighed {candidates}. Check the account of this line."
+LINE_DEFAULT = "Line {line} ({name}): the model gave no usable account ({reason}). The draft takes the default expense account of the company, {account}. Check the account of this line."
+LINE_MODELS_DIFFER = "Line {line} ({name}): the models answered differently. The draft takes {account}; also weighed: {candidates}. Check the account of this line."
+MODEL_SAID = {
+	"1": "Line {line}: the model of the company answered {account} ({sureness}).",
+	"2": "Line {line}: the second model answered {account} ({sureness}).",
+}
+"""What each model answered for a line the models answered differently, by its position: the Model and the Second
+Model of the company's settings."""
+SURE = "sure"
+NOT_SURE = "not sure"
+NO_ACCOUNT_GIVEN = "no account"
+NO_OTHER_ACCOUNT = "no other account"
+DRAFT_DOUBTS = (
+	"The rules are not sure of the account of some lines of this draft. Check them before you submit it:"
+)
+"""The head of the list of lines in doubt that the draft's timeline and its form show (`account_doubt_sentences`)."""
+UNUSABLE = {
+	"line_no_account": "no account given",
+	"line_account_not_offered": "an account that is not offered",
+	"line_not_answered": "no answer for the line",
+	"line_answered_twice": "two different answers for the line",
+	"asset_rule_contradicted": "an asset account for an expense",
+}
+"""Why the answer gave a line no usable account, in words, by the code the line records."""
 NOT_STATED = "not stated"
 PAYABLE = "payable account of the supplier"
 NONE_FILES = "no file"
@@ -102,6 +135,7 @@ CASES = {
 BLOCKERS = {
 	plans.NO_RECORD: "the record of the document is missing",
 	plans.NO_LINES: "the document has no lines to book",
+	plans.NO_ANSWER: "the question of the account of each line has no settled answer; the reasons of the decision say why",
 	plans.LINES_HELD: "a line has no account",
 	plans.DOCUMENT_CHARGE: "a charge of the whole document is not taken over",
 	plans.RETURN_DISCOUNT: "a discount of the whole document is not taken over on a credit note",
@@ -135,6 +169,16 @@ TEXTS = (
 	PAYABLE,
 	TAX_AT_RATE,
 	ITEM_TEMPLATE_AT_RATE,
+	LINE_UNCERTAIN,
+	LINE_DEFAULT,
+	LINE_MODELS_DIFFER,
+	*MODEL_SAID.values(),
+	SURE,
+	NOT_SURE,
+	NO_ACCOUNT_GIVEN,
+	NO_OTHER_ACCOUNT,
+	DRAFT_DOUBTS,
+	*UNUSABLE.values(),
 	NONE_FILES,
 	DOCUMENT,
 	*(label for label, _key in DOCUMENT_ROWS),
@@ -308,6 +352,9 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 			)
 		)
 		states.append("info" if _amount(entry.get("printed")) == _amount(entry.get("worked")) else "failed")
+	for sentence in account_doubt_sentences(preview):
+		why.append(sentence)
+		states.append("failed")
 	for rate, name in sorted(_item_templates_by_rate(preview).items()):
 		why.append(Sentence(ITEM_TEMPLATE_AT_RATE, {"rate": rate, "name": Link("Item Tax Template", name)}))
 		states.append("info")
@@ -365,6 +412,63 @@ def describe_invoice(preview: Mapping[str, Any]) -> ProposalView:
 		what=what,
 		why_states=tuple(states),
 	)
+
+
+def _account(name: object) -> object:
+	text = _text(name)
+	return Link(ACCOUNT, text) if text else Term(NOT_STATED)
+
+
+def _doubt(entry: Mapping[str, Any]) -> Sentence:
+	"""A line whose account needs a person: which line, the account the draft takes, and the other accounts the model
+	weighed, or why the answer gave none that could be used."""
+	values: dict[str, object] = {
+		"line": str(entry.get("line")),
+		"name": _text(entry.get("name")) or Term(NOT_STATED),
+		"account": _account(entry.get("account")),
+	}
+	if entry.get("doubt") == line_accounts.DoubtCode.DEFAULT:
+		reason = str(entry.get("reason"))
+		return Sentence(
+			LINE_DEFAULT, values | {"reason": Term(UNUSABLE[reason]) if reason in UNUSABLE else reason}
+		)
+	names = [str(name) for name in entry.get("candidates") or ()]
+	text = (
+		LINE_MODELS_DIFFER if entry.get("doubt") == line_accounts.DoubtCode.MODELS_DIFFER else LINE_UNCERTAIN
+	)
+	return Sentence(text, values | {"candidates": ", ".join(names) or Term(NO_OTHER_ACCOUNT)})
+
+
+def account_doubt_sentences(preview: Mapping[str, Any]) -> list[Sentence]:
+	"""Each line of a preview whose account is in doubt, in sentences: which line, the account the draft takes, the
+	other accounts weighed or why the answer gave none, and what each model said where they answered differently. The
+	decision, the timeline of the draft and its form show the same. A reverse charge that shows VAT makes no draft
+	whatever its lines, so its hold is named alone."""
+	problem = preview.get("tax_problem")
+	if isinstance(problem, Mapping) and problem.get("code") == plans.REVERSE_CHARGE_VAT_PRINTED:
+		return []
+	return [
+		sentence
+		for entry in preview.get("account_doubts") or ()
+		if isinstance(entry, Mapping)
+		for sentence in (_doubt(entry), *_models_said(entry))
+	]
+
+
+def _models_said(entry: Mapping[str, Any]) -> list[Sentence]:
+	"""What each model answered for a line the models answered differently, one sentence each."""
+	return [
+		Sentence(
+			MODEL_SAID.get(str(said.get("model")), MODEL_SAID["2"]),
+			{
+				"line": str(entry.get("line")),
+				"account": _text(said.get("account")) or Term(NO_ACCOUNT_GIVEN),
+				"sureness": Term(SURE if said.get("sure") else NOT_SURE),
+			},
+		)
+		for said in entry.get("models") or ()
+		if isinstance(said, Mapping)
+	]
 
 
 def _item_templates_by_rate(preview: Mapping[str, Any]) -> dict[str, str]:
