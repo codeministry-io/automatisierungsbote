@@ -9,11 +9,13 @@ from datetime import date, datetime
 from decimal import Decimal
 from unittest import TestCase
 
+from automatisierungsbote.core import provider_retry
 from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
-from automatisierungsbote.core.outcome import Outcome
+from automatisierungsbote.core.outcome import ModelAnswer, Outcome
 from automatisierungsbote.core.registry import FactProvider, Registry
+from automatisierungsbote.core.results import Reason
 from automatisierungsbote.core.rules import RuleRef, condition_fact_types, rule_hash, validate_rule
 from automatisierungsbote.packs import documents
 from automatisierungsbote.packs.documents import (
@@ -34,7 +36,7 @@ from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_line_accounts import earlier
 from automatisierungsbote.tests.test_evaluation import SUBJECT
-from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
+from automatisierungsbote.tests.test_evaluation_readings import FIRST, SECOND, Script
 
 TEXT = "Rechnung RE-2026-0042 der Beispiel Handel GmbH ueber 119,00 EUR Netto 100,00 EUR"
 PDF = invented.pdf([TEXT])
@@ -51,28 +53,35 @@ ANSWER = json.dumps(
 )
 
 
-def registry(reads: Reads, xml_only: bool = False) -> Registry:
-	"""The registry of the pack with the facts of a file made up and what the chain reads a stand-in."""
+def registry(
+	reads: Reads, xml_only: bool = False, carried=None, cross_check: bool = False, content: bytes = PDF
+) -> Registry:
+	"""The registry of the pack with the facts of a file made up and what the chain reads a stand-in; `carried` is the
+	e-invoice the PDF carries, and `cross_check` whether the company cross-checks its e-invoices."""
 
-	member = (
-		intake.Member("FILE-1", "invoice.xml", intake.DATA, "a1", "")
-		if xml_only
-		else intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", "")
-	)
+	if xml_only:
+		member = intake.Member("FILE-1", "invoice.xml", intake.DATA, "a1", "")
+	elif carried is not None:
+		member = intake.Member("FILE-1", "invoice.pdf", intake.EMBEDDED, "a1", "")
+	else:
+		member = intake.Member("FILE-1", "invoice.pdf", intake.DOCUMENT, "a1", "")
+	data_files = 1 if xml_only or carried is not None else 0
 
 	def intake_facts(file):
-		return intake.facts(member.name, intake.Bundle((member,), 1, 1 if xml_only else 0, None))
+		return intake.facts(member.name, intake.Bundle((member,), 1, data_files, None))
 
 	def facts_of_document(file):
 		return document_facts.facts(
 			"Example Trading GmbH",
 			datetime(2026, 12, 1, 8),
 			[member],
-			None if xml_only else PDF,
+			None if xml_only else content,
 			MASTER,
 			"EUR",
 			date(2026, 1, 31),
 			xml_number="RE-2026-0042" if xml_only else None,
+			embedded=carried,
+			cross_check=cross_check,
 		)
 
 	built = Registry()
@@ -93,7 +102,7 @@ def registry(reads: Reads, xml_only: bool = False) -> Registry:
 		),
 		pack="documents",
 	)
-	built.declare(structure_templates.structure(lambda name: PDF, chain.then(reads)), pack="documents")
+	built.declare(structure_templates.structure(lambda name: content, chain.then(reads)), pack="documents")
 	built.declare(line_accounts.TEMPLATE, pack="documents")
 	for block in (*structure_templates.CONTEXT_BLOCKS, *line_accounts.CONTEXT_BLOCKS):
 		built.declare(block, pack="documents")
@@ -122,10 +131,21 @@ def released(registry_: Registry, case_: str, mode: Mode, suffix: str = "ext"):
 	return ReleasedRule(RuleRef(made.key, made.version, rule_hash(made)), mode, made)
 
 
-def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=(), xml_only=False):
-	"""The decision of a file for the starter rules, asked of one model that gives the answers in order."""
+def evaluate(
+	reads=None,
+	value=None,
+	mode=Mode.AUTOMATIC,
+	answers=None,
+	only=None,
+	extra=(),
+	xml_only=False,
+	second=None,
+	**file,
+):
+	"""The decision of a file for the starter rules, asked of one model that gives the answers in order, and of a
+	second model with the answers `second` where given; `file` passes on what `registry` takes of the file."""
 	reads = reads or Reads(lines=NINETEEN)
-	built = registry(reads, xml_only)
+	built = registry(reads, xml_only, **file)
 	text = json.dumps(schema.complete(document() if value is None else value))
 	script = Script(FIRST, *(answers or [text, text, ANSWER]))
 	case = Case(
@@ -138,6 +158,8 @@ def evaluate(reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=Non
 		company="Example Trading GmbH",
 		ask=script,
 		model_steps_allowed=True,
+		second_model=SECOND if second is not None else "",
+		second_ask=Script(SECOND, *second) if second is not None else None,
 	)
 	rules = [
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
@@ -265,6 +287,155 @@ class EInvoiceAloneTest(TestCase):
 		evaluated, script = evaluate(Reads(einvoice=None), answers=[ANSWER], xml_only=True)
 		self.assertEqual(evaluated.decision.facts["hold_reason"], "no_reading")
 		self.assertEqual(len(script.questions), 0)
+
+
+class CrossCheckedEInvoiceTest(TestCase):
+	"""A PDF that carries its e-invoice, of a company that cross-checks its e-invoices or does not: the e-invoice is the
+	data either way, and with the switch on the page is read as well and compared with it."""
+
+	STRUCTURE = "documents.structure"
+
+	def decide(self, answers, cross_check=True, einvoice=None, **file):
+		carried = document() if einvoice is None else einvoice
+		reads = Reads(einvoice=carried, lines=NINETEEN)
+		return evaluate(reads, answers=answers, carried=carried, cross_check=cross_check, **file)
+
+	@staticmethod
+	def page(value=None):
+		return json.dumps(schema.complete(document() if value is None else value))
+
+	@staticmethod
+	def record(decision):
+		return json.loads(decision.facts["document_record"])
+
+	def observed(self, decision):
+		return [
+			(item["code"], item["field"], item["detail"]) for item in self.record(decision)["observations"]
+		]
+
+	def test_without_the_switch_nothing_more_is_asked_and_the_outcome_is_as_before(self):
+		evaluated, script = self.decide([ANSWER], cross_check=False)
+		decision = evaluated.decision
+		self.assertEqual([item.template for item in script.questions], ["documents.line_accounts"])
+		self.assertEqual(decision.model_call.readings, ())
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		self.assertIs(decision.facts["einvoice_is_data"], True)
+		self.assertIs(decision.facts["cross_check_einvoices"], False)
+		record = self.record(decision)
+		self.assertEqual(
+			(record["data_source"], record["readings"], record["observations"]), ("einvoice", [], [])
+		)
+
+	def test_a_page_that_agrees_is_read_twice_and_the_einvoice_is_booked_as_before(self):
+		evaluated, script = self.decide([self.page(), self.page(), ANSWER])
+		decision = evaluated.decision
+		self.assertEqual(
+			[item.template for item in script.questions],
+			[self.STRUCTURE, self.STRUCTURE, "documents.line_accounts"],
+		)
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		call = decision.model_call
+		self.assertEqual(
+			[(item.name, item.model, item.answer, item.duration_ms) for item in call.readings],
+			[("text", FIRST, ModelAnswer.VALID, 100), ("pages", FIRST, ModelAnswer.VALID, 100)],
+		)
+		record = self.record(decision)
+		self.assertEqual(record["data_source"], "einvoice")
+		self.assertEqual([item["label"] for item in record["readings"]], ["text", "pages"])
+		self.assertEqual(record["observations"], [])
+		self.assertEqual(decision.preview["items"][0]["amount"], "100.00")
+
+	def test_a_page_whose_readings_agree_on_another_gross_total_holds_the_document(self):
+		value = document()
+		value["totals"].update(total_net="200.00", total_vat="38.00", total_gross="238.00")
+		value["vat_breakdown"][0].update(taxable_amount="200.00", tax_amount="38.00")
+		value["lines"][0].update(line_net_amount="200.00", unit_net_price="200.00")
+		evaluated, script = self.decide([self.page(value), self.page(value)])
+		decision = evaluated.decision
+		self.assertEqual(len(script.questions), 2)
+		self.assertEqual(decision.rules, ())
+		self.assertEqual(
+			(decision.facts["document_route"], decision.facts["hold_reason"]),
+			("hold", "xml_differs_from_page"),
+		)
+		self.assertIn("totals.total_gross", self.record(decision)["reason"]["detail"])
+
+	def test_a_printed_direct_debit_statement_makes_the_way_of_payment_a_direct_debit(self):
+		einvoice = document()
+		einvoice["payment"]["means"] = "transfer"
+		value = document()
+		value["payment"].update(means="direct_debit", status_text="The amount is collected by direct debit")
+		evaluated, _script = self.decide([self.page(value), self.page(value), ANSWER], einvoice=einvoice)
+		decision = evaluated.decision
+		record = self.record(decision)
+		self.assertEqual(record["document"]["payment"]["means"], "direct_debit")
+		self.assertEqual(record["overrides"], {"payment.means": "printed_statement"})
+		self.assertEqual(decision.facts["payment_means"], "direct_debit")
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+	def test_a_model_that_fails_leaves_the_document_as_without_the_cross_check_and_says_why(self):
+		for answers, why, engine in (
+			([("", "model_provider_unavailable"), ANSWER], "no_reading", "model_provider_unavailable: text"),
+			([self.page(), ("", "model_timeout"), ANSWER], "reading_kind_missing", "model_timeout: pages"),
+			(
+				[self.page(), ('{"document": {', "model_answer_truncated"), ANSWER],
+				"reading_kind_missing",
+				"model_answer_truncated: pages",
+			),
+		):
+			with self.subTest(why=why, engine=engine):
+				evaluated, script = self.decide(answers)
+				decision = evaluated.decision
+				self.assertEqual(script.questions[-1].template, "documents.line_accounts")
+				self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+				self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+				self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+				self.assertIn(
+					("einvoice_cross_check_not_made", "readings", f"{why}; {engine}"), self.observed(decision)
+				)
+				self.assertIn(Reason("model_optional_failed", engine), decision.reasons)
+				self.assertFalse(any(reason.code in provider_retry.TRANSIENT for reason in decision.reasons))
+				failed = [item for item in decision.model_call.readings if item.answer != ModelAnswer.VALID]
+				self.assertEqual(len(failed), 1)
+
+	def test_a_second_model_that_fails_leaves_the_pair_of_the_first_and_says_so(self):
+		evaluated, _script = self.decide(
+			[self.page(), self.page(), ANSWER], second=[("", "model_provider_error"), ANSWER]
+		)
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertIn(
+			("second_model_reading_missing", "readings", "pages, text; model_provider_error: text#2"),
+			self.observed(decision),
+		)
+		self.assertNotIn("einvoice_cross_check_not_made", [item[0] for item in self.observed(decision)])
+
+	def test_readings_that_disagree_with_each_other_are_an_observation_and_no_hold(self):
+		other = document(document__number="RE-2026-0099")
+		evaluated, _script = self.decide([self.page(other), self.page(), ANSWER])
+		decision = evaluated.decision
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		observed = self.observed(decision)
+		self.assertIn(("einvoice_cross_check_not_made", "readings", "readings_disagree"), observed)
+		self.assertIn(("page_differs_from_xml", "document.number", "text"), observed)
+		self.assertEqual(self.record(decision)["document"]["document"]["number"], "RE-2026-0042")
+
+	def test_a_scan_that_carries_the_einvoice_is_read_from_its_page_images_twice(self):
+		evaluated, script = self.decide([self.page(), self.page(), ANSWER], content=invented.pdf([""]))
+		decision = evaluated.decision
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual([item.name for item in decision.model_call.readings], ["pages", "pages_again"])
+		self.assertEqual(self.record(decision)["observations"], [])
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+
+	def test_an_xml_alone_has_no_page_and_is_not_read_whatever_the_switch(self):
+		reads = Reads(einvoice=document(), lines=NINETEEN)
+		evaluated, script = evaluate(reads, answers=[ANSWER], xml_only=True, cross_check=True)
+		self.assertEqual([item.template for item in script.questions], ["documents.line_accounts"])
+		self.assertEqual(evaluated.decision.model_call.readings, ())
+		self.assertEqual(self.observed(evaluated.decision), [])
 
 
 class TaxesEndToEndTest(TestCase):

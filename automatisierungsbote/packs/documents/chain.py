@@ -5,7 +5,8 @@ The engine asks a model step once per case, so the second question is the follow
 once the readings of the structure are settled it hands the stage (`prepare`) what each reading gave, and the stage
 makes everything the second question and the rules need that the readings alone do not hold:
 
-- the **consensus** of the readings (`consensus.settle_document`), with the e-invoice of the bundle where it has one;
+- the **consensus** of the readings (`consensus.settle_document`), with the e-invoice of the bundle where it has one,
+  and whether the readings were asked only to compare the page with it (`structure_templates.einvoice_cross_checked`);
 - the **supplier** the master data know for the seller, and whether the document has been seen before;
 - the **route** the document takes: it is booked (`book`), attached to the document that exists (`attach`), proposed as
   a change to the invoice it refunds the tax of (`propose_tax_change`), filed away because it is no invoice
@@ -30,6 +31,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 
 from automatisierungsbote.core.canonical import plain
+from automatisierungsbote.core.evaluation import UNANSWERED_KEY
 from automatisierungsbote.core.fact_types import FactType
 from automatisierungsbote.core.readings import Given
 from automatisierungsbote.core.registry import Fact, Stage, Then
@@ -46,6 +48,7 @@ from automatisierungsbote.packs.documents import (
 	reverse_charge,
 	schema,
 	site_values,
+	structure_templates,
 	supplier,
 )
 from automatisierungsbote.packs.documents import facts as consensus_facts
@@ -383,6 +386,12 @@ def _day(value: object) -> date:
 	return value
 
 
+def _unanswered(facts: Mapping[str, object]) -> str | None:
+	"""The reason the engine gave for a structure question whose answer was not needed and that gave none."""
+	said = facts.get(f"{consensus.ANSWER_AS}.{UNANSWERED_KEY}")
+	return str(said) if said else None
+
+
 def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> Stage:
 	"""The stage between the two questions (see the module). What the engine hands over is frozen (tuples, read-only
 	mappings), and the consensus reads plain lists and dictionaries, so each reading is made plain first."""
@@ -398,6 +407,8 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 		str(hold) if hold else None,
 		embedded=_embedded(_bundle_files(facts)),
 		text_differs=str(differs) if differs else None,
+		cross_check=structure_templates.einvoice_cross_checked(facts),
+		unanswered=_unanswered(facts),
 	)
 	made: dict[str, object] = dict(consensus_facts.facts(result))
 	structure = result.structure

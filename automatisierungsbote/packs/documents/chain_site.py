@@ -172,8 +172,8 @@ def _bundle_content(file: str) -> bytes | None:
 
 
 def provide(document: Any) -> dict[str, object]:
-	"""The facts of the document a file is: the company and the day, the file that is read with its text and pages, and
-	the master data of the company."""
+	"""The facts of the document a file is: the company and the day, the file that is read with its text and pages, the
+	master data of the company and whether it cross-checks its e-invoices."""
 	bundle = intake_site.bundle_of(document)
 	member = document_facts.read_member(bundle.members)
 	company = intake_site.company_of(document)
@@ -188,8 +188,16 @@ def provide(document: Any) -> dict[str, object]:
 		books_closed_through(company) if company else None,
 		_xml_number(bundle.members),
 		_embedded(member, document_facts.day_of(received)),
+		cross_checks_einvoices(company) if company else False,
 	)
 	return found | {"routed_from": document.flags.get(intake_site.ROUTED_FROM_FLAG) or None}
+
+
+def cross_checks_einvoices(company: str) -> bool:
+	"""Whether the settings of the company have the page of a document whose e-invoice is the data read as well."""
+	import frappe
+
+	return bool(frappe.db.get_value(SETTINGS, company, document_facts.CROSS_CHECK_FACT))
 
 
 def _embedded(member: intake.Member | None, received: Any) -> Mapping[str, object] | None:

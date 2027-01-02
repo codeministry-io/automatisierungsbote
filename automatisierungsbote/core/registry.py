@@ -892,7 +892,11 @@ class PromptTemplate:
 	answer of this one is settled, and a rule with this template as its model step may test the facts of both.
 	`skip(facts)`, when given with a follow-up, says for the facts of a case that the first question is not asked, because
 	what it would give is known otherwise, such as a document that is an e-invoice and nothing else: the stage then
-	receives no reading, and the follow-up is asked as before.
+	receives no reading, and the follow-up is asked as before. `optional(facts)`, when given with a follow-up, says for
+	the facts of a case that the first question is asked but its answer is not needed, because the follow-up has what it
+	needs otherwise and the readings only add to it, such as the page of a document whose e-invoice is the data: where
+	the question cannot be made, a model gives no valid answer or the readings do not settle, the case does not end
+	there, the stage receives the valid readings there are, and the follow-up is asked as before.
 
 	`company_facts` names facts of the template that describe the company that asks and have no part in what a reading
 	says about the document, such as the master data of the company. A reading of an earlier call is used again for the
@@ -920,6 +924,7 @@ class PromptTemplate:
 	derive: Callable[[Facts, str], Facts] | None = None
 	then: Then | None = None
 	skip: Callable[[Facts], bool] | None = None
+	optional: Callable[[Facts], bool] | None = None
 	company_facts: tuple[str, ...] = ()
 
 	@property
@@ -1012,6 +1017,12 @@ class PromptTemplate:
 			if self.then is None:
 				raise InvalidEntry(
 					f"{owner} may be skipped only where a follow-up question stands in its place"
+				)
+		if self.optional is not None:
+			_check_callable(Kind.PROMPT_TEMPLATE, self.name, "optional test", self.optional)
+			if self.then is None:
+				raise InvalidEntry(
+					f"{owner} may be optional only where a follow-up question stands in its place"
 				)
 
 	def _check_context(self, owner: str) -> None:

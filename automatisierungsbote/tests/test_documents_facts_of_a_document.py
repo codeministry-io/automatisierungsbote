@@ -108,6 +108,17 @@ class FactsTest(TestCase):
 	def test_every_fact_it_gives_is_declared(self):
 		found = df.facts("C", date(2026, 12, 1), [member("F", intake.DOCUMENT)], files.pdf([LONG]), MASTER)
 		self.assertEqual(set(found), {fact.key for fact in df.FACTS})
+		bare = df.facts("C", date(2026, 12, 1), [member("A", intake.DATA, "x.xml")], None, None)
+		self.assertEqual(set(bare), {fact.key for fact in df.FACTS})
+
+	def test_whether_the_company_cross_checks_its_einvoices_is_a_fact_off_by_default(self):
+		for members, content in (([member("F", intake.DOCUMENT)], files.pdf([LONG])), ([], None)):
+			with self.subTest(members=members):
+				self.assertIs(
+					df.facts("C", date(2026, 12, 1), members, content, None)[df.CROSS_CHECK_FACT], False
+				)
+				on = df.facts("C", date(2026, 12, 1), members, content, None, cross_check=True)
+				self.assertIs(on[df.CROSS_CHECK_FACT], True)
 
 
 class EInvoiceAloneTest(TestCase):
