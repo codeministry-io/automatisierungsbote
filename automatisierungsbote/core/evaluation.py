@@ -748,6 +748,15 @@ def _skipped(template: PromptTemplate, facts: Mapping[str, object], guard: Guard
 	return ok and found is True
 
 
+def _optional(template: PromptTemplate, facts: Mapping[str, object], guard: Guard) -> bool:
+	"""Whether the template says the answer of the first question is not needed for these facts; a test that fails
+	needs it."""
+	if template.optional is None:
+		return False
+	ok, found = _attempt(guard, "optional", partial(template.optional, facts))  # type: ignore[arg-type]
+	return ok and found is True
+
+
 def _model_step(
 	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
 ) -> _Asked:
@@ -791,6 +800,8 @@ def _model_step(
 		identities,
 	)
 	if done.reason is not None:
+		if _optional(template, facts, guard):
+			return _follow_up(case, registry, rule, template, facts, {}, done, models, identities, guard)
 		return unanswered(done.reason, done)
 	settled = settle(
 		done.first.kind,  # type: ignore[union-attr]
@@ -800,6 +811,8 @@ def _model_step(
 		template.ignored_fields,
 	)
 	if not settled.settled:
+		if _optional(template, facts, guard):
+			return _follow_up(case, registry, rule, template, facts, {}, done, models, identities, guard)
 		return unanswered(Reason("readings_disagree", settled.detail()), done)
 	answer = {**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}
 	if template.then is None:

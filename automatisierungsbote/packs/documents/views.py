@@ -70,6 +70,7 @@ READING_REASONS = consensus_facts.REASON_TITLES
 QUEUE_ROW = "Entry of the upload queue"
 READ_ROW = "How the document was read"
 IMAGES_ALONE = "From its page images alone, read twice: the file has no text layer"
+CROSS_CHECK_GAP = "From its e-invoice; its page could not be compared with it: {reason}"
 COMPANY_ROW = "Company of the document"
 CANDIDATES_ROW = "Companies the document may be addressed to"
 ROUTED = "Uploaded for {start}, addressed to {company}."
@@ -142,6 +143,7 @@ TEXTS = (
 	QUEUE_ROW,
 	READ_ROW,
 	IMAGES_ALONE,
+	CROSS_CHECK_GAP,
 	COMPANY_ROW,
 	CANDIDATES_ROW,
 	ROUTED,
@@ -439,6 +441,25 @@ def hold_reason(found: Mapping[str, object]) -> object | None:
 	return Sentence(HOLD_DETAIL, {"reason": reason, "detail": detail}) if detail else reason
 
 
+def _cross_check_gap(stored: Mapping[str, object]) -> Sentence | None:
+	"""Why the page of a document whose e-invoice is the data could not be compared with it, in words; None where it
+	was compared or not read."""
+	observations = stored.get("observations")
+	gap = next(
+		(
+			item
+			for item in (observations if isinstance(observations, list) else ())
+			if isinstance(item, dict) and item.get("code") == consensus.CROSS_CHECK_NOT_MADE
+		),
+		None,
+	)
+	if gap is None:
+		return None
+	code = str(gap.get("detail") or "")
+	reason = Term(READING_REASONS[code]) if code in READING_REASONS else code
+	return Sentence(CROSS_CHECK_GAP, {"reason": reason})
+
+
 def describe_document(facts: Mapping[str, object]) -> DocumentView:
 	"""The file a decision is about: what the readings made of it, which route it takes and why it is held, and its
 	summary for the list."""
@@ -467,8 +488,12 @@ def describe_document(facts: Mapping[str, object]) -> DocumentView:
 		rows = (Row(COMPANY_ROW, kept), *rows)
 	if facts.get("routing_candidates"):
 		rows = (*rows, Row(CANDIDATES_ROW, _text(facts["routing_candidates"])))
-	if _stored_record(facts).get("data_source") == consensus.PAGE_IMAGES:
+	stored = _stored_record(facts)
+	if stored.get("data_source") == consensus.PAGE_IMAGES:
 		rows = (*rows, Row(READ_ROW, Term(IMAGES_ALONE)))
+	gap = _cross_check_gap(stored)
+	if gap is not None:
+		rows = (*rows, Row(READ_ROW, gap))
 	if facts.get("queue_entry"):
 		entry = _text(facts["queue_entry"])
 		rows = (Row(QUEUE_ROW, Reference(entry, (("Attachment Queue", "name"),))), *rows)

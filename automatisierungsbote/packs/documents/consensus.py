@@ -25,7 +25,9 @@ What the consensus adds is what a booking needs and a single question does not k
   are taken where they reproduce the confirmed totals, each with an observation.
 - An e-invoice is the data where there is one. What the page says differently is an observation, not an error,
   unless the page readings agree with each other and contradict the e-invoice in the number, the date or the totals
-  (`xml_differs_from_page`). A printed direct-debit statement wins over the payment code of the e-invoice.
+  (`xml_differs_from_page`). A printed direct-debit statement wins over the payment code of the e-invoice. Where the
+  page was read only to be compared with the e-invoice (`cross_check`), readings that give no comparison are the
+  observation `einvoice_cross_check_not_made`, never a hold.
 - The lines are settled by themselves. Where totals and VAT breakdown are settled and the lines are not, the
   document is settled without lines, with the reason of the lines and one line per tax rate (`RateLine`) for a later
   draft that marks it.
@@ -106,6 +108,10 @@ LINES_DROPPED = "reading_lines_dropped"
 EMBEDDED_UNUSABLE = "embedded_xml_unusable"
 VALUE_DROPPED = "unconfirmed_value_dropped"
 ROWS_FROM_ONE_KIND = "vat_rows_from_one_kind"
+CROSS_CHECK_NOT_MADE = "einvoice_cross_check_not_made"
+"""The page of a document whose e-invoice is the data was read to compare it with the e-invoice, and the readings give
+no comparison: the detail is the reason the readings alone would have (`no_reading`, `readings_unusable`,
+`reading_kind_missing`, `readings_disagree`)."""
 OBSERVATIONS = (
 	PAGE_DIFFERS,
 	MEANS_FROM_STATEMENT,
@@ -115,6 +121,7 @@ OBSERVATIONS = (
 	EMBEDDED_UNUSABLE,
 	VALUE_DROPPED,
 	ROWS_FROM_ONE_KIND,
+	CROSS_CHECK_NOT_MADE,
 )
 """What a consensus records without it being an error."""
 
@@ -900,6 +907,7 @@ def settle_document(
 	*,
 	embedded: bool = False,
 	text_differs: str | None = None,
+	cross_check: bool = False,
 ) -> Consensus:
 	"""The consensus of a document. `readings` are the valid answers of the readings of the structure template, as the
 	engine records them (labels `text`, `pages`, and `text#2`, `pages#2` for a second model); `einvoice` is the
@@ -909,7 +917,11 @@ def settle_document(
 	`embedded` says that the e-invoice is the one a PDF carries, not a file of its own. The PDF is then the document
 	itself: an e-invoice of it that fails its checks gives way to the readings of the PDF, with the observation
 	`embedded_xml_unusable`, instead of holding the bundle; and `text_differs` names what the text layer of the PDF
-	contradicts of it (its number, its total), which holds the document with `xml_differs_from_text`."""
+	contradicts of it (its number, its total), which holds the document with `xml_differs_from_text`.
+
+	`cross_check` says that the readings were asked only to compare the page with the e-invoice: where they give no
+	comparison, the e-invoice is the data as without them and the observation `einvoice_cross_check_not_made` says
+	why."""
 	reads = [_examine(given.label, given.facts, reference, tolerances) for given in readings]
 	_images_alone(reads)
 	notes = tuple(read.note for read in reads)
@@ -932,7 +944,7 @@ def settle_document(
 	usable = _by_kind([read for read in reads if read.usable])
 	seen += [Observation(LINES_DROPPED, "lines", read.label) for read in usable if read.note.lines_dropped]
 	if data_read is not None:
-		return _from_einvoice(data_read, usable, notes, seen, reference, tolerances)
+		return _from_einvoice(data_read, reads, usable, notes, seen, reference, tolerances, cross_check)
 	_unify_names(usable)
 	return _from_readings(reads, usable, notes, seen, reference, tolerances)
 
@@ -942,15 +954,34 @@ def einvoice_problems(einvoice: Mapping[str, object], reference: date) -> tuple[
 	return tuple(_examine("einvoice", facts_of(einvoice), reference, reading_checks.DEFAULT).note.failed)
 
 
+def _no_comparison(reads: Sequence[_Read], usable: Sequence[_Read]) -> str | None:
+	"""Why the readings give no comparison with the e-invoice, as the reason the readings alone would have; None where
+	they agree with each other and have both kinds."""
+	if not reads:
+		return NO_READING
+	if not usable:
+		return READINGS_UNUSABLE
+	if _pair(reads) - {read.kind for read in usable}:
+		return READING_KIND_MISSING
+	if not _verdict(usable, CORE_FIELDS).settled:
+		return READINGS_DISAGREE
+	return None
+
+
 def _from_einvoice(
 	data_read: _Read,
+	reads: Sequence[_Read],
 	usable: Sequence[_Read],
 	notes: tuple[ReadingNote, ...],
 	seen: list[Observation],
 	reference: date,
 	tolerances: Tolerances,
+	cross_check: bool,
 ) -> Consensus:
 	_unify_names([data_read, *usable])
+	missing = _no_comparison(reads, usable) if cross_check else None
+	if missing is not None:
+		seen.append(Observation(CROSS_CHECK_NOT_MADE, "readings", missing))
 	differs = _page_contradicts(data_read.given(), usable)
 	if differs:
 		return _held(Reason(XML_DIFFERS, ", ".join(sorted(set(differs)))), notes)

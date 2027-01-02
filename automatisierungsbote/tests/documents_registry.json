@@ -137,6 +137,14 @@
 						"choices": [],
 						"document_type": null,
 						"observed": false
+					},
+					{
+						"type": "boolean",
+						"key": "cross_check_einvoices",
+						"label": "The page of a document whose e-invoice is the data is read and compared with it",
+						"choices": [],
+						"document_type": null,
+						"observed": false
 					}
 				],
 				"provide": "provide",
@@ -770,6 +778,7 @@
 				"derive": null,
 				"then": null,
 				"skip": null,
+				"optional": null,
 				"company_facts": []
 			}
 		},
@@ -2993,6 +3002,7 @@
 					"conclude": "then.<locals>.finish"
 				},
 				"skip": "einvoice_alone",
+				"optional": "einvoice_cross_checked",
 				"company_facts": [
 					"company_master_data"
 				]

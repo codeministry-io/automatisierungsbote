@@ -1631,6 +1631,7 @@ Acting User,Handelnder Benutzer,Automation Company Settings
 Allow Automatic Execution,Automatische Ausführung erlauben,Automation Company Settings
 Allow Model Steps,Modellschritte erlauben,Automation Company Settings
 Company,Unternehmen,Automation Company Settings
+Cross-check E-Invoices,E-Rechnungen gegenlesen,Automation Company Settings
 Evaluate Documents,Dokumente auswerten,Automation Company Settings
 Evaluate From,Auswerten ab,Automation Company Settings
 Model,Modell,Automation Company Settings
@@ -1760,6 +1761,10 @@ The document says why it charges no VAT ({detail}).,"Der Beleg sagt, warum er ke
 "The tax ({detail}) is worked out from the gross total and the rate, which an invoice of a small amount may print alone. Check it.","Die Steuer ({detail}) ist aus der Bruttosumme und dem Steuersatz errechnet, die eine Kleinbetragsrechnung allein ausweisen darf. Prüfen Sie sie."
 How the document was read,Wie der Beleg gelesen wurde
 "From its page images alone, read twice: the file has no text layer","Allein aus seinen Seitenbildern, zweimal gelesen: Die Datei hat keine Textebene"
+"From its e-invoice; its page could not be compared with it: {reason}","Aus seiner E-Rechnung; seine Seite konnte nicht mit ihr verglichen werden: {reason}"
+Cross-check E-Invoices,E-Rechnungen gegenlesen
+"Whether the page of a PDF that carries its e-invoice is read as well and compared with the e-invoice, which stays the data: a page whose readings agree and contradict it in the number, the date or a total holds the document, a reading that fails does not.","Ob die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen und mit der E-Rechnung verglichen wird, die die Datengrundlage bleibt: Stimmen die Lesungen der Seite überein und widersprechen ihr in Nummer, Datum oder einer Summe, wird der Beleg gehalten, scheitert eine Lesung, nicht."
+"The page of a document whose e-invoice is the data is read and compared with it","Die Seite eines Belegs, dessen E-Rechnung die Datengrundlage ist, wird gelesen und mit ihr verglichen"
 The document names the company as its recipient,Der Beleg nennt das Unternehmen als Empfänger
 The document prints its number,Der Beleg weist seine Nummer aus
 "The document is an invoice of a small amount and names no recipient, which it need not; it is booked for the company whose documents it lies among.","Der Beleg ist eine Kleinbetragsrechnung und nennt keinen Empfänger, was er nicht muss; er wird für das Unternehmen gebucht, bei dessen Belegen er liegt."
