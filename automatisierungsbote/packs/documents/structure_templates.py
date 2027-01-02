@@ -352,14 +352,16 @@ e-invoice (the field of the same name of its settings)."""
 
 def einvoice_cross_checked(facts: Facts) -> bool:
 	"""Whether the page of a document whose e-invoice is the data is read to compare it with the e-invoice: the company
-	cross-checks its e-invoices, and the file that is read is a PDF that carries the e-invoice, with pages to read. An
-	e-invoice alone (`einvoice_only`) has no view to read, and its attachments are no view of it."""
+	cross-checks its e-invoices, and the file that is read is a PDF that carries the e-invoice, with pages to read and a
+	text that does not already contradict it (`einvoice_text_differs`, which holds the document whatever a reading says).
+	An e-invoice alone (`einvoice_only`) has no view to read, and its attachments are no view of it."""
 	return (
 		facts.get(CROSS_CHECK_FACT) is True
 		and facts.get("einvoice_is_data") is True
 		and facts.get("einvoice_only") is not True
 		and bool(facts.get("document_file"))
 		and facts.get("page_count") is not None
+		and not facts.get("einvoice_text_differs")
 	)
 
 

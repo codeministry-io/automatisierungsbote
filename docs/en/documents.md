@@ -286,6 +286,7 @@ The cross-check is additional. A model that cannot be reached or gives no valid 
 What the switch does not change:
 
 - **Off**, nothing is read: such a document asks only the account of each line, as before.
+- **A PDF whose text already contradicts its e-invoice** (`einvoice_text_differs`) is held with `xml_differs_from_text` as before and not read.
 - **An e-invoice alone** (`einvoice_only`) has no view to read, so it is not read whatever the switch. A bundle of a standalone XML and a PDF that prints its number and carries no e-invoice of its own has a view, and is read in any case, with the XML as the data.
 - **The template** `documents.structure` keeps its version: its request does not change, only which documents are asked it. The hit-rate gate counts per rule version, template version and set of models, and a decision of such a document books the e-invoice with or without the cross-check; the cross-check can only add a hold. The decisions made before the switch was turned on therefore stay evidence for the gate, and a decision whose readings failed counts as any decision with a valid answer, because its booking did not depend on them.
 - **Time and cost**: each such document costs the readings of a document, and the job may take as long as both questions ([Time and the cross-check](#time-and-the-cross-check)).

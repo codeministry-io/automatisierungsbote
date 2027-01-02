@@ -1,4 +1,4 @@
-<!-- translated from docs/en/documents.md sha256 addaebb3b123da2d5decf68ba6ca7ff91f2210bd37f7839f42ea0a8e3cd43814 -->
+<!-- translated from docs/en/documents.md sha256 59fe72bf07de66f73147c25d0b3394a70484bf04059c425d2fba08ba0a7f8264 -->
 # Paket Belege
 
 [English](../en/documents.md)
@@ -287,6 +287,7 @@ Das Gegenlesen kommt hinzu. Ein Modell, das nicht erreichbar ist oder keine gül
 Was der Schalter nicht ändert:
 
 - **Aus** wird nichts gelesen: Ein solcher Beleg fragt wie bisher nur nach dem Konto jeder Zeile.
+- **Ein PDF, dessen Text seiner E-Rechnung schon widerspricht** (`einvoice_text_differs`), wird wie bisher mit `xml_differs_from_text` gehalten und nicht gelesen.
 - **Eine E-Rechnung allein** (`einvoice_only`) hat keine Ansicht zu lesen und wird deshalb bei keiner Stellung des Schalters gelesen. Ein Bündel aus einer eigenständigen XML und einem PDF, das ihre Nummer druckt und keine eigene E-Rechnung trägt, hat eine Ansicht und wird in jedem Fall gelesen, mit der XML als Daten.
 - **Die Vorlage** `documents.structure` behält ihre Version: Ihre Anfrage ändert sich nicht, nur welche Belege sie gefragt werden. Das Tor der Trefferquote zählt je Regelversion, Vorlagenversion und Satz von Modellen, und eine Entscheidung eines solchen Belegs bucht die E-Rechnung mit oder ohne Gegenlesen; das Gegenlesen kann nur einen Halt hinzufügen. Die Entscheidungen von vor dem Einschalten bleiben deshalb Belege für das Tor, und eine Entscheidung, deren Lesungen scheiterten, zählt wie jede Entscheidung mit gültiger Antwort, weil ihre Buchung nicht von ihnen abhing.
 - **Zeit und Kosten**: Jeder solche Beleg kostet die Lesungen eines Belegs, und der Job darf so lange dauern wie beide Fragen ([Zeit und Gegenprobe](#zeit-und-gegenprobe)).
