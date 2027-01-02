@@ -229,8 +229,8 @@ TAX_TEMPLATE_UNKNOWN = "tax_template_unknown"
 TAX_RATE_UNKNOWN = "tax_rate_unknown"
 ITEM_TAX_TEMPLATE_UNKNOWN = "item_tax_template_unknown"
 REVERSE_CHARGE_VAT_PRINTED = "reverse_charge_vat_printed"
-"""A reverse charge whose document shows VAT: the company owes the tax and the seller owes what it shows, so the base and
-the correction are for a person; the invoice is booked by hand."""
+"""A reverse charge whose document shows VAT although the company owes the tax: the treatment of that VAT is for a
+person to clarify, so nothing is booked and the invoice is booked by hand."""
 
 
 def _row(row: Mapping[str, Any], **more: object) -> dict[str, object]:
@@ -316,8 +316,9 @@ def taxes(
 	cent more or less; a person confirms it either way.
 
 	A reverse charge whose document shows VAT other than 0 gets no rows and is not made (`REVERSE_CHARGE_VAT_PRINTED`,
-	with the net, the tax and the amount payable as printed): the company owes the tax, the seller who shows VAT all the
-	same owes what it shows (§ 14c Abs. 1 UStG), and the base and the correction are for a person to clarify."""
+	with the net, the tax and the amount payable as printed): German VAT a seller shows although the company owes the tax
+	is owed by the seller (§ 14c Abs. 1 UStG) and can be corrected by a corrected invoice, and how a foreign seller's own
+	VAT is treated is for the company's tax adviser, so nothing is booked."""
 	case = facts.get("tax_case")
 	if not case or case == "no_tax":
 		return Taxes([], Decimal(0))
@@ -341,10 +342,15 @@ def _vat_printed(structure: Mapping[str, Any]) -> bool:
 
 
 def _printed_totals(structure: Mapping[str, Any]) -> str:
-	"""The net total, the VAT total and the gross total as the document prints them, without sign."""
+	"""The net total, the VAT total and the gross total as the document prints them, without sign, each with the
+	currency of the document."""
 	totals = structure.get("totals") or {}
+	currency = str((structure.get("document") or {}).get("currency") or "")
 	found = (_decimal(totals.get(key)) for key in ("total_net", "total_vat", "total_gross"))
-	return " / ".join(money(abs(value)) if value is not None else "-" for value in found)  # type: ignore[misc]
+	return " / ".join(
+		" ".join(part for part in (money(abs(value)) if value is not None else "-", currency) if part)
+		for value in found
+	)
 
 
 def _german_rates(items: Sequence[Mapping[str, Any]], given: object) -> list[dict[str, str]]:
