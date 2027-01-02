@@ -526,6 +526,10 @@ def stage(reads: Reads, facts: Mapping[str, object], given: Sequence[Given]) -> 
 	structure = result.structure
 	if structure is not None and not thawed:
 		master = reads.master_data(company)
+	if result.data_source == consensus.EINVOICE:
+		# The e-invoice is the data and names its buyer; readings of its page, which a cross-check asks for, only
+		# compare the number, the date and the totals.
+		printed, overruled = [], False
 	kind = master_kind(structure, master, printed) if structure is not None else NEITHER
 	if (
 		result.data_source == consensus.EINVOICE
