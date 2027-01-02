@@ -1542,6 +1542,7 @@ The invoice cannot be made: {detail}.,Die Rechnung kann nicht gemacht werden: {d
 The invoice the document belongs to is known,"Die Rechnung, zu der der Beleg gehört, ist bekannt"
 The invoice the document belongs to is not known.,"Die Rechnung, zu der der Beleg gehört, ist nicht bekannt."
 The lines of the document were not taken over: one line per tax rate.,Die Zeilen des Belegs wurden nicht übernommen: eine Zeile je Steuersatz.
+"The supplier printed VAT, which is no input tax of a reverse charge: it is part of the amount payable to the supplier, which is the base of the reverse charge, and stands as a line of its own.","Der Lieferant hat Umsatzsteuer ausgewiesen, die bei einem Reverse Charge keine Vorsteuer ist: Sie gehört zum Betrag, der dem Lieferanten geschuldet ist und die Bemessungsgrundlage des Reverse Charge bildet, und steht als eigene Zeile."
 The period is not closed,Der Zeitraum ist nicht geschlossen
 The posting date lies in a closed period (closed through {detail}). Choose a later posting date.,Das Buchungsdatum liegt in einem geschlossenen Zeitraum (geschlossen bis {detail}). Wählen Sie ein späteres Buchungsdatum.
 The posting date lies in an open period.,Das Buchungsdatum liegt in einem offenen Zeitraum.
@@ -1597,6 +1598,8 @@ the document attached to the invoice {invoice},"der Beleg, angehängt an die Rec
 the document has no lines to book,der Beleg hat keine Zeilen zu buchen
 the items of a tax rate do not add up to what the document taxes at it,"die Positionen eines Steuersatzes ergeben nicht, was der Beleg zu ihm besteuert"
 a line prints neither a net amount nor a net price,eine Position nennt weder einen Nettobetrag noch einen Nettopreis
+the VAT the supplier printed belongs to lines of different accounts or German rates,die vom Lieferanten ausgewiesene Umsatzsteuer gehört zu Zeilen verschiedener Konten oder deutscher Steuersätze
+"a seller of the EU charges VAT on a reverse charge; whether that VAT belongs to the base is for a person to settle with the seller","ein Verkäufer aus der EU weist auf einen Reverse Charge Umsatzsteuer aus; ob diese Steuer zur Bemessungsgrundlage gehört, klärt eine Person mit dem Verkäufer"
 the record of the document is missing,der Datensatz des Belegs fehlt
 "the tax case proposed at the invoice {number} of {supplier}, which a credit note of the tax alone names","der Steuerfall, vorgeschlagen an der Rechnung {number} von {supplier}, die eine reine Steuer-Gutschrift nennt"
 Follow-up Question,Folgefrage

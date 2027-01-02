@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 4fb07e8414d1a657acc3e193196ad11f6524af935dc0ce17d2d20990ec34ba5d -->
+<!-- translated from CHANGELOG.md sha256 d19590470f0e69f3dea94607435db55e02491c42d8c9c6ce1327138d9c8d6023 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Eine Zeile eines Belegs, deren Menge einen Bruchteil hat, etwa Stunden oder Kilowattstunden, lässt den Entwurf der Eingangsrechnung nicht mehr scheitern: Die Einheit jeder Position ist die eine Einheit der Regel, standardmäßig Nos, die ERPNext nur in ganzen Zahlen zulässt, daher ist eine solche Zeile ein Stück zu ihrem Nettobetrag, auf den Cent genau, und ihre Beschreibung behält Menge, Einheit und Preis, wie sie gedruckt sind ([Paket Belege](docs/de/documents.md#aktionen)).
 - Unter Einkaufssteuervorlagen, die gleich buchen, nimmt der Entwurf nicht mehr die erste nach Namen: Nach einer Steuerregel von ERPNext kommt die Vorlage zuerst, deren Steuerkategorie die Steuerkategorie des Lieferanten ist (`tax_template_source` `tax_category`), dann die Vorlage der letzten Rechnung des Lieferanten und erst dann die erste nach Namen, sodass eine Leistung aus dem Drittland nicht mehr die Vorlage bekommt, die nach Bauleistungen nach § 13b UStG benannt ist, wo das Unternehmen seine Vorlagen unter Steuerkategorien führt ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
+- Ein Reverse Charge, auf dem ein Verkäufer aus dem Drittland Umsatzsteuer ausweist, wird auf den Betrag entworfen, der dem Lieferanten geschuldet ist: Die ausgewiesene Umsatzsteuer ist keine Vorsteuer und wird nicht von der Bemessungsgrundlage des Reverse Charge abgezogen (§ 10 Abs. 1 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 UStG), daher wird sie je Steuerzeile eine eigene Position (`VAT printed by the supplier at 19 %`), auf dem Konto und zum deutschen Satz der Zeilen dieses Satzes, die Summen, die die Prüfung vergleicht, sind der geschuldete Betrag, und die Bemerkungen und das Formular der Entscheidung sagen, warum. Vorher nahm der Entwurf die gedruckte Nettosumme als Bemessungsgrundlage, ließ die ausgewiesene Umsatzsteuer fallen und scheiterte an der Prüfung der Summen. Wo die Zeilen dieses Satzes nicht ein Konto und einen deutschen Satz teilen, wird die Rechnung nicht gemacht (`printed_vat_not_assigned`); ein Verkäufer aus der EU, der auf eine sonstige Leistung im Reverse Charge Umsatzsteuer ausweist, wird mit dem Grund `eu_reverse_charge_vat_printed` angehalten, weil eine Person klärt, ob dieser Betrag zur Bemessungsgrundlage gehört ([Paket Belege](docs/de/documents.md#die-steuervorlage)).
 
 ## [0.12.0] - 2026-12-30
 

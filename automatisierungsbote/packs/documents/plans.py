@@ -31,6 +31,13 @@ whatever way it is rounded, and never with a row of a fixed amount (`Actual`), w
 amount: the tax of an invoice of a small amount, worked out from its gross total (`from_gross`), keeps such a row where
 the rates lie on the rows, and is booked from its gross total where they lie in item tax templates.
 
+**VAT printed on a reverse charge.** The base of a reverse charge is what is payable to the supplier: VAT the seller
+prints is no input tax there and is not taken off the base (§ 10 Abs. 1 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 UStG). For a
+service of a third country it becomes one item per VAT row, on the account and at the German rate of the lines of its
+rate, and the totals to reproduce are the amount payable with a tax of 0; lines of that rate on several accounts or
+German rates keep the invoice from being made (`printed_vat_not_assigned`). For a seller of the Union it is for a person
+to settle (`eu_reverse_charge_vat_printed`).
+
 **The totals.** Nothing here works out a tax or a total: the preview names the tax template, the rows and the item tax
 template of each item, and ERPNext works out the rest. The site makes the invoice of the preview without saving it and
 lets ERPNext compute it when the chain concludes (`chain.conclude`, the fact `tax_computed`); the preview holds what
@@ -72,8 +79,13 @@ QUEUE_HELD_COMMENT = "The rules read this upload and hold it for a person: {0}."
 QUEUE_DELETED_COMMENT = "The draft {0} made from this upload was deleted. The upload waits for a person; the rules read it again only when a person asks."
 QUEUE_FILE_DELETED = "The uploaded file was deleted on {0} by {1}."
 FILE_GONE = "A file of the document was deleted, so nothing is made of it: {0}."
+PRINTED_TAX_NOTE = (
+	"The supplier printed VAT, which is no input tax of a reverse charge: it is part of the amount payable to the "
+	"supplier, which is the base of the reverse charge, and stands as a line of its own."
+)
 TEXTS = (
 	QUEUE_FILE_DELETED,
+	PRINTED_TAX_NOTE,
 	FILE_GONE,
 	NOT_TAKEN_OVER,
 	FILED_COMMENT,
@@ -99,6 +111,15 @@ LINE_AMOUNT_MISSING = "line_amount_missing"
 """A line that prints neither a net amount nor a net price, where the draft cannot take one item per rate instead."""
 BREAKDOWN_SOURCE = "vat_breakdown"
 """The source of the rate of a line that prints none, taken from the one VAT row of the document."""
+
+PRINTED_TAX_NAME = "VAT printed by the supplier at {rate} %"
+PRINTED_TAX_TEXT = "No input tax: part of the amount payable to the supplier, the base of the reverse charge"
+PRINTED_TAX_SPLIT = "printed_vat_not_assigned"
+"""VAT a seller of a third country printed at a rate whose lines do not share one account and one German rate, so the
+line that carries it has none."""
+EU_PRINTED_TAX = "eu_reverse_charge_vat_printed"
+"""VAT a seller of the Union printed on a reverse charge: whether it belongs to the base is for a person to settle with
+the seller."""
 
 TAX_CHANGE = "tax_change_proposal"
 DUPLICATE = "duplicate"
@@ -214,6 +235,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 
 
 REVERSE_CHARGE = ("eu_goods", "eu_service_rc", "third_country_rc", "domestic_rc")
+THIRD_COUNTRY_RC = "third_country_rc"
 """The tax cases that deduct the tax they add: the net effect on the totals is nil."""
 STANDARD_RATE = Decimal(19)
 """The German standard rate (§ 12 Abs. 1 UStG), which a line of a reverse charge is proposed at where nothing gives it
@@ -542,6 +564,67 @@ def _per_rate(
 	return made
 
 
+def _charged_rows(structure: Mapping[str, Any]) -> list[tuple[Decimal, Decimal]]:
+	"""The rate and the tax of each VAT row that charges tax: a rate above 0 and a tax other than 0."""
+	found = []
+	for row in structure.get("vat_breakdown") or ():
+		rate, tax = _decimal(row.get("rate")), _decimal(row.get("tax_amount"))
+		if rate is not None and rate > 0 and tax:
+			found.append((rate, abs(tax)))
+	return found
+
+
+def _printed_tax_items(
+	facts: Mapping[str, object],
+	rows: Sequence[tuple[Decimal, Decimal]],
+	items: Sequence[Mapping[str, Any]],
+	sign: int,
+	uom: str,
+) -> list[dict[str, object]] | None:
+	"""One item for the VAT of each row a seller of a third country printed on a reverse charge, on the account and at
+	the German rate of the lines of that rate (every line where the document prints one row); None where those lines
+	do not share one account and one German rate."""
+	given = _json(facts, "tax_line_rates")
+	german = {
+		str(entry.get("line")): entry.get("rate")
+		for entry in (given if isinstance(given, list) else ())
+		if isinstance(entry, dict)
+	}
+	made = []
+	for rate, tax in rows:
+		members = [item for item in items if _decimal(item.get("vat_rate")) == rate]
+		members = members or (list(items) if len(rows) == 1 else [])
+		alike = {(item.get("expense_account"), german.get(str(item.get("line")))) for item in members}
+		if len(alike) != 1 or not members[0].get("expense_account"):
+			return None
+		key = site_values.rate_key(rate)
+		made.append(
+			_item(
+				{
+					"number": members[0].get("line"),
+					"name": PRINTED_TAX_NAME.format(rate=key),
+					"description": PRINTED_TAX_TEXT,
+					"quantity": "1",
+					"net": format(tax, "f"),
+					"vat_rate": key,
+					"account": members[0].get("expense_account"),
+				},
+				sign,
+				uom,
+			)
+		)
+	return made
+
+
+def _unique(entries: Sequence[Mapping[str, str]]) -> list[Mapping[str, str]]:
+	"""The entries without repetitions, in their order: the line that carries printed tax shares the rate of its line."""
+	found: list[Mapping[str, str]] = []
+	for entry in entries:
+		if entry not in found:
+			found.append(entry)
+	return found
+
+
 def _include_tax(
 	case: object, structure: Mapping[str, Any], items: Sequence[dict[str, object]], tax: Taxes, sign: int
 ) -> bool:
@@ -638,6 +721,17 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	if per_rate is not None:
 		items, taken, missing = per_rate, [], False
 		tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
+	printed_tax = _charged_rows(structure) if case in REVERSE_CHARGE else []
+	in_lines = False
+	if printed_tax and case == THIRD_COUNTRY_RC:
+		extra = _printed_tax_items(facts, printed_tax, items, sign, uom)
+		if extra is None:
+			blockers.append(PRINTED_TAX_SPLIT)
+		else:
+			items, in_lines = [*items, *extra], True
+			tax = taxes(facts, parameters, structure, items, sign, bool(allowances), from_gross)
+	elif printed_tax:
+		blockers.append(EU_PRINTED_TAX)
 	if not items:
 		blockers.append(NO_LINES)
 	if any(not item["expense_account"] for item in items):
@@ -651,6 +745,8 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 	if allowances and len({_decimal(item.get("vat_rate")) for item in items}) > 1:
 		blockers.append(DISCOUNT_SEVERAL_RATES)
 	signed = credit_notes.signed_totals(structure) or {}
+	if in_lines:
+		signed = {**signed, "total_net": signed.get("total_gross"), "total_vat": Decimal("0.00")}
 	blockers += tax.blockers
 	for index, item in enumerate(items):
 		rate = _decimal(item.get("vat_rate"))
@@ -685,9 +781,11 @@ def invoice(facts: Mapping[str, object], parameters: Mapping[str, object]) -> di
 		"tax_as_printed": tax.as_printed,
 		"tax_included": included,
 		"tax_from_gross": tax.from_gross,
-		"rate_sources": tax.sources or taken,
+		"rate_sources": _unique(tax.sources) or taken,
 		"remarks": str(payment.get("terms_text") or ""),
 		"note": NOT_TAKEN_OVER if taken_per_rate else None,
+		"printed_tax_in_lines": in_lines,
+		"tax_note": PRINTED_TAX_NOTE if in_lines else None,
 		"record": record.dump(found),
 		"blockers": blockers,
 	}

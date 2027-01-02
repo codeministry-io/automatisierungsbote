@@ -503,6 +503,8 @@ class PrintedTaxOfAReverseChargeTest(TestCase):
 		self.assertEqual(preview["tax_note"], plans.PRINTED_TAX_NOTE)
 		self.assertEqual(preview["rate_sources"], [{"line": "1", "rate": "19", "source": "reading"}])
 		self.assertIn(plans.PRINTED_TAX_NOTE, plans.TEXTS)
+		why = [sentence.text for sentence in views.describe_invoice(preview).why]
+		self.assertIn(plans.PRINTED_TAX_NOTE, why)
 
 	def test_a_reverse_charge_that_prints_no_vat_keeps_its_lines_and_its_totals(self):
 		_found, preview = ruled("third_country_rc")
@@ -522,20 +524,19 @@ class PrintedTaxOfAReverseChargeTest(TestCase):
 		_found, preview = made(
 			charged(nets=("50.00", "30.00")),
 			reads=localised(),
-			answer=two_accounts() | {"assignment.tax_case": "third_country_rc"},
+			answer=accounts("4930", "4980", case="third_country_rc"),
 		)
 		self.assertIn("printed_vat_not_assigned", preview["blockers"])
 		self.assertIn("printed_vat_not_assigned", views.BLOCKERS)
 
 	def test_lines_on_one_account_share_the_printed_tax_of_their_rate_in_one_line(self):
-		answer = two_accounts() | {"assignment.tax_case": "third_country_rc"}
-		answer["assignment.lines"][1]["account"] = "4930"
+		answer = accounts("4930", "4930", case="third_country_rc")
 		_found, preview = made(charged(nets=("50.00", "30.00")), reads=localised(), answer=answer)
 		self.assertEqual(preview["blockers"], [])
 		self.assertEqual([item["amount"] for item in preview["items"]], ["50.00", "30.00", "15.20"])
 
 	def test_lines_of_different_german_rates_cannot_share_the_printed_tax(self):
-		answer = two_accounts() | {"assignment.tax_case": "third_country_rc"}
+		answer = accounts("4930", "4930", case="third_country_rc")
 		found, _preview = made(charged(nets=("50.00", "30.00")), reads=localised(), answer=answer)
 		mixed = json.dumps(
 			[{"line": 1, "rate": "7", "source": "history"}, {"line": 2, "rate": "19", "source": "history"}]
