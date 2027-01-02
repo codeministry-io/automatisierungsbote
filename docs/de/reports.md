@@ -1,4 +1,4 @@
-<!-- translated from docs/en/reports.md sha256 80a80ff0be9739f5939251e084bc653bdd63af1cc38232b0d8395f1508b30100 -->
+<!-- translated from docs/en/reports.md sha256 343ac9e0f3c9fe7ecd981de03c8202d242cea0cc7e56f30832e8d6321457a127 -->
 # Auswertungen
 
 [English](../en/reports.md)
@@ -133,6 +133,7 @@ Das Blatt enthält, in der Sprache des Lesers:
 | Entscheidungen | die Entscheidungen des Tages und der Regelversion, die das Modell gefragt haben |
 | Anfragen | die Lesungen, die das Modell gefragt wurde, im Modellschritt und in der Frage, die ihm folgt; eine Lesung, die aus einem früheren Aufruf wieder gelesen wurde, hat nichts gefragt und zählt nicht |
 | Anfragen ohne Tokens | die Anfragen, deren Anbieter keine Tokens meldete |
+| Gescheiterte Anfragen (`requests_failed`) | die Anfragen, die keine gültige Antwort gaben, ob der Fall die Antwort brauchte oder nicht |
 | Tokens der Anfrage, Tokens der Antwort | die Tokens der Anfragen und der Antworten, wie die Anbieter sie meldeten, addiert; leer, wo keiner welche meldete, nie geschätzt |
 | Sekunden | wie lange die Anfragen dauerten |
 

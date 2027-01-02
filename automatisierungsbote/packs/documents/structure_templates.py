@@ -345,9 +345,32 @@ def structure_pages(load: Callable[[str], bytes]) -> PromptTemplate:
 	)
 
 
+CROSS_CHECK_FACT = "cross_check_einvoices"
+"""Whether the company has the page of a document whose e-invoice is the data read as well, to compare it with the
+e-invoice (the field of the same name of its settings)."""
+
+
+def einvoice_cross_checked(facts: Facts) -> bool:
+	"""Whether the page of a document whose e-invoice is the data is read to compare it with the e-invoice: the company
+	cross-checks its e-invoices, and the file that is read is a PDF that carries the e-invoice, with pages to read and a
+	text that does not already contradict it (`einvoice_text_differs`, which holds the document whatever a reading says).
+	An e-invoice alone (`einvoice_only`) has no view to read, and its attachments are no view of it."""
+	return (
+		facts.get(CROSS_CHECK_FACT) is True
+		and facts.get("einvoice_is_data") is True
+		and facts.get("einvoice_only") is not True
+		and bool(facts.get("document_file"))
+		and facts.get("page_count") is not None
+		and not facts.get("einvoice_text_differs")
+	)
+
+
 def einvoice_alone(facts: Facts) -> bool:
 	"""Whether the e-invoice of the bundle is the data (`document_facts.einvoice_is_data`): an e-invoice alone, or the
-	e-invoice a PDF carries, so that no model reads the structure."""
+	e-invoice a PDF carries, so that no model reads the structure, unless the company cross-checks the page of such a
+	PDF (`einvoice_cross_checked`)."""
+	if einvoice_cross_checked(facts):
+		return False
 	return facts.get("einvoice_is_data") is True or facts.get("einvoice_only") is True
 
 
@@ -357,7 +380,9 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 	pack (`consensus.py`) takes the rest from the stored readings. A file without a text layer (a scan, a photo) has no
 	text reading: it is read from its page images twice, by one model a second time at `pages.AGAIN_LONG_EDGE` with
 	`AGAIN_NOTE` (`pages_again`), by two models once each. `then` is the question that follows, the account of each
-	line (`chain.py`)."""
+	line (`chain.py`). Where the e-invoice of the bundle is the data the question is not asked (`einvoice_alone`), or,
+	where the company cross-checks its e-invoices, asked without its answer being needed (`einvoice_cross_checked`): a
+	reading that fails leaves the document to its e-invoice."""
 	return PromptTemplate(
 		STRUCTURE_TEMPLATE,
 		STRUCTURE_VERSION,
@@ -386,6 +411,7 @@ def structure(load: Callable[[str], bytes], then: Then | None = None) -> PromptT
 		compose=compose_text,
 		then=then,
 		skip=einvoice_alone if then is not None else None,
+		optional=einvoice_cross_checked if then is not None else None,
 		company_facts=(COMPANY_FACT,),
 	)
 

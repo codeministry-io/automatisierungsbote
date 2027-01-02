@@ -619,7 +619,8 @@ def _calls(content: object) -> list[Mapping[str, object]]:
 
 def model_use(decisions: Iterable[Mapping[str, object]]) -> list[dict[str, object]]:
 	"""The use of the models per day the decision was made, rule key, version and model, from the readings each
-	decision recorded: how many decisions asked, how many requests, how many of them reported no tokens, the tokens of
+	decision recorded: how many decisions asked, how many requests, how many of them reported no tokens, how many gave
+	no valid answer (whether or not the case needed it), the tokens of
 	the requests and the answers as the providers reported them (None where none reported any), and the seconds the
 	requests took. A reading read again from an earlier call asked no model and is not counted. Each decision is a
 	mapping with `creation`, `rule_key`, `rule_version` and `canonical_json`."""
@@ -647,6 +648,7 @@ def model_use(decisions: Iterable[Mapping[str, object]]) -> list[dict[str, objec
 					"decisions": 0,
 					"requests": 0,
 					"requests_without_tokens": 0,
+					"requests_failed": 0,
 					"tokens_in": None,
 					"tokens_out": None,
 					"seconds": Decimal(0),
@@ -663,6 +665,7 @@ def model_use(decisions: Iterable[Mapping[str, object]]) -> list[dict[str, objec
 					row[name] = (row[name] or 0) + value  # type: ignore[operator]
 					reported = True
 			row["requests_without_tokens"] += 0 if reported else 1  # type: ignore[operator]
+			row["requests_failed"] += 0 if item.get("answer") == "valid" else 1  # type: ignore[operator]
 			row["seconds"] += Decimal(int(item.get("duration_ms") or 0)) / 1000  # type: ignore[operator]
 	return sorted(
 		groups.values(),

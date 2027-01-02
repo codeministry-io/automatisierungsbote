@@ -646,3 +646,109 @@ class SkippedTest(TestCase):
 			)
 		with self.assertRaises(InvalidEntry):
 			lead(skip="no")
+
+
+class OptionalFailureTest(TestCase):
+	def test_a_failed_optional_question_counts_among_the_failures_of_the_engine(self):
+		from automatisierungsbote.core.evaluation import FAILURE_CODES
+
+		self.assertIn("model_optional_failed", FAILURE_CODES)
+
+
+class OptionalTest(TestCase):
+	"""A first question that its template says is optional for the facts of a case, because the follow-up has what it
+	needs without it: an answer that fails or does not settle does not end the case, the stage receives the valid
+	readings there are, and the follow-up is asked as before."""
+
+	def optional(self, test=lambda facts: True):
+		seen = []
+
+		def preparing(facts, given):
+			seen.append([item.label for item in given])
+			return Stage({SEEN: "from the stage"})
+
+		readings = (Reading("text"), Reading("again"))
+		registry = chain_registry(lead(optional=test, readings=readings, then=follow_up(prepare=preparing)))
+		return registry, seen
+
+	def test_a_failing_model_does_not_end_the_case_and_the_stage_gets_the_valid_readings(self):
+		registry, seen = self.optional()
+		script = Script(FIRST, SUPPLIER, ("", "model_provider_unavailable"), YES)
+		decision = asking(script, registry=registry)
+		self.assertEqual(seen, [["text"]])
+		self.assertEqual(len(script.questions), 3)
+		self.assertEqual((decision.facts["second"], decision.facts[OK]), ("yes", True))
+		self.assertNotIn("kind", decision.facts)
+		self.assertNotIn("model_provider_unavailable", codes(decision))
+		self.assertIn(Reason("model_optional_failed", "model_provider_unavailable: again"), decision.reasons)
+		self.assertEqual(decision.facts["kind.unanswered"], "model_provider_unavailable: again")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		call = decision.model_call
+		self.assertEqual(call.answer, ModelAnswer.VALID)
+		self.assertEqual(
+			[(item.name, item.answer, item.reason) for item in call.readings],
+			[("text", ModelAnswer.VALID, ""), ("again", ModelAnswer.NO_ANSWER, "model_provider_unavailable")],
+		)
+		self.assertEqual(call.then.template, FOLLOW)
+
+	def test_an_answer_that_is_not_valid_or_no_model_at_all_does_not_end_the_case(self):
+		for answers, given in (
+			((SUPPLIER, '{"answer": "maybe"}', YES), ["text"]),
+			((("", "model_call_failed"), YES), []),
+		):
+			with self.subTest(answers=answers):
+				registry, seen = self.optional()
+				decision = asking(Script(FIRST, *answers), registry=registry)
+				self.assertEqual(seen, [given])
+				self.assertEqual(decision.facts["second"], "yes")
+				self.assertEqual(decision.model_call.answer, ModelAnswer.VALID)
+
+	def test_a_question_that_cannot_be_made_does_not_end_the_case(self):
+		def failing(facts):
+			raise RuntimeError("the redaction")
+
+		registry = chain_registry(lead(optional=lambda facts: True, redact=failing))
+		script = Script(FIRST, YES)
+		decision = asking(script, registry=registry)
+		self.assertEqual([item.prompt for item in script.questions], ["is EXAMPLE SUPPLIES LTD right"])
+		self.assertEqual(decision.facts["second"], "yes")
+		self.assertEqual(decision.model_call.readings, ())
+		self.assertIn(Reason("model_optional_failed", "model_prompt_failed: redact"), decision.reasons)
+		self.assertNotIn("kind.unanswered", dict(decision.model_call.answer_facts))
+
+	def test_readings_that_disagree_reach_the_stage_and_do_not_end_the_case(self):
+		registry, seen = self.optional()
+		decision = asking(Script(FIRST, SUPPLIER, '{"answer": "other"}', YES), registry=registry)
+		self.assertEqual(seen, [["text", "again"]])
+		self.assertEqual(decision.facts["second"], "yes")
+		self.assertNotIn("kind", decision.facts)
+		self.assertNotIn("readings_disagree", [reason.code for reason in decision.reasons])
+		self.assertIn(
+			Reason("model_optional_failed", "readings_disagree: text vs again: answer"), decision.reasons
+		)
+
+	def test_readings_that_settle_are_the_answer_as_for_any_question(self):
+		registry, seen = self.optional()
+		decision = asking(Script(FIRST, SUPPLIER, SUPPLIER, YES), registry=registry)
+		self.assertEqual(seen, [["text", "again"]])
+		self.assertEqual((decision.facts["kind"], decision.facts["second"]), ("supplier", "yes"))
+		self.assertNotIn("kind.unanswered", decision.facts)
+		self.assertNotIn("model_optional_failed", [reason.code for reason in decision.reasons])
+
+	def test_a_question_that_is_not_optional_or_whose_test_fails_ends_the_case_as_before(self):
+		for test in (lambda facts: False, lambda facts: 1 / 0, lambda facts: "yes"):
+			with self.subTest(test=test):
+				registry, seen = self.optional(test)
+				script = Script(FIRST, SUPPLIER, ("", "model_provider_unavailable"))
+				decision = asking(script, registry=registry)
+				self.assertEqual(seen, [])
+				self.assertEqual(decision.reasons[-1], Reason("model_provider_unavailable", "again"))
+				self.assertEqual(decision.model_call.answer, ModelAnswer.NO_ANSWER)
+
+	def test_a_question_is_optional_only_where_a_follow_up_stands_in_its_place(self):
+		with self.assertRaises(InvalidEntry):
+			PromptTemplate(
+				LEAD, 1, (PARTY,), render, answer=Classification(("a", "b")), optional=lambda facts: True
+			)
+		with self.assertRaises(InvalidEntry):
+			lead(optional="no")

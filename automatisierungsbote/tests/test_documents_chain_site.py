@@ -59,6 +59,12 @@ class ChainSiteTest(IntakeTestCase):
 		self.assertEqual(sorted(entity.name for entity in told.group), sorted([parent, sister]))
 		self.assertEqual(chain_site.master_data(self.other).group, ())
 
+	def test_whether_the_company_cross_checks_its_einvoices_comes_from_its_settings(self):
+		name = make_file("rechnung.pdf", self.folder_of_the_company(), invented.pdf([TEXT]))
+		self.assertIs(chain_site.provide(frappe.get_doc(FILE, name))["cross_check_einvoices"], False)
+		frappe.db.set_value("Automation Company Settings", self.company, "cross_check_einvoices", 1)
+		self.assertIs(chain_site.provide(frappe.get_doc(FILE, name))["cross_check_einvoices"], True)
+
 	def test_a_bundle_of_an_xml_alone_has_no_file_to_read(self):
 		name = make_file("rechnung.xml", self.folder_of_the_company(), invented.cii())
 		found = chain_site.provide(frappe.get_doc(FILE, name))

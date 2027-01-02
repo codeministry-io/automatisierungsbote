@@ -91,6 +91,7 @@ from automatisierungsbote.core.outcome import (
 	confirmed_by,
 	derive_outcome,
 )
+from automatisierungsbote.core.provider_retry import OPTIONAL_FAILED
 from automatisierungsbote.core.questions import (
 	Choice,
 	Classification,
@@ -129,7 +130,7 @@ ENGINE_EVENTS = ("on_submit", "after_insert")
 documents that are never submitted."""
 PREVIEW_CHECK = "engine.preview"
 """The check that fails when the action of the one matching rule builds no usable preview."""
-FAILURE_CODES = frozenset({"fact_provider_failed", "rule_invalid", "execution_failed"})
+FAILURE_CODES = frozenset({"fact_provider_failed", "rule_invalid", "execution_failed", OPTIONAL_FAILED})
 """The reason codes of a decision that mark something that went wrong, rather than something the rules decided."""
 FAILED_STEPS = frozenset({("model_prompt_failed", "follow_up")})
 """The reasons whose detail names a step of a pack that raised, as `<step>: <class of the error>`, by code and step; a
@@ -397,6 +398,8 @@ class _Asked:
 	facts: Mapping[str, object]
 	call: ModelCall
 	reason: Reason | None = None
+	notes: tuple[Reason, ...] = ()
+	"""Reasons the decision names that do not take the answer away, such as an optional question that failed."""
 
 
 def _questions(
@@ -748,6 +751,15 @@ def _skipped(template: PromptTemplate, facts: Mapping[str, object], guard: Guard
 	return ok and found is True
 
 
+def _optional(template: PromptTemplate, facts: Mapping[str, object], guard: Guard) -> bool:
+	"""Whether the template says the answer of the first question is not needed for these facts; a test that fails
+	needs it."""
+	if template.optional is None:
+		return False
+	ok, found = _attempt(guard, "optional", partial(template.optional, facts))  # type: ignore[arg-type]
+	return ok and found is True
+
+
 def _model_step(
 	case: Case, registry: Registry, rule: Rule, facts: Mapping[str, object], guard: Guard
 ) -> _Asked:
@@ -791,6 +803,10 @@ def _model_step(
 		identities,
 	)
 	if done.reason is not None:
+		if _optional(template, facts, guard):
+			return _without_answer(
+				case, registry, rule, template, facts, done, done.reason, models, identities, guard
+			)
 		return unanswered(done.reason, done)
 	settled = settle(
 		done.first.kind,  # type: ignore[union-attr]
@@ -800,12 +816,44 @@ def _model_step(
 		template.ignored_fields,
 	)
 	if not settled.settled:
-		return unanswered(Reason("readings_disagree", settled.detail()), done)
+		disagree = Reason("readings_disagree", settled.detail())
+		if _optional(template, facts, guard):
+			return _without_answer(
+				case, registry, rule, template, facts, done, disagree, models, identities, guard
+			)
+		return unanswered(disagree, done)
 	answer = {**settled.facts, **_derived(template, facts, settled.facts, step.answer_as, guard)}
 	if template.then is None:
 		call = _call(template, step.template_version, identities, done, ModelAnswer.VALID, settled.facts)
 		return _Asked(answer, call)  # type: ignore[arg-type]
 	return _follow_up(case, registry, rule, template, facts, answer, done, models, identities, guard)  # type: ignore[arg-type]
+
+
+UNANSWERED_KEY = "unanswered"
+"""The fact `<answer_as>.unanswered` the stage and the decision get where an optional question gave no answer: the reason
+it would have had, `<code>: <detail>`."""
+
+
+def _without_answer(
+	case: Case,
+	registry: Registry,
+	rule: Rule,
+	template: PromptTemplate,
+	facts: Mapping[str, object],
+	done: _Round,
+	reason: Reason,
+	models: Sequence[tuple[str, Ask | None]],
+	identities: dict[int, str],
+	guard: Guard,
+) -> _Asked:
+	"""The follow-up of an optional question that gave no answer: asked as after any answer, with the reason the question
+	would have had among the facts (`UNANSWERED_KEY`) and among the reasons of the decision (`OPTIONAL_FAILED`), which
+	take nothing away from the answer."""
+	said = f"{reason.code}: {reason.detail}" if reason.detail else reason.code
+	step: ModelStep = rule.model_step  # type: ignore[assignment]
+	marker = {f"{step.answer_as}.{UNANSWERED_KEY}": said}
+	asked = _follow_up(case, registry, rule, template, facts, {}, done, models, identities, guard, marker)
+	return replace(asked, notes=(*asked.notes, Reason(OPTIONAL_FAILED, said)))
 
 
 def _follow_up(
@@ -819,6 +867,7 @@ def _follow_up(
 	models: Sequence[tuple[str, Ask | None]],
 	identities: dict[int, str],
 	guard: Guard,
+	marker: Mapping[str, object] | None = None,
 ) -> _Asked:
 	"""The follow-up question of a settled answer: what the answer makes of the facts, the question it asks of the same
 	models, and what its answer concludes. The call records both. A follow-up that is not asked, or whose answer is
@@ -827,7 +876,7 @@ def _follow_up(
 	step: ModelStep = rule.model_step  # type: ignore[assignment]
 	then: Then = template.then  # type: ignore[assignment]
 	follow = registry.prompt_template(then.template)
-	merged = freeze({**facts, **answer})
+	merged = freeze({**facts, **answer, **(marker or {})})
 	stage = _staged(then, merged, lead.given, guard)
 	if isinstance(stage, Reason):
 		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)
@@ -836,7 +885,7 @@ def _follow_up(
 	if added is None:
 		call = _call(template, step.template_version, identities, lead, ModelAnswer.NO_ANSWER)
 		return _Asked(answer, call, Reason("model_prompt_failed", "follow_up"))  # type: ignore[arg-type]
-	found: dict[str, object] = {**answer, **added}
+	found: dict[str, object] = {**answer, **(marker or {}), **added}
 	if not stage.ask:
 		concluded = _declared_facts(then, guard, "follow_up", partial(then.conclude, stage.state, None))
 		found.update(concluded or {})
@@ -972,6 +1021,7 @@ def _cross_check(
 	step: ModelStep = rule.model_step  # type: ignore[assignment]
 	facts, reasons = _proposal_facts(registry, case.triggers, case.document, proposed, collected, guard)
 	asked = _model_step(case, registry, rule, facts, guard)
+	reasons.extend(asked.notes)
 	if released.unproven:
 		reasons.append(Reason("gate_not_met_for_models", released.unproven))
 	if asked.reason is not None:
@@ -1168,6 +1218,7 @@ def _evaluate(
 	if group:
 		asked = _model_step(case, registry, group[0][0].rule, collected.facts, guard)  # type: ignore[arg-type]
 		model_call = asked.call
+		reasons.extend(asked.notes)
 		if asked.reason is not None:
 			reasons.append(asked.reason)
 		facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]
@@ -1198,6 +1249,7 @@ def _evaluate(
 			model_call = asked.call
 			if released.unproven:
 				reasons.append(Reason("gate_not_met_for_models", released.unproven))
+			reasons.extend(asked.notes)
 			if asked.reason is not None:
 				reasons.append(asked.reason)
 			facts = freeze({**collected.facts, **asked.facts})  # type: ignore[assignment]

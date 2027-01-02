@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 121fe13f5f2f83d992047c1921164ed881e3f3100880153ae320174599eff83f -->
+<!-- translated from CHANGELOG.md sha256 3bc41c2f0fa5962681d6b7f3227339128c4c64d9f093f284e521f3e3846ced80 -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -6,6 +6,12 @@
 Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen [Semantic Versioning](https://semver.org/lang/de/). Diese Datei ist der deutsche Spiegel von [CHANGELOG.md](CHANGELOG.md); eine Änderung wird im selben Pull Request in beide eingetragen.
 
 ## [Unreleased]
+
+### Hinzugefügt
+
+- Die Automatisierungs-Einstellungen haben den Schalter E-Rechnungen gegenlesen (vorgegeben aus). Ist er an, wird die Seite eines PDF, das seine E-Rechnung trägt, ebenfalls gelesen, eine Textlesung und eine Lesung der Seitenbilder mit dem Modell des Unternehmens und seinem zweiten Modell, wo eines eingestellt ist, und die Lesungen werden mit der E-Rechnung verglichen, die die Daten bleibt: Lesungen, die untereinander übereinstimmen und ihr in der Nummer, im Datum oder in einer Summe widersprechen, halten den Beleg mit `xml_differs_from_page`, ein gedruckter Lastschrifthinweis macht die Zahlungsart zur Lastschrift, und alles andere, was die Seite anders sagt, ist eine Beobachtung. Lesungen, die keinen Vergleich geben (ein Modell, das scheitert oder nicht erreichbar ist, keine brauchbare Lesung, nur eine Art, Lesungen, die einander widersprechen), halten den Beleg nie: Er geht weiter wie ohne das Gegenlesen, mit der Beobachtung `einvoice_cross_check_not_made` und ihrem Grund, die das Entscheidungsformular unter Wie der Beleg gelesen wurde zeigt, mit dem Grund, den die Maschine für die Frage gab. Solche Lesungen halten den Beleg auch nicht für weitere Belege, die eine Lesung meldet, und ändern seine Zahlungsart nicht: Weitere Belege halten ihn nur, wo eine Text- und eine Seitenlesung brauchbar sind, übereinstimmen und alle brauchbaren Lesungen sie melden (sonst die Beobachtung `several_documents_not_confirmed`), und ein gedruckter Lastschrifthinweis zählt nur, wo die Lesungen den Vergleich geben. Mit einem zweiten Modell zählt das übereinstimmende Paar des ersten Modells weiter, und die Beobachtung `second_model_reading_missing` sagt, was das zweite Modell nicht gab. Eine E-Rechnung allein hat keine Seite und wird nicht gelesen; mit dem Schalter aus wird wie bisher nichts gelesen. Die Vorlage `documents.structure` behält ihre Version 1, weil sich ihre Anfrage nicht ändert ([Belege](docs/de/documents.md#gegenlesen-von-e-rechnungen)).
+- Eine Prompt-Vorlage mit Folgefrage kann `optional(facts)` erklären: Sagt es wahr, wird die erste Frage gestellt, aber eine Frage, die nicht gebildet werden kann, ein Modell ohne gültige Antwort oder Lesungen, die sich nicht einigen, beenden den Fall nicht; die Stufe bekommt die gültigen Lesungen, und die Folgefrage wird wie bisher gestellt ([Modellschritte](docs/de/model-steps.md#eine-frage-die-einer-frage-folgt)). Der Grund, den die Frage gehabt hätte, ist der Fakt `<answer as>.unanswered` und das Detail des Grundes `model_optional_failed` der Entscheidung, der der Antwort nichts nimmt und nie auf den Anbieter wartet; der Zustand der Maschine zählt ihn unter den Fehlern und nennt einen Fehler des Anbieters darin als `last_provider_error`.
+- Die Nutzung der Modelle (`reports.model_use`) zählt die Anfragen, die keine gültige Antwort gaben (`requests_failed`).
 
 ### Geändert
 

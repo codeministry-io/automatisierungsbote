@@ -66,3 +66,24 @@ class VerdictTest(TestCase):
 
 	def test_a_case_without_such_a_failure_waits_for_nothing(self):
 		self.assertIsNone(retry.verdict((Reason("model_provider_error"),), 1, AT))
+
+
+class ProviderFailureTest(TestCase):
+	"""The failure of a provider that the health of the engine names: that of a model step, or that of an optional
+	question whose answer was not needed, which the decision names inside its reason."""
+
+	def test_a_failure_of_a_provider_is_named_whether_or_not_the_question_was_needed(self):
+		for reasons, expected in (
+			((Reason("model_provider_error", "text"),), Reason("model_provider_error", "text")),
+			(
+				(Reason("model_optional_failed", "model_provider_unavailable: pages"),),
+				Reason("model_provider_unavailable", "pages"),
+			),
+			((Reason("model_optional_failed", "model_timeout"),), Reason("model_timeout", "")),
+			((Reason("model_optional_failed", "readings_disagree: text vs pages"),), None),
+			((Reason("facts_unknown", "x"),), None),
+		):
+			with self.subTest(reasons=reasons):
+				self.assertEqual(retry.provider_failure(reasons), expected)
+		self.assertEqual(retry.PROVIDER_FAILURES, frozenset({*retry.TRANSIENT, "model_provider_error"}))
+		self.assertEqual(retry.OPTIONAL_FAILED, "model_optional_failed")

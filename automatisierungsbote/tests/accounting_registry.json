@@ -2746,6 +2746,7 @@
 				"derive": "derive",
 				"then": null,
 				"skip": null,
+				"optional": null,
 				"company_facts": []
 			}
 		},
@@ -2794,6 +2795,7 @@
 				"derive": null,
 				"then": null,
 				"skip": null,
+				"optional": null,
 				"company_facts": []
 			}
 		},
