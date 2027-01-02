@@ -231,6 +231,16 @@ class DocumentsActions:
 		plain = actions_site.prepare(self.preview(make_file(), account_doubts=[]), None)
 		self.assertFalse([text for text in self.timeline(plain["name"]) if "not sure" in text])
 
+	def test_a_discarded_draft_leaves_no_note_of_its_lines_in_doubt_behind(self):
+		from automatisierungsbote import documents_upload
+
+		reference = actions_site.prepare(self.preview(make_file(), account_doubts=DOUBTS), None)
+		self.assertTrue(self.timeline(reference["name"]))
+		actions_site.discard(reference, "rejected")
+		self.assertFalse(frappe.db.exists(INVOICE, reference["name"]))
+		self.assertEqual(self.timeline(reference["name"]), [])
+		self.assertEqual(documents_upload.draft_doubts(reference["name"]), {})
+
 	def test_the_form_of_a_draft_a_decision_made_lists_its_lines_in_doubt_until_it_is_submitted(self):
 		from unittest import mock
 
