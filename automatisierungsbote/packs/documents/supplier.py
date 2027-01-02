@@ -71,13 +71,14 @@ EVIDENCE = (MatchReason.VAT_ID, MatchReason.ACCOUNT_NUMBER, MatchReason.NAME)
 @dataclass(frozen=True)
 class SupplierRecord:
 	"""A supplier as the master data hold it: its name (the document name), its title, its VAT ID, the IBANs and
-	account numbers of its Bank Accounts, and whether it is disabled."""
+	account numbers of its Bank Accounts, whether it is disabled, and its Tax Category, empty where it has none."""
 
 	name: str
 	supplier_name: str
 	vat_id: str | None
 	account_numbers: tuple[str, ...]
 	disabled: bool = False
+	tax_category: str = ""
 
 
 @dataclass(frozen=True)

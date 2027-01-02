@@ -187,7 +187,7 @@ A draft counts as **changed** when the user who saved it last is not the acting 
 - A case **decided by hand** another way is handled the same: the decision by hand supersedes the proposal, and its untouched draft is discarded.
 - A rule that is **amended, suspended, moved to Off or Shadow**, or a case for which a check now fails, does not touch the waiting decision by itself. When the case is evaluated again, by the second look of the sweep, after a change of mode or by Evaluate Again, the new decision wants no draft, and the draft of the earlier decision is released in the same way: discarded when nobody changed it, otherwise left, named by the earlier decision. A draft that cannot be discarded stays too. A new version of the rule that makes the same kind of draft refreshes the draft or keeps it, as in the table.
 
-**Rights.** The engine makes, refreshes, submits and discards drafts as the acting user of the company, as it executes any action, so the draft is owned by that user. A person opens, corrects and submits the draft with the person's own rights on the document type; what the person is not allowed to do there is not done by the app.
+**Rights.** The engine makes, refreshes, submits and discards drafts as the acting user of the company, as it executes any action, so the draft is owned by that user. A person opens, corrects and submits the draft with the person's own rights on the document type; what the person is not allowed to do there is not done by the app. A draft that cannot be discarded when a person rejects its proposal stays, named by the decision, and the person is told which draft stays and why, with the advice to delete it by hand; the rejection stands.
 
 ## Operation
 

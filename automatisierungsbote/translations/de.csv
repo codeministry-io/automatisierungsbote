@@ -1335,6 +1335,7 @@ Automatisierungsbote made this draft for the decision {0}.,Der Automatisierungsb
 The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
+"The proposal is rejected, but its draft {0} could not be removed and stays with the decision. Reason: {1}. Delete the draft by hand.","Der Vorschlag ist abgelehnt, aber sein Entwurf {0} konnte nicht entfernt werden und bleibt bei der Entscheidung. Grund: {1}. Löschen Sie den Entwurf von Hand."
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
 "Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
 "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."
@@ -1564,6 +1565,7 @@ The rows of the tax template of the tax case,Die Zeilen der Steuervorlage des St
 The tax case no tax template was identified for,"Der Steuerfall, für den keine Steuervorlage erkannt wurde"
 "No tax template of the company is identified for the tax case {detail}, so no invoice is made. Make or choose the template, then evaluate the document again.","Für den Steuerfall {detail} ist keine Steuervorlage des Unternehmens erkannt, deshalb wird keine Rechnung gemacht. Legen Sie die Vorlage an oder wählen Sie sie und bewerten Sie den Beleg dann neu."
 "The tax template of the tax case has no row for the rate {detail} %, so no invoice is made.","Die Steuervorlage des Steuerfalls hat keine Zeile für den Satz {detail} %, deshalb wird keine Rechnung gemacht."
+"The document shows VAT although the company as the recipient owes the tax (reverse charge); it prints a net amount, VAT and an amount payable of {detail}. No invoice is made: clarify the tax treatment and book the invoice by hand, or ask the seller for a corrected invoice.","Der Beleg weist Umsatzsteuer aus, obwohl das Unternehmen als Leistungsempfänger die Steuer schuldet (Reverse Charge); er druckt einen Nettobetrag, Umsatzsteuer und einen Zahlbetrag von {detail}. Es wird keine Rechnung gemacht: Klären Sie die steuerliche Behandlung und buchen Sie die Rechnung von Hand, oder fordern Sie beim Verkäufer eine berichtigte Rechnung an."
 "The company has no item tax template for the rate {detail} % that fits the tax template of the tax case, so no invoice is made.","Das Unternehmen hat keine Artikelsteuervorlage für den Satz {detail} %, die zur Steuervorlage des Steuerfalls passt, deshalb wird keine Rechnung gemacht."
 The item tax template of each rate of the tax template,Die Artikelsteuervorlage je Satz der Steuervorlage
 Discount of the document,Rabatt des Belegs
@@ -1738,6 +1740,7 @@ passed,bestanden
 What was sent to the model,Was an das Modell gesendet wurde
 Where the tax template of the tax case comes from,Woher die Steuervorlage des Steuerfalls kommt
 The Tax Rule of ERPNext for the supplier,Die Steuerregel von ERPNext für den Lieferanten
+The template of the supplier's Tax Category,Die Vorlage der Steuerkategorie des Lieferanten
 The template the supplier's last invoice was booked with,"Die Vorlage, mit der die letzte Rechnung des Lieferanten gebucht wurde"
 The one way the company posts the tax case,"Die eine Art, wie das Unternehmen den Steuerfall bucht"
 The template with a row for every rate the document prints,"Die Vorlage mit einer Zeile für jeden Satz, den der Beleg druckt"

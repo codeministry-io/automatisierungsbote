@@ -6,7 +6,9 @@ site here.
 **The invoice.** One item per line of the document, each with its account, and what the line prints kept apart: the list
 price (`price_list_rate`), the discount (`discount_amount`, per unit) and the net price (`rate`), never an allowance
 folded into an amount. Where quantity, price and discount do not come to exactly the net amount of the line at the
-precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. A line that prints
+precision of a rate (two decimals), the line is one piece at its net amount and says what it printed. So is a line whose
+quantity has a fraction: the unit of every item is the one unit of the rule (Nos, which ERPNext allows in whole numbers
+only), and the readings do not compare the unit a line prints. A line that prints
 no net amount comes to its quantity times its net price, less its allowance and plus its charge; an item never carries an
 amount the document does not support. A line without a rate of its own on a document that prints exactly one VAT row
 takes the rate of that row (`rate_sources`, source `vat_breakdown`). A credit note is a return: its quantities are
@@ -147,6 +149,19 @@ def line_net(line: Mapping[str, Any]) -> Decimal | None:
 	return quantity * abs(price) - allowance + charge
 
 
+def _as_printed(line: Mapping[str, Any], price: Decimal | None, allowance: Decimal, charge: Decimal) -> str:
+	"""The quantity, the unit, the price, the allowance and the charge of a line as it printed them, for the description
+	of an item that carries the line as one piece."""
+	quantity = " ".join(str(part) for part in (line.get("quantity"), line.get("unit")) if part)
+	printed = f"quantity as printed: {quantity}"
+	if price is not None:
+		printed = f"quantity and price as printed: {quantity} x {money(price)}"
+	extras = [
+		f"{name} {money(value)}" for name, value in (("allowance", allowance), ("charge", charge)) if value
+	]
+	return ", ".join((printed, *extras))
+
+
 def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	"""One item from a line of the assignment: its amounts as the invoice holds them, none where the line prints none."""
 	quantity = abs(_decimal(line.get("quantity")) or Decimal(1))
@@ -160,6 +175,9 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 	rate: Decimal | None
 	if net is None:
 		rate = None
+	elif quantity != quantity.to_integral_value():
+		rate, quantity = net, Decimal(1)
+		notes.append(_as_printed(line, price, allowance, charge))
 	elif (
 		price is not None
 		and not charge
@@ -179,7 +197,7 @@ def _item(line: Mapping[str, Any], sign: int, uom: str) -> dict[str, object]:
 			notes.append(f"list price {money(price)}, allowance {money(allowance)}, charge {money(charge)}")
 	else:
 		rate, quantity = net, Decimal(1)
-		notes.append(f"quantity and price as printed: {line.get('quantity')} x {money(price)}")
+		notes.append(_as_printed(line, price, allowance, charge))
 	amount = None if rate is None else sign * quantity * rate
 	description = " | ".join(part for part in (str(line.get("description") or ""), *notes) if part)
 	return {
@@ -210,6 +228,9 @@ VAT_BREAKDOWN = "vat_breakdown_differs"
 TAX_TEMPLATE_UNKNOWN = "tax_template_unknown"
 TAX_RATE_UNKNOWN = "tax_rate_unknown"
 ITEM_TAX_TEMPLATE_UNKNOWN = "item_tax_template_unknown"
+REVERSE_CHARGE_VAT_PRINTED = "reverse_charge_vat_printed"
+"""A reverse charge whose document shows VAT although the company owes the tax: the treatment of that VAT is for a
+person to clarify, so nothing is booked and the invoice is booked by hand."""
 
 
 def _row(row: Mapping[str, Any], **more: object) -> dict[str, object]:
@@ -292,10 +313,17 @@ def taxes(
 
 	The tax of an invoice of a small amount, which the consensus worked out from the gross total (`from_gross`), is taken
 	as it is (`Actual`) where the rates lie on the rows, because ERPNext working it out from the net total may come to a
-	cent more or less; a person confirms it either way."""
+	cent more or less; a person confirms it either way.
+
+	A reverse charge whose document shows VAT other than 0 gets no rows and is not made (`REVERSE_CHARGE_VAT_PRINTED`,
+	with the net, the tax and the amount payable as printed): German VAT a seller shows although the company owes the tax
+	is owed by the seller (§ 14c Abs. 1 UStG) and can be corrected by a corrected invoice, and how a foreign seller's own
+	VAT is treated is for the company's tax adviser, so nothing is booked."""
 	case = facts.get("tax_case")
 	if not case or case == "no_tax":
 		return Taxes([], Decimal(0))
+	if case in REVERSE_CHARGE and _vat_printed(structure):
+		return Taxes([], None, (REVERSE_CHARGE_VAT_PRINTED, _printed_totals(structure)))
 	if facts.get("tax_template_missing"):
 		return Taxes([], None, (TAX_TEMPLATE_UNKNOWN, str(facts["tax_template_missing"])))
 	rows = _json(facts, "tax_template_rows") or []
@@ -304,6 +332,25 @@ def taxes(
 	if case in REVERSE_CHARGE:
 		return _reverse_charge(rows, by_item, items, _json(facts, "tax_line_rates"))
 	return _domestic(rows, by_item, structure, items, sign, allowance, from_gross)
+
+
+def _vat_printed(structure: Mapping[str, Any]) -> bool:
+	"""Whether the document shows VAT: a VAT row or the VAT total with an amount other than 0."""
+	amounts = [row.get("tax_amount") for row in structure.get("vat_breakdown") or ()]
+	amounts.append((structure.get("totals") or {}).get("total_vat"))
+	return any(_decimal(amount) for amount in amounts)
+
+
+def _printed_totals(structure: Mapping[str, Any]) -> str:
+	"""The net total, the VAT total and the gross total as the document prints them, without sign, each with the
+	currency of the document."""
+	totals = structure.get("totals") or {}
+	currency = str((structure.get("document") or {}).get("currency") or "")
+	found = (_decimal(totals.get(key)) for key in ("total_net", "total_vat", "total_gross"))
+	return " / ".join(
+		" ".join(part for part in (money(abs(value)) if value is not None else "-", currency) if part)
+		for value in found
+	)
 
 
 def _german_rates(items: Sequence[Mapping[str, Any]], given: object) -> list[dict[str, str]]:
