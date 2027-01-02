@@ -294,6 +294,28 @@ class NameAloneTest(TestCase):
 				self.assertEqual(outcome(made), BOOKED)
 				self.assertEqual(self.verdict(made), expected)
 
+	def test_the_readings_of_a_cross_check_say_nothing_of_the_addressee_of_the_e_invoice(self):
+		# The e-invoice is the data: a page that reads otherwise is an observation and never a hold, and a page that
+		# prints a further name does not put in doubt an e-invoice that names the company itself.
+		person = reading(OWNER, "person")
+		for buyer, pages, alone in (
+			(reading(OWNER), (person, person), True),
+			(reading(OWNER), (person, reading("Erika Beispielfrau GmbH", "other_business")), True),
+			(reading(OWNER), (person, reading("Erlka Beispie1frau", "person")), True),
+			(reading(f"{OWNER} | Freelancer"), (person, person), False),
+			(reading("Beispielfrau", vat_id=VAT_ID), (person, person), False),
+		):
+			with self.subTest(buyer=buyer["buyer"], pages=[value["buyer"]["name"] for value in pages]):
+				buyer["addressee"] = {**buyer["addressee"], "kind": ""}
+				made = stage_of(
+					*pages,
+					reads=Reads(master=SOLE, einvoice=buyer),
+					einvoice_is_data=True,
+					cross_check_einvoices=True,
+				)
+				self.assertEqual(outcome(made), BOOKED)
+				self.assertIs(made[addressee.BY_NAME_FACT], alone)
+
 	def test_a_missing_fact_fails(self):
 		self.assertEqual(self.verdict({}), self.BY_NAME)
 
