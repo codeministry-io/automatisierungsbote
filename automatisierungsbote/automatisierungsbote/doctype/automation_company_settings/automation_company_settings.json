@@ -20,6 +20,7 @@
   "model_steps_allowed",
   "model",
   "second_model",
+  "cross_check_einvoices",
   "model_setup"
  ],
  "fields": [
@@ -112,6 +113,14 @@
    "label": "Second Model"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.model_steps_allowed",
+   "description": "Whether the page of a PDF that carries its e-invoice is read as well and compared with the e-invoice, which stays the data: a page whose readings agree and contradict it in the number, the date or a total holds the document, a reading that fails does not.",
+   "fieldname": "cross_check_einvoices",
+   "fieldtype": "Check",
+   "label": "Cross-check E-Invoices"
+  },
+  {
    "depends_on": "eval:doc.model_steps_allowed",
    "description": "What each model question is asked with: your own instructions, which extend or replace the built-in guidance, and which blocks of context are sent. Edit it with Edit Model Setup.",
    "fieldname": "model_setup",
@@ -121,7 +130,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2027-01-02 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Automatisierungsbote",
  "name": "Automation Company Settings",

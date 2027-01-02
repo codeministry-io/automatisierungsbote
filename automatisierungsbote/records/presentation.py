@@ -93,6 +93,8 @@ CORE_REASONS: Mapping[str, str] = {
 	"model_provider_error": "The provider of the model reported an error.",
 	"model_provider_unavailable": "The provider of the model could not be reached or was busy.",
 	"model_provider_waiting": "Waiting for the provider of the model: the case is tried again by itself ({detail}).",
+	"model_optional_failed": "A question whose answer the case did not need gave none ({detail}); the case went on "
+	"without it.",
 	"model_provider_exhausted": "The provider of the model could not be reached in every attempt ({detail}), so a "
 	"person decides; Try the Model Provider Again in the settings of the company tries every such case again.",
 	"subject_handled": "Another decision about the document was executed already, so nothing was executed.",

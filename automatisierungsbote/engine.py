@@ -1328,12 +1328,15 @@ def retry_model_provider(company: str) -> dict:
 
 
 def _last_provider_error(companies: list[str]) -> dict | None:
-	"""The latest failure of a model provider among the decisions of the companies: its code, its detail and when."""
-	codes = sorted({*provider_retry.TRANSIENT, "model_provider_error"})
+	"""The latest failure of a model provider among the decisions of the companies, also that of an optional question
+	the case went on without (`provider_retry.provider_failure`): its code, its detail and when."""
+	codes = sorted(provider_retry.PROVIDER_FAILURES)
+	optional = provider_retry.OPTIONAL_FAILED
 	rows = frappe.get_all(
 		DECISION,
 		filters={"company": ["in", companies or [""]]},
-		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in codes],
+		or_filters=[["reasons", "like", f'%"code":"{code}"%'] for code in codes]
+		+ [["reasons", "like", f'%"code":"{optional}","detail":"{code}%'] for code in codes],
 		fields=["reasons", "creation"],
 		order_by="creation desc",
 		limit=1,
@@ -1341,8 +1344,12 @@ def _last_provider_error(companies: list[str]) -> dict | None:
 	if not rows:
 		return None
 	listed = json.loads(rows[0].reasons or "[]")
-	failed = next((item for item in listed if item.get("code") in codes), {})
-	return {"code": failed.get("code"), "detail": failed.get("detail", ""), "at": str(rows[0].creation)}
+	failed = provider_retry.provider_failure(
+		Reason(item.get("code", ""), item.get("detail", "")) for item in listed if isinstance(item, dict)
+	)
+	if failed is None:
+		return None
+	return {"code": failed.code, "detail": failed.detail, "at": str(rows[0].creation)}
 
 
 def _cutoff():
