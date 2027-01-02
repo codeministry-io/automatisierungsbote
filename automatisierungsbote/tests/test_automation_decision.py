@@ -16,7 +16,7 @@ from automatisierungsbote.core.conditions import Truth
 from automatisierungsbote.core.decision import Decision, Subject
 from automatisierungsbote.core.lifecycle import Mode, RuleState
 from automatisierungsbote.core.outcome import RuleEvaluation, derive_outcome
-from automatisierungsbote.core.registry import Check, Remedy
+from automatisierungsbote.core.registry import Check, Remedy, build
 from automatisierungsbote.core.results import CheckResult, Reason
 from automatisierungsbote.core.rules import RuleRef
 from automatisierungsbote.records.decisions import read_confirmation
@@ -205,11 +205,13 @@ class WriterTest(DecisionTestCase):
 		self.assertEqual([record.checks_passed for record in records], [True, False, False])
 
 	def test_the_subject_of_the_gate_names_the_version_of_the_follow_up_the_registry_holds(self):
+		from automatisierungsbote.packs import documents
 		from automatisierungsbote.packs.documents import line_accounts
 
-		self.assertEqual(rules._follow_up_version("documents.structure"), line_accounts.TEMPLATE.version)
-		self.assertIsNone(rules._follow_up_version("documents.line_accounts"))
-		self.assertIsNone(rules._follow_up_version("no.such_template"))
+		with site_registry.using(build([documents])):
+			self.assertEqual(rules._follow_up_version("documents.structure"), line_accounts.TEMPLATE.version)
+			self.assertIsNone(rules._follow_up_version("documents.line_accounts"))
+			self.assertIsNone(rules._follow_up_version("no.such_template"))
 
 
 def _write_in_own_connection(site: str, sites_path: str, note: str, barrier, results: list, index: int):
