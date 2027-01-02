@@ -20,6 +20,7 @@ from automatisierungsbote.records.decisions import (
 	confirmation_record,
 	decision_fields,
 	document_reference,
+	follow_up_version,
 	latest_after,
 	next_generation,
 	read_confirmation,
@@ -216,6 +217,35 @@ class ShadowRecordTest(TestCase):
 			record.subject, GateSubject("a" * 64, "account_choice", 2, "local-model", rule_key="note.fees")
 		)
 		self.assertEqual((record.checks_passed, record.agreed), (False, False))
+
+
+class FollowUpVersionTest(TestCase):
+	def test_the_version_of_the_follow_up_the_canonical_form_records_is_part_of_the_subject(self):
+		row = {
+			"rule_key": "note.fees",
+			"rule_hash": "a" * 64,
+			"prompt_template": "account_choice",
+			"template_version": 2,
+			"model": "local-model",
+			"creation": datetime(2026, 11, 29, 9, 0),
+			"canonical_json": json.dumps({"model_call": {"then": {"template_version": 2}}}),
+		}
+		record = shadow_record(row, checks_passed=True, timezone="UTC")
+		self.assertEqual(record.subject.follow_up_version, 2)
+
+	def test_a_call_without_a_follow_up_or_a_form_that_cannot_be_read_names_none(self):
+		for canonical in (
+			None,
+			"not json",
+			"[]",
+			json.dumps({"model_call": None}),
+			json.dumps({"model_call": {"template": "x"}}),
+			json.dumps({"model_call": {"then": {"template_version": "2"}}}),
+			json.dumps({"model_call": {"then": {"template_version": True}}}),
+			json.dumps({"model_call": {"then": {"template_version": 0}}}),
+		):
+			with self.subTest(canonical=canonical):
+				self.assertIsNone(follow_up_version(canonical))
 
 
 def stored(**changes) -> dict:

@@ -214,7 +214,7 @@ class AccountDoubtCheckTest(TestCase):
 		self.assertEqual((verdict.passed, verdict.reason.code), (False, "accounts_in_doubt"))
 		self.assertEqual(
 			verdict.reason.detail,
-			f"line 1 ({name}): 4930 - Office supplies - MH [line_account_uncertain: 4980 - Hosting and services - MH]",
+			f"1 {name}: 4930 - Office supplies - MH (4980 - Hosting and services - MH)",
 		)
 		refused = [
 			item[0]
@@ -228,28 +228,27 @@ class AccountDoubtCheckTest(TestCase):
 		found, preview = made(reads=Reads(default_account=GOODS.name), answer=answered(account=""))
 		verdict = checks.accounts_sure(found, preview)
 		self.assertFalse(verdict.passed)
-		self.assertTrue(
-			verdict.reason.detail.endswith(
-				": 3300 - Goods purchased - MH [line_default_account: line_no_account]"
-			)
-		)
+		self.assertTrue(verdict.reason.detail.endswith(": 3300 - Goods purchased - MH"))
+		self.assertNotIn("line_", verdict.reason.detail)
 		self.assertTrue(checks.totals_reproduce(found, preview).passed)
 		self.assertTrue(checks.lines_assigned(found, preview).passed)
 
 	def test_a_line_without_the_accounts_weighed_or_a_reason_is_named_alone_and_a_preview_without_the_list_fails(
 		self,
 	):
-		entry = {"line": 2, "name": None, "account": "4930", "doubt": "line_account_uncertain"}
+		entry = {"line": 2, "name": None, "account": None, "doubt": "line_account_uncertain"}
 		found = result(checks.ACCOUNTS_SURE, preview={"account_doubts": [entry, "x"]})
+		self.assertEqual((found.passed, found.reason.detail), (False, "2: -"))
 		self.assertEqual(
-			(found.passed, found.reason.detail), (False, "line 2 (): 4930 [line_account_uncertain]")
+			code(checks.ACCOUNTS_SURE, preview={"account_doubts": ["x"]}), (False, "accounts_in_doubt")
 		)
-		for listed in (None, "x", ["x"]):
+		for listed in (None, "x"):
 			with self.subTest(listed=listed):
-				self.assertEqual(
-					code(checks.ACCOUNTS_SURE, preview={"account_doubts": listed}),
-					(False, "accounts_in_doubt"),
-				)
+				found = result(checks.ACCOUNTS_SURE, preview={"account_doubts": listed})
+				self.assertEqual((found.passed, found.reason.code), (False, "accounts_not_listed"))
+				sentence = checks.explain(found.reason.code, found.reason.detail)
+				self.assertNotIn("{detail}", sentence.text)
+				self.assertIn("made before they were listed", sentence.text)
 
 
 class TotalsNotWorkedOutTest(TestCase):

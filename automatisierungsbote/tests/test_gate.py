@@ -176,6 +176,38 @@ class ModelStepTest(TestCase):
 				self.assertEqual((verdict.counted, verdict.ignored), (0, 100))
 
 
+class FollowUpTest(TestCase):
+	"""The version of the follow-up of a template is part of the subject; a record whose follow-up was not asked counts
+	for every version of it."""
+
+	NEW = GateSubject("a" * 64, "account_choice", 2, "local-model", rule_key="bank.fees", follow_up_version=2)
+
+	def test_evidence_of_another_version_of_the_follow_up_does_not_count(self):
+		old = GateSubject(
+			"a" * 64, "account_choice", 2, "local-model", rule_key="bank.fees", follow_up_version=1
+		)
+		verdict = hit_rate_gate(self.NEW, records(old, 100))
+		self.assertEqual((verdict.counted, verdict.ignored), (0, 100))
+		self.assertTrue(hit_rate_gate(self.NEW, records(self.NEW, 100)).passed)
+
+	def test_a_record_whose_follow_up_was_not_asked_counts_for_every_version(self):
+		verdict = hit_rate_gate(self.NEW, records(MODEL, 100))
+		self.assertEqual((verdict.counted, verdict.ignored, verdict.passed), (100, 0, True))
+
+	def test_decisions_with_a_line_in_doubt_are_no_evidence_so_sure_ones_alone_must_meet_the_gate(self):
+		doubtful = set(range(1, 60, 2))
+		mixed = records(self.NEW, 61, checks_failed=doubtful)
+		verdict = hit_rate_gate(self.NEW, mixed)
+		self.assertEqual((len(doubtful), verdict.counted, codes(verdict)), (30, 31, ["too_few_decisions"]))
+
+	def test_the_version_of_a_follow_up_is_a_number_of_a_model_step(self):
+		for value in (0, True, "2", 1.0):
+			with self.subTest(value=value), self.assertRaises(GateInputError):
+				GateSubject("a" * 64, "account_choice", 2, "m", rule_key="bank.fees", follow_up_version=value)
+		with self.assertRaises(GateInputError):
+			GateSubject("a" * 64, rule_key="bank.fees", follow_up_version=2)
+
+
 class InputTest(TestCase):
 	def test_malformed_input_is_refused(self):
 		naive = ShadowRecord(RULE, datetime(2027, 1, 8), checks_passed=True, agreed=True)

@@ -10,6 +10,7 @@ from decimal import Decimal
 from unittest import TestCase
 
 from automatisierungsbote.core.conditions import Truth
+from automatisierungsbote.core.display import Formatter, render
 from automatisierungsbote.core.evaluation import Case, ReleasedRule, evaluate_case
 from automatisierungsbote.core.lifecycle import Mode
 from automatisierungsbote.core.outcome import Outcome
@@ -27,6 +28,7 @@ from automatisierungsbote.packs.documents import (
 	schema,
 	starter,
 	structure_templates,
+	views,
 )
 from automatisierungsbote.records.conditions import ConditionRow, to_conditions
 from automatisierungsbote.records.rules import rule_from_fields
@@ -35,7 +37,7 @@ from automatisierungsbote.tests.test_documents_chain import MASTER, Reads
 from automatisierungsbote.tests.test_documents_consensus import document
 from automatisierungsbote.tests.test_documents_line_accounts import GOODS, earlier
 from automatisierungsbote.tests.test_evaluation import SUBJECT
-from automatisierungsbote.tests.test_evaluation_readings import FIRST, Script
+from automatisierungsbote.tests.test_evaluation_readings import FIRST, SECOND, Script
 
 TEXT = "Rechnung RE-2026-0042 der Beispiel Handel GmbH ueber 119,00 EUR Netto 100,00 EUR"
 PDF = invented.pdf([TEXT])
@@ -129,10 +131,19 @@ def released_item(registry_: Registry, item: starter.StarterRule, mode: Mode, su
 
 
 def evaluate(
-	reads=None, value=None, mode=Mode.AUTOMATIC, answers=None, only=None, extra=(), xml_only=False, own=()
+	reads=None,
+	value=None,
+	mode=Mode.AUTOMATIC,
+	answers=None,
+	only=None,
+	extra=(),
+	xml_only=False,
+	own=(),
+	second=None,
 ):
 	"""The decision of a file for the starter rules, and for rules of a company's own (`own`, each a `StarterRule`
-	with its mode), asked of one model that gives the answers in order."""
+	with its mode), asked of one model that gives the answers in order, and of a second model that gives `second`
+	where the company names one."""
 	reads = reads or Reads(lines=NINETEEN)
 	built = registry(reads, xml_only)
 	text = json.dumps(schema.complete(document() if value is None else value))
@@ -147,6 +158,8 @@ def evaluate(
 		company="Example Trading GmbH",
 		ask=script,
 		model_steps_allowed=True,
+		second_model=SECOND if second else "",
+		second_ask=Script(SECOND, *second) if second else None,
 	)
 	rules = [
 		released(built, name, mode) for name in (only or [rule.case for rule in starter.starter_rules()])
@@ -353,6 +366,81 @@ class AccountInDoubtEndToEndTest(TestCase):
 		self.assertEqual(failed(decision), {"documents.accounts_sure": "accounts_in_doubt"})
 		sure, _script = evaluate(only=["file_away"], own=own)
 		self.assertEqual((sure.decision.outcome, sure.decision.execute), (Outcome.CERTAIN, True))
+
+
+OTHER_ACCOUNT = json.dumps(
+	{
+		"tax_case": "domestic",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "4980", "asset": "no", "sure": "yes", "reason": "hosting"}],
+	}
+)
+NO_TAX = json.dumps(
+	{
+		"tax_case": "no_tax",
+		"reason": "r",
+		"lines": [{"line": "1", "account": "4930", "asset": "no", "sure": "yes", "reason": "usual"}],
+	}
+)
+
+
+class TwoModelsEndToEndTest(TestCase):
+	"""A company that names a second model: a line the models answer differently is a line in doubt of a complete
+	draft, never a missing one, and never booked without a person; a tax case they answer differently makes no draft."""
+
+	def two(self, first, second, reads=None, **options):
+		text = text_of()
+		return evaluate(reads, answers=[text, text, first], second=[text, text, second], **options)[
+			0
+		].decision
+
+	def test_a_company_without_history_gets_a_complete_draft_that_names_the_line_and_both_accounts(self):
+		decision = self.two(ANSWER, OTHER_ACCOUNT, Reads(lines=()), mode=Mode.PROPOSAL)
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(decision.preview["blockers"], ())
+		self.assertEqual(decision.preview["expected"], decision.preview["totals"])
+		self.assertEqual(decision.preview["items"][0]["expense_account"], "4930 - Office supplies - MH")
+		said = [render(item, Formatter()) for item in views.describe_invoice(decision.preview).why]
+		self.assertIn("Line 1: the model of the company answered 4930 - Office supplies - MH (sure).", said)
+		self.assertIn("Line 1: the second model answered 4980 - Hosting and services - MH (sure).", said)
+		self.assertEqual(
+			failed(decision),
+			{
+				"documents.automatic_allowed": "proposal_only_rule",
+				"documents.accounts_sure": "accounts_in_doubt",
+			},
+		)
+
+	def test_models_that_agree_and_are_sure_book_as_one_model_does(self):
+		decision = self.two(ANSWER, ANSWER)
+		self.assertEqual(decision.rules[0].key, "documents.invoice.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.CERTAIN, True))
+		self.assertEqual(decision.facts["lines_held"], 0)
+
+	def test_a_line_the_models_answer_differently_is_never_booked_on_its_own(self):
+		decision = self.two(ANSWER, OTHER_ACCOUNT)
+		self.assertEqual(decision.rules[0].key, "documents.invoice_proposed.ext")
+		self.assertEqual((decision.outcome, decision.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual((decision.facts["lines_held"], decision.facts["account_is_majority"]), (1, False))
+		own = self.two(ANSWER, OTHER_ACCOUNT, only=["file_away"], own=[(BOOK_EVERYTHING, Mode.AUTOMATIC)])
+		self.assertEqual(own.rules[0].key, "documents.own_book.own")
+		self.assertEqual((own.outcome, own.execute), (Outcome.PROPOSAL, False))
+		self.assertEqual(failed(own), {"documents.accounts_sure": "accounts_in_doubt"})
+
+	def test_a_tax_case_the_models_answer_differently_makes_no_draft_and_says_why(self):
+		decision = self.two(ANSWER, NO_TAX, Reads(lines=()), mode=Mode.PROPOSAL)
+		self.assertFalse(decision.execute)
+		self.assertIn(
+			("readings_disagree", "assignment: text#1 vs text#2: tax_case"),
+			[(reason.code, reason.detail) for reason in decision.reasons],
+		)
+		self.assertIsNone(decision.facts.get("booked_lines"))
+		self.assertEqual((decision.preview["items"], decision.preview["blockers"]), ((), ("answer_missing",)))
+		self.assertEqual(failed(decision)["documents.lines_assigned"], "lines_not_assigned")
+		checked = {check.check: check.reason.detail for check in decision.checks}
+		self.assertEqual(checked["documents.lines_assigned"], "answer_missing")
+		self.assertEqual(checked["documents.totals_reproduce"], "answer_missing")
 
 
 class EInvoiceAloneTest(TestCase):

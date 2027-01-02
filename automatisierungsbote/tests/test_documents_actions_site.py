@@ -95,6 +95,29 @@ def make_file(name: str = "rechnung.pdf") -> str:
 	)
 
 
+DOUBTS = [
+	{
+		"line": 1,
+		"name": "Copy paper",
+		"account": "4930 - Office supplies - EX",
+		"doubt": "line_account_uncertain",
+		"candidates": ["4980 - Hosting - EX"],
+		"reason": None,
+		"models": [],
+	},
+	{
+		"line": 2,
+		"name": "Fee",
+		"account": "4900 - Other expenses - EX",
+		"doubt": "line_default_account",
+		"candidates": [],
+		"reason": "line_account_not_offered",
+		"models": [],
+	},
+]
+"""Lines of a draft whose account is in doubt, as a preview lists them."""
+
+
 PROTECTED = ("Purchase Invoice", "Sales Invoice", "Payment Entry", "Journal Entry", "Bank Transaction")
 
 
@@ -187,6 +210,42 @@ class DocumentsActions:
 		self.assertEqual(frappe.db.get_value(FILE, file, "attached_to_name"), invoice.name)
 		kept = frappe.get_all(FILE, {"attached_to_name": invoice.name, "file_name": record.FILE_NAME})
 		self.assertEqual(len(kept), 1)
+
+	def timeline(self, name: str) -> list[str]:
+		return frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": INVOICE, "reference_name": name, "comment_type": "Info"},
+			pluck="content",
+		)
+
+	def test_a_draft_with_lines_in_doubt_names_them_in_its_timeline(self):
+		reference = actions_site.prepare(self.preview(make_file(), account_doubts=DOUBTS), None)
+		(note,) = [text for text in self.timeline(reference["name"]) if "Copy paper" in text]
+		self.assertIn("not sure of the account", note)
+		self.assertIn("4980 - Hosting - EX", note)
+		self.assertIn("Line 2 (Fee)", note)
+		self.assertIn("an account that is not offered", note)
+		plain = actions_site.prepare(self.preview(make_file(), account_doubts=[]), None)
+		self.assertFalse([text for text in self.timeline(plain["name"]) if "not sure" in text])
+
+	def test_the_form_of_a_draft_a_decision_made_lists_its_lines_in_doubt_until_it_is_submitted(self):
+		from unittest import mock
+
+		from automatisierungsbote import documents_upload
+
+		reference = actions_site.prepare(self.preview(make_file()), None)
+		name = reference["name"]
+		self.assertEqual(documents_upload.draft_doubts(name), {})
+		frappe.db.set_value(INVOICE, name, actions_site.DECISION_FIELD, "DEC-EXAMPLE", update_modified=False)
+		self.assertEqual(documents_upload.draft_doubts(name), {})
+		with mock.patch.object(documents_upload, "_preview_of", return_value={"account_doubts": DOUBTS}):
+			found = documents_upload.draft_doubts(name)
+			self.assertEqual((found["decision"], len(found["lines"])), ("DEC-EXAMPLE", 2))
+			self.assertIn("Check them before you submit it", found["title"])
+			frappe.db.set_value(INVOICE, name, "docstatus", 1, update_modified=False)
+			self.assertEqual(documents_upload.draft_doubts(name), {})
+		self.assertEqual(documents_upload.draft_doubts(None), {})
+		self.assertEqual(documents_upload.draft_doubts("PINV-DOES-NOT-EXIST"), {})
 
 	def test_a_draft_of_a_company_that_carries_its_rates_in_item_templates_gets_its_tax_from_them(self):
 		item_templates = localised_company()

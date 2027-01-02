@@ -295,6 +295,36 @@ class InvoiceViewTest(TestCase):
 		)
 		self.assertEqual(set(views.UNUSABLE), set(line_accounts.DEFAULT_FOR))
 
+	def test_a_line_the_models_answered_differently_names_what_each_model_said(self):
+		doubts = [
+			{
+				"line": 1,
+				"name": "Paper",
+				"account": "4930 - Office supplies - MH",
+				"doubt": "line_models_differ",
+				"candidates": ["4980 - Hosting and services - MH"],
+				"models": [
+					{"model": "1", "account": "4930 - Office supplies - MH", "sure": True},
+					{"model": "2", "account": "", "sure": False},
+					{"model": "3", "account": "4980", "sure": True},
+					"x",
+				],
+			}
+		]
+		view = views.describe_invoice({"supplier": "SUP-0001", "account_doubts": doubts})
+		said = [render(item, F) for item in view.why]
+		self.assertEqual(
+			said,
+			[
+				"Line 1 (Paper): the models answered differently. The draft takes 4930 - Office supplies - MH; also "
+				"weighed: 4980 - Hosting and services - MH. Check the account of this line.",
+				"Line 1: the model of the company answered 4930 - Office supplies - MH (sure).",
+				"Line 1: the second model answered no account (not sure).",
+				"Line 1: the second model answered 4980 (sure).",
+			],
+		)
+		self.assertEqual(view.why_states, ("failed",) * 4)
+
 	def test_a_preview_without_amounts_or_dates_says_what_it_can(self):
 		view = views.describe_invoice(
 			{"items": [{"expense_account": None, "amount": None}], "tax_rows": [{"account_head": "x"}]}

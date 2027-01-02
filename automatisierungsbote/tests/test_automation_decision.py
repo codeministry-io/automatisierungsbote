@@ -185,6 +185,32 @@ class WriterTest(DecisionTestCase):
 			records = own_shadow_records(shadow)
 		self.assertEqual([record.checks_passed for record in records], [True, False])
 
+	def test_the_gate_never_counts_a_decision_that_failed_a_check_whose_failure_is_no_evidence(self):
+		frappe.db.savepoint("doubt_check")
+		self.addCleanup(frappe.db.rollback, save_point="doubt_check")
+		registry = pack.registry()
+		registry.declare(Check("test.capped", pack.described, confirmation_only=True), pack=pack.NAME)
+		registry.declare(
+			Check("test.doubtful", pack.described, confirmation_only=True, counts_as_evidence=False),
+			pack=pack.NAME,
+		)
+		shadow = released_rule("Shadow")
+		capped = CheckResult("test.capped", False, Reason("cap_not_set"))
+		doubtful = CheckResult("test.doubtful", False, Reason("account_in_doubt"))
+		for failed in ((capped,), (doubtful,), (capped, doubtful)):
+			decision = proposal(make_note(), shadow)
+			decisions.record(replace(decision, checks=(*decision.checks, *failed)), company=COMPANY)
+		with site_registry.using(registry):
+			records = own_shadow_records(shadow)
+		self.assertEqual([record.checks_passed for record in records], [True, False, False])
+
+	def test_the_subject_of_the_gate_names_the_version_of_the_follow_up_the_registry_holds(self):
+		from automatisierungsbote.packs.documents import line_accounts
+
+		self.assertEqual(rules._follow_up_version("documents.structure"), line_accounts.TEMPLATE.version)
+		self.assertIsNone(rules._follow_up_version("documents.line_accounts"))
+		self.assertIsNone(rules._follow_up_version("no.such_template"))
+
 
 def _write_in_own_connection(site: str, sites_path: str, note: str, barrier, results: list, index: int):
 	frappe.init(site, sites_path=sites_path)

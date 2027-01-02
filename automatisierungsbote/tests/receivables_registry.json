@@ -550,7 +550,8 @@
 				"title": "The bank data of every account are fresh",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -567,7 +568,8 @@
 				"title": "The customer is enabled",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -584,7 +586,8 @@
 				"title": "The customer may be dunned automatically",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -601,7 +604,8 @@
 				"title": "Versandbote can send every action of the level",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -618,7 +622,8 @@
 				"title": "Forderungsbote would make the Dunning",
 				"explain": "explain",
 				"confirmation_only": false,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -635,7 +640,8 @@
 				"title": "No unassigned credit could be the invoice's payment",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -652,7 +658,8 @@
 				"title": "No row of the case is collected by the creditor",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -669,7 +676,8 @@
 				"title": "Every dispatch of the latest Dunning was reported sent",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -686,7 +694,8 @@
 				"title": "Every action of the level runs automatically",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
@@ -703,7 +712,8 @@
 				"title": "Overdue for no longer than the rule sends on its own",
 				"explain": "explain",
 				"confirmation_only": true,
-				"remedy": null
+				"remedy": null,
+				"counts_as_evidence": true
 			}
 		},
 		{
