@@ -470,6 +470,87 @@ def ruled(case="eu_service_rc", **reads):
 	return made(reverse_charge(), reads=localised(**reads), answer=answered(case))
 
 
+def charged(country="CH", vat_id="", nets=("80.00",)):
+	"""An invoice of a foreign seller over lines at 19 % that prints VAT of its own."""
+	return document(nets=nets, seller__country=country, seller__vat_id=vat_id)
+
+
+class PrintedTaxOfAReverseChargeTest(TestCase):
+	"""The base of a reverse charge is what is payable to the supplier: VAT a foreign seller prints is no input tax here
+	and is part of the amount."""
+
+	def test_a_service_of_a_third_country_seller_that_prints_vat_takes_the_amount_payable_as_the_base(self):
+		_found, preview = made(charged(), reads=localised(), answer=answered("third_country_rc"))
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual(
+			[
+				(
+					item["item_name"],
+					item["qty"],
+					item["amount"],
+					item["expense_account"],
+					item["item_tax_template"],
+				)
+				for item in preview["items"]
+			],
+			[
+				("Item 1", "1", "80.00", "4930 - Office supplies - MH", "19 %"),
+				("VAT printed by the supplier at 19 %", "1", "15.20", "4930 - Office supplies - MH", "19 %"),
+			],
+		)
+		self.assertEqual(preview["totals"], {"net": "95.20", "vat": "0.00", "gross": "95.20"})
+		self.assertTrue(preview["printed_tax_in_lines"])
+		self.assertEqual(preview["tax_note"], plans.PRINTED_TAX_NOTE)
+		self.assertEqual(preview["rate_sources"], [{"line": "1", "rate": "19", "source": "reading"}])
+		self.assertIn(plans.PRINTED_TAX_NOTE, plans.TEXTS)
+
+	def test_a_reverse_charge_that_prints_no_vat_keeps_its_lines_and_its_totals(self):
+		_found, preview = ruled("third_country_rc")
+		self.assertEqual(len(preview["items"]), 1)
+		self.assertEqual(preview["totals"], {"net": "100.00", "vat": "0.00", "gross": "100.00"})
+		self.assertFalse(preview["printed_tax_in_lines"])
+		self.assertIsNone(preview["tax_note"])
+
+	def test_a_credit_note_of_such_a_seller_takes_the_printed_tax_with_its_sign(self):
+		value = charged()
+		value["document"]["type"] = "credit_note"
+		_found, preview = made(value, reads=localised(), answer=answered("third_country_rc"))
+		self.assertEqual([item["amount"] for item in preview["items"]], ["-80.00", "-15.20"])
+		self.assertEqual(preview["totals"], {"net": "-95.20", "vat": "0.00", "gross": "-95.20"})
+
+	def test_the_printed_tax_of_lines_on_different_accounts_holds_the_invoice(self):
+		_found, preview = made(
+			charged(nets=("50.00", "30.00")),
+			reads=localised(),
+			answer=two_accounts() | {"assignment.tax_case": "third_country_rc"},
+		)
+		self.assertIn("printed_vat_not_assigned", preview["blockers"])
+		self.assertIn("printed_vat_not_assigned", views.BLOCKERS)
+
+	def test_lines_on_one_account_share_the_printed_tax_of_their_rate_in_one_line(self):
+		answer = two_accounts() | {"assignment.tax_case": "third_country_rc"}
+		answer["assignment.lines"][1]["account"] = "4930"
+		_found, preview = made(charged(nets=("50.00", "30.00")), reads=localised(), answer=answer)
+		self.assertEqual(preview["blockers"], [])
+		self.assertEqual([item["amount"] for item in preview["items"]], ["50.00", "30.00", "15.20"])
+
+	def test_lines_of_different_german_rates_cannot_share_the_printed_tax(self):
+		answer = two_accounts() | {"assignment.tax_case": "third_country_rc"}
+		found, _preview = made(charged(nets=("50.00", "30.00")), reads=localised(), answer=answer)
+		mixed = json.dumps(
+			[{"line": 1, "rate": "7", "source": "history"}, {"line": 2, "rate": "19", "source": "history"}]
+		)
+		preview = plans.invoice({**found, "tax_line_rates": mixed}, {})
+		self.assertIn("printed_vat_not_assigned", preview["blockers"])
+
+	def test_a_service_of_a_seller_of_the_union_that_prints_vat_is_held_with_the_reason(self):
+		_found, preview = made(
+			charged(country="IE", vat_id="IE1234567T"), reads=localised(), answer=answered("eu_service_rc")
+		)
+		self.assertEqual(preview["blockers"], ["eu_reverse_charge_vat_printed"])
+		self.assertIn("eu_reverse_charge_vat_printed", views.BLOCKERS)
+
+
 class ReverseChargeTest(TestCase):
 	"""The German rate of a reverse charge lies in the item tax template of each line, never in what the document prints."""
 
