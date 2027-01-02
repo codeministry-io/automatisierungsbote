@@ -1335,6 +1335,7 @@ Automatisierungsbote made this draft for the decision {0}.,Der Automatisierungsb
 The proposal was rejected.,Der Vorschlag wurde abgelehnt.
 A person handled the document by hand.,Eine Person hat den Beleg von Hand bearbeitet.
 The rule no longer proposes it.,Die Regel schlägt ihn nicht mehr vor.
+"The proposal is rejected, but its draft {0} could not be removed and stays, named by the decision: {1}. Delete the draft by hand.","Der Vorschlag ist abgelehnt, aber sein Entwurf {0} konnte nicht entfernt werden und bleibt, von der Entscheidung genannt: {1}. Löschen Sie den Entwurf von Hand."
 The draft stands as a person left it:,"Der Entwurf steht so da, wie eine Person ihn hinterlassen hat:"
 "Model Setup does not have the documented form; correct it as JSON, or choose Edit Model Setup.",Die Modell-Einrichtung hat nicht die dokumentierte Form: Korrigiere sie als JSON oder wähle „Modell-Einrichtung bearbeiten“.
 "The setup of {0} cannot be read: the text has at most 20000 characters, replacing the guidance needs a text, and a block is on or off.","Die Einrichtung von {0} lässt sich nicht lesen: Der Text hat höchstens 20000 Zeichen, das Ersetzen der Anleitung braucht einen Text, und ein Baustein ist an oder aus."

@@ -1,4 +1,4 @@
-<!-- translated from docs/en/engine.md sha256 829fbaa88e330258fe10580c96e674b86f6a6d678113161817db7abc96fe954d -->
+<!-- translated from docs/en/engine.md sha256 a0c1ef8ada30a67911ca8d3ce2aa7f503e6d152bc6429cb160a42a1ac618c1ae -->
 # Engine
 
 [English](../en/engine.md)
@@ -188,7 +188,7 @@ Ein Entwurf gilt als **geändert**, wenn der Benutzer, der ihn zuletzt gespeiche
 - Ein Fall, der auf andere Weise **von Hand erledigt** wird, wird ebenso behandelt: Die Entscheidung von Hand ersetzt den Vorschlag, und sein unberührter Entwurf wird verworfen.
 - Eine Regel, die **fortgeschrieben, ausgesetzt, auf Aus oder Schatten gestellt** wird, oder ein Fall, für den eine Prüfung jetzt scheitert, rührt die wartende Entscheidung nicht von selbst an. Wird der Fall erneut ausgewertet, durch den zweiten Blick des Durchlaufs, nach einem Wechsel des Modus oder durch Erneut auswerten, will die neue Entscheidung keinen Entwurf, und der Entwurf der früheren Entscheidung wird ebenso freigegeben: verworfen, wenn ihn niemand geändert hat, sonst belassen und von der früheren Entscheidung genannt. Auch ein Entwurf, der sich nicht verwerfen lässt, bleibt. Eine neue Version der Regel, die dieselbe Art Entwurf anlegt, aktualisiert den Entwurf oder belässt ihn, wie in der Tabelle.
 
-**Rechte.** Die Engine legt Entwürfe als handelnder Benutzer des Unternehmens an, aktualisiert, reicht ein und verwirft sie, wie sie jede Aktion ausführt; der Entwurf gehört daher diesem Benutzer. Eine Person öffnet, korrigiert und reicht den Entwurf mit ihren eigenen Rechten am Dokumenttyp ein; was sie dort nicht darf, tut die App nicht.
+**Rechte.** Die Engine legt Entwürfe als handelnder Benutzer des Unternehmens an, aktualisiert, reicht ein und verwirft sie, wie sie jede Aktion ausführt; der Entwurf gehört daher diesem Benutzer. Eine Person öffnet, korrigiert und reicht den Entwurf mit ihren eigenen Rechten am Dokumenttyp ein; was sie dort nicht darf, tut die App nicht. Ein Entwurf, der sich nicht verwerfen lässt, wenn eine Person seinen Vorschlag ablehnt, bleibt, von der Entscheidung genannt, und die Person erfährt, welcher Entwurf bleibt und warum, mit dem Rat, ihn von Hand zu löschen; die Ablehnung gilt.
 
 ## Betrieb
 
