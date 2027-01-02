@@ -14,10 +14,11 @@ Removing the app takes away what it made: Frappe drops the tables of its DocType
 asking their controllers, and removes the module with its workspace and sidebar; this module removes the rail entry,
 the block, the custom fields and the indexes of the accounting pack, the roles with every assignment and rule of them, the history
 and timeline entries of the app's DocTypes, the scheduled job of the engine's sweep with its log, and the engine's
-entries in the Error Log."""
+entries in the Error Log, and what the former delivery pack left (`former_delivery.py`)."""
 
 import frappe
 
+from automatisierungsbote import former_delivery
 from automatisierungsbote.about import BLOCK
 from automatisierungsbote.core.lifecycle import ENGINE, MANAGER, REVIEWER
 from automatisierungsbote.packs.accounting import site as accounting_site
@@ -81,6 +82,7 @@ def after_uninstall():
 	for doctype in DOCTYPES:
 		frappe.db.delete("Version", {"ref_doctype": doctype})
 		frappe.db.delete("Comment", {"reference_doctype": doctype})
+	former_delivery.remove()
 	for job in frappe.get_all("Scheduled Job Type", filters={"method": ["like", f"{APP}.%"]}, pluck="name"):
 		frappe.db.delete("Scheduled Job Log", {"scheduled_job_type": job})
 		frappe.delete_doc("Scheduled Job Type", job, ignore_permissions=True, force=True)

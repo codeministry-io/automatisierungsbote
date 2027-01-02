@@ -73,3 +73,14 @@ When the payer of an invoice is not known for its party, the dialog of Confirm o
 ## Reports
 
 The workspace and the sidebar lead to four reports: Automatic Postings by Month with the monthly list of the automatic postings, Open Money in Transit, Shadow Comparison and Rule Register. The button Rule Sheet on the form of a rule opens its rule sheet to print or save as PDF. What each shows and what a company files for the documentation of its procedure is described in [Reports](reports.md).
+
+## A site that had the delivery pack
+
+The fork releases up to 0.11.4-ist.1 had a pack that sent files over HTTP and by mail. This version has none; another app sends files. The upgrade changes the site once and says so in the migrate output and in an Error Log entry (`patches/leave_the_delivery_pack.py`):
+
+- Nothing is sent any more. Set up the app that sends before the upgrade, or files wait until it is.
+- Each released rule with an action or a trigger of the pack is suspended, with the reason in its timeline. Left released, it would make the cases of its trigger wait for a person, because nothing is executed beside a rule that is not valid.
+- The decisions stay. An open one about sending can no longer be confirmed; a person rejects it. One that sent keeps its answer as a comment, and undoing it does not exist.
+- The marks of the mails that were sent stay, a comment each on the DocType Automation Delivery Target: before the app that sends now takes over documents of the time before, mark what is in them as sent there, or a document may go out twice.
+- The migrate removes the DocType Automation Delivery Target. Its table and the encrypted secrets stay in the database until `bench trim-tables` or the removal of this app, which takes the table, the secrets and the marks along. Note the addresses before the upgrade; no form shows them afterwards.
+- The folder Outgoing Documents stays with its files, and a file placed in it from now on is not sent and is no case.

@@ -1,4 +1,4 @@
-<!-- translated from CHANGELOG.md sha256 91ffcf6213061c9c1d658ded75d5752f7473001206a9f1017f8494d8c415b954 -->
+<!-- translated from CHANGELOG.md sha256 c65a4d8865f5e62d3163b64d3a7f00a688f48f5f0f0f81d902c9cdae7bd575be -->
 # Änderungen
 
 [English](CHANGELOG.md)
@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen an Automatisierungsbote stehen in dieser Datei. D
 
 - Eine Datei im Eingang, deren Inhalt schon an einer eingereichten Eingangsrechnung oder einem eingereichten Buchungssatz der Firma hängt, etwa ein Beleg, den eine Person von Hand gebucht hat, wird abgelegt, was sie auch liest, und nie als zweite Rechnung entworfen; der Kommentar nennt den gebuchten Beleg, ein Entwurf oder ein stornierter Beleg zählt nicht. Die Prüfung der Währung sperrt einen Entwurf in anderer Währung weiter ([Paket Belege](docs/de/documents.md#fakten-des-belegs)).
 - Eine Datei im Eingang, die eine frühere Datei desselben Inhalts kopiert, im selben Ordner oder schon mit einer Entscheidung, ist kein eigener Fall: Wird ein Dokument zweimal geschickt, wie es ein erneut auslösender Webhook tut, entsteht ein Fall und nicht zwei. Die Kopie bekommt einen Kommentar, der die frühere Datei nennt ([Paket Belege](docs/de/documents.md#welche-datei-ein-fall-ist)).
+
+### Entfernt
+
+- Auf einer Site, die eine Fork-Version mit dem Paket Lieferung hatte (bis 0.11.4-ist.1), setzt die Aktualisierung die freigegebenen Regeln aus, die dessen Aktionen und Auslöser nennen, und sagt, was bleibt: die Entscheidungen, die Marken der versendeten E-Mails und der Ordner Outgoing Documents, und es wird nichts mehr versendet ([Betrieb](docs/de/operation.md#eine-site-mit-dem-früheren-paket-lieferung)).
 
 ### Behoben
 

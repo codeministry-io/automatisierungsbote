@@ -382,6 +382,8 @@ ARRIVALS = {
 	"too_many": "Ask for at most {0} hashes at a time.",
 }
 
+DELIVERY_GONE = "The delivery pack is no longer part of this app; another app sends files now."
+
 TEXTS = tuple(
 	text
 	for name, value in list(globals().items())

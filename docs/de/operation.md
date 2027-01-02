@@ -1,4 +1,4 @@
-<!-- translated from docs/en/operation.md sha256 b04eb0ec8efb407b8628cd5f994fd42fd134665c51322a0e8b3ec765f045cbb5 -->
+<!-- translated from docs/en/operation.md sha256 ea538789bbd141d823f9bc9c5daa75e26312d77efb687cdb115cb0b17cb5791b -->
 # Betrieb
 
 [English](../en/operation.md)
@@ -74,3 +74,14 @@ Ist der Zahler einer Rechnung für ihre Partei nicht bekannt, bietet der Dialog 
 ## Auswertungen
 
 Arbeitsbereich und Seitenleiste führen zu vier Auswertungen: Automatische Buchungen je Monat mit der Monatsliste der automatischen Buchungen, Geldtransit offen, Schattenvergleich und Regelverzeichnis. Die Schaltfläche Regelblatt im Formular einer Regel öffnet ihr Regelblatt zum Drucken oder Speichern als PDF. Was jede zeigt und was ein Unternehmen zur Dokumentation seines Verfahrens ablegt, beschreibt [Auswertungen](reports.md).
+
+## Eine Site mit dem früheren Paket Lieferung
+
+Die Fork-Versionen bis 0.11.4-ist.1 hatten ein Paket, das Dateien über HTTP und per E-Mail versendete. Diese Version hat keines; Dateien versendet eine andere App. Die Aktualisierung ändert die Site einmal und sagt es in der Ausgabe des Migrierens und in einem Eintrag im Error Log (`patches/leave_the_delivery_pack.py`):
+
+- Es wird nichts mehr versendet. Richten Sie die App, die versendet, vor der Aktualisierung ein, sonst bleiben Dateien bis dahin liegen.
+- Jede freigegebene Regel mit einer Aktion oder einem Auslöser des Pakets wird ausgesetzt, mit dem Grund in ihrem Verlauf. Bliebe sie freigegeben, warteten die Fälle ihres Auslösers auf einen Menschen, weil neben einer ungültigen Regel nichts ausgeführt wird.
+- Die Entscheidungen bleiben. Eine offene über das Versenden lässt sich nicht mehr bestätigen; ein Mensch lehnt sie ab. Eine, die versendet hat, behält die Antwort als Kommentar, und ein Zurücknehmen gibt es nicht.
+- Die Marken der versendeten E-Mails bleiben, je ein Kommentar am DocType Automation Delivery Target: Bevor die App, die jetzt versendet, Belege aus der Zeit davor übernimmt, kennzeichnen Sie dort als versendet, was in ihnen steht, sonst kann ein Beleg zweimal hinausgehen.
+- Das Migrieren entfernt den DocType Automation Delivery Target. Seine Tabelle und die verschlüsselten Geheimnisse bleiben in der Datenbank, bis `bench trim-tables` läuft oder diese App entfernt wird, was die Tabelle, die Geheimnisse und die Marken mitnimmt. Notieren Sie die Adressen vor der Aktualisierung; danach zeigt sie kein Formular mehr.
+- Der Ordner Outgoing Documents bleibt mit seinen Dateien, und eine Datei, die ab jetzt hineingelegt wird, wird nicht versendet und ist kein Fall.

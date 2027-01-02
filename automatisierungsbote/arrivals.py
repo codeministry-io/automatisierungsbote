@@ -1,9 +1,14 @@
-"""Which of the files a sender uploaded arrived on the site, for a sender that checks its own deliveries later, such as
-a document archive that hands each document to the site by webhook and wants to name the ones that never came.
+"""Which of the files a sender uploaded arrived on the site, and as what, for a sender that checks its own deliveries
+later, such as a document archive that hands each document to the site by webhook and wants to name the ones that
+never came.
 
-The sender asks with the content hashes (MD5, the `content_hash` of a File) of what it sent and learns, for each, what a
-file of that content arrived as: `intake`, a file that came to be booked (packs/documents), or nothing. Where the file
-lies now does not matter: filing it away, attaching it to a document or a person moving it does not take its arrival.
+The sender asks with the content hashes (MD5, the `content_hash` of a File) of what it sent and learns, for each, the
+halves a file of that content arrived as: `intake`, a file that came to be booked (packs/documents), or `outgoing`, a
+file that came to be sent, which only a site that had the delivery pack holds (`former_delivery.py`). What a file
+arrived as is what the bot decided about it first (`former_delivery.came_to_be_sent`). A file nothing was decided about
+yet counts by the folder it lies in: the folder Outgoing Documents or below it is `outgoing`, any other folder `intake`.
+Once decided, where the file lies now does not matter: filing it away, attaching it to a document or a person moving it
+does not change what it arrived as.
 
 Only files the calling user created count, so a hash it does not know reads the same as one of another user's file: an
 empty list. The answer names nothing else, no folder, file name, title, amount or document.
@@ -12,7 +17,8 @@ An arrival stays an arrival. A file of the caller that was deleted since still c
 original by a copy on a purchase invoice (`packs/documents/actions_site.py`, `_copy_to`), and an undo or a discard of
 that invoice removes the copy again (`undo_attachment`, `discard`), so the caller's own File may be gone while its
 content stays on the site; a person may delete it too. Frappe keeps a deleted document as a Deleted Document with its
-fields, so its owner and hash are still known. The answer therefore depends on the Deleted Documents: one removed by
+fields, so its owner, folder and hash are still known, and the decisions about it stay (a decision is kept while its
+subject exists and is never deleted with it). The answer therefore depends on the Deleted Documents: one removed by
 hand takes its arrival with it.
 
 No role grants this: any user who is logged in may ask, and learns only about the files they created."""
@@ -23,11 +29,11 @@ import re
 import frappe
 from frappe import _
 
-from automatisierungsbote import messages
+from automatisierungsbote import former_delivery, messages
 
 FILE = "File"
 DELETED = "Deleted Document"
-INTAKE = "intake"
+INTAKE, OUTGOING = "intake", "outgoing"
 LIMIT = 100
 """The most hashes one request may name; a sender with more asks in several requests."""
 MD5 = re.compile(r"[0-9a-f]{32}")
@@ -58,24 +64,24 @@ def _hash(value: object) -> str:
 	return str(value or "").strip().lower()
 
 
-def _own(user: str, wanted: list[str]) -> set[str]:
-	"""The hashes of the files the user created and that are on the site now."""
-	return {
-		_hash(digest)
-		for digest in frappe.get_all(
+def _own(user: str, wanted: list[str]) -> list[tuple[str, str, str]]:
+	"""Name, hash and folder of each file of the user with one of the hashes, as it lies now."""
+	return [
+		(row.name, _hash(row.content_hash), row.folder or "")
+		for row in frappe.get_all(
 			FILE,
 			filters={"owner": user, "is_folder": 0, "content_hash": ["in", wanted]},
-			pluck="content_hash",
+			fields=["name", "content_hash", "folder"],
 		)
-	}
+	]
 
 
-def _deleted(user: str, wanted: list[str]) -> set[str]:
-	"""The hashes of the files the user created and that were deleted since. Each Deleted
+def _deleted(user: str, wanted: list[str]) -> list[tuple[str, str, str]]:
+	"""Name, hash and folder of each file of the user with one of the hashes that was deleted since. Each Deleted
 	Document of a File is read once for its owner and hash (a search per hash and pattern took 18 seconds for 100 hashes
 	against 20,000 deleted files on a test site); the owner is compared as the record holds it, so that a user name of
 	any letters matches exactly, and the record is checked once more after it is read."""
-	gone = set()
+	gone = []
 	for row in frappe.db.sql(
 		"""select data from `tabDeleted Document`
 		where deleted_doctype = %(doctype)s
@@ -90,19 +96,26 @@ def _deleted(user: str, wanted: list[str]) -> set[str]:
 			continue
 		if not isinstance(data, dict) or data.get("owner") != user or data.get("is_folder"):
 			continue
-		gone.add(_hash(data.get("content_hash")))
+		digest = _hash(data.get("content_hash"))
+		if digest in wanted and data.get("name"):
+			gone.append((str(data["name"]), digest, str(data.get("folder") or "")))
 	return gone
 
 
 @frappe.whitelist(methods=["GET"])
 def arrived(digests: str | list) -> dict[str, list[str]]:
-	"""For each hash, `["intake"]` where a file of that content that the calling user created arrived, and an empty list
-	where there is none. At most `LIMIT` hashes."""
+	"""For each hash, the halves (`intake`, `outgoing`) a file of that content that the calling user created arrived
+	as, sorted; empty where there is none. At most `LIMIT` hashes."""
 	user = frappe.session.user
 	if not user or user == "Guest":
 		raise frappe.PermissionError(_(MESSAGES["guest"]))
 	wanted = _digests(digests)
 	if not wanted:
 		return {}
-	there = _own(user, wanted) | _deleted(user, wanted)
-	return {digest: [INTAKE] if digest in there else [] for digest in wanted}
+	files = _own(user, wanted) + _deleted(user, wanted)
+	sent = former_delivery.came_to_be_sent(sorted({name for name, _digest, _folder in files}))
+	found: dict[str, set[str]] = {digest: set() for digest in wanted}
+	for name, digest, folder in files:
+		if digest in found:
+			found[digest].add(OUTGOING if sent.get(name, former_delivery.holds(folder)) else INTAKE)
+	return {digest: sorted(halves) for digest, halves in found.items()}
